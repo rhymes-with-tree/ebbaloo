@@ -28,7 +28,7 @@ type Screen =
   | { name: 'notice'; entry: Entry }
   | { name: 'addPattern'; trackerId?: string }
   | { name: 'plan'; id: string }
-  | { name: 'helpNow'; entryId?: string }
+  | { name: 'helpNow'; entry?: Entry }
 
 /** Removes, deletes and saves that can be taken back for a few seconds. */
 type Undoable = (d: Data, text: string) => void
@@ -40,8 +40,6 @@ const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { h
 const lc = (s: string) => s.toLowerCase()
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-/** Categories with a Help now plan. */
-const withPlans = (d: Data) => activeTrackers(d).filter((t) => !t.good && (t.plan ?? []).length > 0)
 
 export function App() {
   const [data, setData] = useState<Data | null>(null)
@@ -59,6 +57,8 @@ export function App() {
   const update = (d: Data) => { setData(d); save(d); setUndo(null) }
   const undoable: Undoable = (d, text) => { update(d); setUndo({ text, before: data, at: Date.now() }) }
   const home = () => setScreen({ name: 'home' })
+  /** Logging starts from My Events, so a log goes back there. */
+  const events = () => setScreen({ name: 'events' })
   const tracker = (id: string) => data.trackers.find((t) => t.id === id)
 
   const startLog = (t: Tracker) =>
@@ -71,32 +71,29 @@ export function App() {
   const saveEntry = (e: Entry) => {
     const { unfinished: _, ...done } = e
     update(withEntry(done))
-    home()
+    events()
   }
   /** Back from a log keeps what was tapped, with Undo; an untouched new log is dropped. */
   const leaveLog = (e: Entry, initial: Entry, isNew: boolean) => {
     const changed = JSON.stringify(cleanNotes(e)) !== JSON.stringify(cleanNotes(initial))
     const empty = !e.triggers.length && !e.symptoms.length && !e.tried.length && !Object.values(cleanNotes(e).notes ?? {}).length
     if (changed && !(isNew && empty)) undoable(withEntry(e), 'Saved')
-    home()
+    events()
   }
-  const deleteEntry = (id: string) => { undoable({ ...data, entries: data.entries.filter((x) => x.id !== id) }, 'Event deleted'); home() }
-  /** Help now saves a time-stamped event straight away, then shows the plan. */
-  const helpNow = (t: Tracker) => {
-    const e = helpNowEntry(t.id)
-    update({ ...data, entries: [e, ...data.entries].sort((a, b) => b.at.localeCompare(a.at)) })
-    setScreen({ name: 'helpNow', entryId: e.id })
-  }
-  const openHelpNow = () => {
-    const ps = withPlans(data)
-    if (ps.length === 1) helpNow(ps[0])
-    else setScreen({ name: 'helpNow' })
+  const deleteEntry = (id: string) => { undoable({ ...data, entries: data.entries.filter((x) => x.id !== id) }, 'Event deleted'); events() }
+  /** Help now starts an event when it opens, but saves it only once a step is checked. */
+  const helpNow = (t: Tracker) => setScreen({ name: 'helpNow', entry: helpNowEntry(t.id) })
+  const tickStep = (e: Entry, step: string) => {
+    const cur = data.entries.find((x) => x.id === e.id) ?? e
+    const next = toggleStep(cur, step)
+    update({ ...data, entries: [next, ...data.entries.filter((x) => x.id !== e.id)].sort((a, b) => b.at.localeCompare(a.at)) })
+    setScreen({ name: 'helpNow', entry: next })
   }
 
   const view = (() => {
     switch (screen.name) {
       case 'home':
-        return <Home data={data} onPick={startLog} onUpdate={editLog} go={setScreen} update={update} undoable={undoable} onHelpNow={openHelpNow} />
+        return <Home go={setScreen} onHelpNow={() => setScreen({ name: 'helpNow' })} />
       case 'log':
         return (
           <LogScreen key={screen.entry.id} data={data} initial={screen.entry} isNew={screen.isNew} update={update}
@@ -104,7 +101,7 @@ export function App() {
             onAddTracker={(t) => update({ ...data, trackers: [...data.trackers, t] })} />
         )
       case 'events':
-        return <Events data={data} only={screen.only} onEdit={editLog} onNotice={(entry) => setScreen({ name: 'notice', entry })}
+        return <Events data={data} only={screen.only} onEdit={editLog} onPick={startLog} go={setScreen} update={update} undoable={undoable} onNotice={(entry) => setScreen({ name: 'notice', entry })}
           onClear={() => setScreen({ name: 'events' })} onBack={screen.only ? () => setScreen({ name: 'patterns' }) : home} />
       case 'patterns':
         return <PatternsScreen data={data} update={update} undoable={undoable} onBack={home} onAdd={(trackerId) => setScreen({ name: 'addPattern', trackerId })}
@@ -112,10 +109,10 @@ export function App() {
       case 'plan':
         return <PlanScreen data={data} id={screen.id} update={update} undoable={undoable} onBack={() => setScreen({ name: 'patterns' })} />
       case 'helpNow': {
-        const e = screen.entryId ? data.entries.find((x) => x.id === screen.entryId) : undefined
-        if (!e) return <ChooseTracker title="Help now" data={data} only={withPlans(data).length ? withPlans(data) : activeTrackers(data).filter((t) => !t.good)}
-          onBack={home} onPick={(id) => helpNow(tracker(id)!)} />
-        return <HelpNow data={data} entry={e} update={update} onDone={home} onPlan={(id) => setScreen({ name: 'plan', id })} />
+        const e = screen.entry
+        if (!e) return <ChooseTracker title="Help now" big data={data} onBack={home} onPick={(id) => helpNow(tracker(id)!)} />
+        return <HelpNow data={data} entry={data.entries.find((x) => x.id === e.id) ?? e} onTick={tickStep} onDone={home}
+          onBack={() => setScreen({ name: 'helpNow' })} onPlan={(id) => setScreen({ name: 'plan', id })} />
       }
       case 'senses':
         return <SensesScreen data={data} update={update} onBack={home} onOpen={(id) => setScreen({ name: 'sense', id })} />
@@ -128,7 +125,7 @@ export function App() {
       case 'words':
         return <WordsScreen data={data} update={update} undoable={undoable} onBack={home} />
       case 'trackerWords':
-        return <TrackerWordsScreen data={data} id={screen.id} update={update} onBack={home} />
+        return <TrackerWordsScreen data={data} id={screen.id} update={update} onBack={events} />
       case 'notice':
         return (
           <NoticePattern data={data} entry={screen.entry} title={tracker(screen.entry.trackerId)?.name ?? 'Pattern'} good={tracker(screen.entry.trackerId)?.good}
@@ -155,7 +152,7 @@ export function App() {
       }
       case 'addTracker':
         return (
-          <AddTracker onBack={home} onSave={(t) => { update({ ...data, trackers: [...data.trackers, t] }); home() }} />
+          <AddTracker onBack={events} onSave={(t) => { update({ ...data, trackers: [...data.trackers, t] }); events() }} />
         )
       case 'backup':
         return <Backup data={data} onBack={home} onImport={(d) => { update(d); home() }} />
@@ -187,9 +184,28 @@ function Header({ title, onBack, right }: { title: string; onBack?: () => void; 
   )
 }
 
-function Home({ data, onPick, onUpdate, go, update, undoable, onHelpNow }: {
+function Home({ go, onHelpNow }: { go: (s: Screen) => void; onHelpNow: () => void }) {
+  return (
+    <main class="app home">
+      <button class="helpnow-big" onClick={onHelpNow}>Help now</button>
+      <nav class="nav">
+        <h2 class="nav-head">Track</h2>
+        <button class="navbtn" onClick={() => go({ name: 'events' })}><Icon name="calendar" size={22} stroke={2} /> My Events</button>
+        <button class="navbtn" onClick={() => go({ name: 'patterns' })}><Icon name="network" size={22} stroke={2} /> My Patterns</button>
+        <button class="navbtn favorites wide" onClick={() => go({ name: 'favorites' })}><Icon name="star" size={22} stroke={2} /> My Favorites</button>
+        <h2 class="nav-head">Support</h2>
+        <button class="navbtn senses" onClick={() => go({ name: 'senses' })}><Icon name="eye" size={22} stroke={2} /> My Senses</button>
+        <button class="navbtn words" onClick={() => go({ name: 'words' })}><Icon name="speech" size={22} stroke={2} /> My Word Support</button>
+      </nav>
+      <button class="link small" onClick={() => go({ name: 'backup' })}>Backup and restore</button>
+    </main>
+  )
+}
+
+/** The top of My Events: today's logs and the category tiles to log a new one, with Edit for the tiles. */
+function LogTiles({ data, onPick, onUpdate, go, update, undoable }: {
   data: Data; onPick: (t: Tracker) => void; onUpdate: (e: Entry) => void
-  go: (s: Screen) => void; update: (d: Data) => void; undoable: Undoable; onHelpNow: () => void
+  go: (s: Screen) => void; update: (d: Data) => void; undoable: Undoable
 }) {
   const [editing, setEditing] = useState(false)
   const today = data.entries.filter((e) => isToday(e.at))
@@ -201,20 +217,17 @@ function Home({ data, onPick, onUpdate, go, update, undoable, onHelpNow }: {
   }
 
   return (
-    <main class="app">
+    <>
       {editing ? (
         <div class="editbar" role="status">
           <strong>Editing</strong>
           <button class="primary" onClick={() => setEditing(false)}>Done</button>
         </div>
       ) : (
-        <header class="header">
-          <div class="header-row">
-            <button class="helpnow" onClick={onHelpNow}>Help now</button>
-            <button class="link" onClick={() => setEditing(true)}>Edit</button>
-          </div>
-          <h1>What's happening?</h1>
-        </header>
+        <div class="section-head tiles-head">
+          <h2>What's happening?</h2>
+          <button class="link" onClick={() => setEditing(true)}>Edit</button>
+        </div>
       )}
 
       {!editing && today.length > 0 && (
@@ -258,18 +271,7 @@ function Home({ data, onPick, onUpdate, go, update, undoable, onHelpNow }: {
           <span>add</span>
         </button>
       </div>
-
-      <nav class="nav">
-        <h2 class="nav-head">Track</h2>
-        <button class="navbtn" onClick={() => go({ name: 'events' })}><Icon name="calendar" size={22} stroke={2} /> My Events</button>
-        <button class="navbtn" onClick={() => go({ name: 'patterns' })}><Icon name="network" size={22} stroke={2} /> My Patterns</button>
-        <button class="navbtn favorites wide" onClick={() => go({ name: 'favorites' })}><Icon name="star" size={22} stroke={2} /> My Favorites</button>
-        <h2 class="nav-head">Support</h2>
-        <button class="navbtn senses" onClick={() => go({ name: 'senses' })}><Icon name="eye" size={22} stroke={2} /> My Senses</button>
-        <button class="navbtn words" onClick={() => go({ name: 'words' })}><Icon name="speech" size={22} stroke={2} /> My Word Support</button>
-      </nav>
-      <button class="link small" onClick={() => go({ name: 'backup' })}>Backup and restore</button>
-    </main>
+    </>
   )
 }
 
@@ -515,14 +517,16 @@ function LogScreen({ data, initial, isNew, update, onSave, onDelete, onBack, onA
   )
 }
 
-function Events({ data, only, onEdit, onNotice, onClear, onBack }: {
+function Events({ data, only, onEdit, onNotice, onClear, onBack, onPick, go, update, undoable }: {
   data: Data; only?: { ids: string[]; label: string }; onEdit: (e: Entry) => void; onNotice: (e: Entry) => void
-  onClear: () => void; onBack: () => void
+  onClear: () => void; onBack: () => void; onPick: (t: Tracker) => void; go: (s: Screen) => void; update: (d: Data) => void; undoable: Undoable
 }) {
   const shown = only ? data.entries.filter((e) => only.ids.includes(e.id)) : data.entries
   return (
     <main class="app">
       <Header title="Events" onBack={onBack} />
+      {!only && <LogTiles data={data} onPick={onPick} onUpdate={onEdit} go={go} update={update} undoable={undoable} />}
+      {!only && data.entries.length > 0 && <h2 class="timeline-head">All events</h2>}
       {only && (
         <div class="chips">
           <span class="filter">{only.label}<button class="x" aria-label="Show all events" onClick={onClear}>×</button></span>
@@ -870,9 +874,11 @@ function Evidence({ data, p, onShow }: { data: Data; p: Pattern; onShow: (ids: s
   )
 }
 
-function ChooseTracker({ title, data, only, onPick, onBack }: { title: string; data: Data; only?: Tracker[]; onPick: (id: string) => void; onBack: () => void }) {
+function ChooseTracker({ title, data, only, big, onPick, onBack }: {
+  title: string; data: Data; only?: Tracker[]; big?: boolean; onPick: (id: string) => void; onBack: () => void
+}) {
   return (
-    <main class="app">
+    <main class={`app${big ? ' choose-big' : ''}`}>
       <Header title={title} onBack={onBack} />
       <div class="grid">
         {(only ?? activeTrackers(data)).map((t) => (
@@ -1027,17 +1033,17 @@ function PlanScreen({ data, id, update, undoable, onBack }: {
   )
 }
 
-/** Help now: big check buttons for the plan, no questions. The event is already saved; ticks save as they're tapped. */
-function HelpNow({ data, entry, update, onDone, onPlan }: {
-  data: Data; entry: Entry; update: (d: Data) => void; onDone: () => void; onPlan: (id: string) => void
+/** Help now: big check buttons for the plan, no questions. The first tick saves the event, marked to finish later. */
+function HelpNow({ data, entry, onTick, onDone, onBack, onPlan }: {
+  data: Data; entry: Entry; onTick: (e: Entry, step: string) => void; onDone: () => void; onBack: () => void; onPlan: (id: string) => void
 }) {
   const t = data.trackers.find((x) => x.id === entry.trackerId)
   const plan = t?.plan ?? []
   const done = (s: string) => entry.tried.some((x) => same(x.name, s))
-  const tick = (s: string) => update({ ...data, entries: data.entries.map((e) => (e.id === entry.id ? toggleStep(e, s) : e)) })
+  const tick = (s: string) => onTick(entry, s)
   return (
     <main class="app helpnow-page">
-      <Header title={t?.name ?? 'Help now'} />
+      <Header title={t?.name ?? 'Help now'} onBack={onBack} />
       <div class="steps">
         {plan.map((s) => (
           <button key={s} class="step" aria-pressed={done(s)} onClick={() => tick(s)}>
