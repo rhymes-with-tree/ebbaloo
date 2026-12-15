@@ -434,13 +434,31 @@ describe('AuDHD changes', () => {
   })
 
   it('Help now saves an event to finish later, and checks steps off without a rating', async () => {
-    const { helpNowEntry, toggleStep, addPlanStep, movePlanStep } = await import('./model')
-    let d = addPlanStep(addPlanStep(data([]), 'migraine', 'Take triptan'), 'migraine', 'Quiet dark room')
-    d = movePlanStep(d, 'migraine', 'Quiet dark room', -1)
-    expect(d.trackers.find((t) => t.id === 'migraine')?.plan).toEqual(['Quiet dark room', 'Take triptan'])
+    const { helpNowEntry, toggleStep, addPlan, addPlanStep, movePlanStep, planFor } = await import('./model')
+    const [d0, id] = addPlan(data([]), 'Migraine', 'migraine')
+    let d = addPlanStep(addPlanStep(d0, id, 'Take triptan'), id, 'Quiet dark room')
+    d = movePlanStep(d, id, 'Quiet dark room', -1)
+    expect(planFor(d, 'migraine')?.steps).toEqual(['Quiet dark room', 'Take triptan'])
     const e = toggleStep(helpNowEntry('migraine'), 'Take triptan')
     expect(e.unfinished).toBe(true)
     expect(e.tried).toEqual([{ name: 'Take triptan' }])
     expect(toggleStep(e, 'take triptan').tried).toEqual([])
+  })
+})
+
+describe('plans on their own', () => {
+  it('makes a plan with no category, links it later, and moves older category plans into plans', async () => {
+    const { addPlan, editPlan, planFor, removePlan } = await import('./model')
+    const [d, id] = addPlan(data([]), 'Shutdown')
+    expect(d.plans?.[0]).toMatchObject({ name: 'Shutdown', steps: [] })
+    expect(d.plans?.[0].trackerId).toBeUndefined()
+    const linked = editPlan(d, id, { trackerId: 'overwhelmed', name: '  ' })
+    expect(planFor(linked, 'overwhelmed')?.name).toBe('Shutdown')
+    expect(editPlan(linked, id, { trackerId: '' }).plans?.[0].trackerId).toBeUndefined()
+    expect(removePlan(d, id).plans).toEqual([])
+    const old = { ...defaultData(), trackers: defaultData().trackers.map((t) => (t.id === 'migraine' ? { ...t, plan: ['Take triptan'] } : t)) }
+    const up = upgrade(old)
+    expect(planFor(up, 'migraine')).toMatchObject({ name: 'Migraine', steps: ['Take triptan'] })
+    expect(up.trackers.some((t) => t.plan)).toBe(false)
   })
 })
