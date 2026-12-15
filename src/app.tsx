@@ -7,7 +7,7 @@ import {
   removeWord, removeWordCategory, renameWordCategory, styleWord, wordGroups, wordRows, WORD_TEMPLATES, applyWordTemplate, type Word, type WordCategory,
   addTrackerWord, moveTrackerWord, removeTrackerWord, rememberWords, renameTrackerWord, trackerWords, type WordSection,
   activeTrackers, removeTracker, suggestPatterns, keepSuggestion, dismissSuggestion, knownSupport, setKnownSupport, helpedCounts,
-  addPlanStep, removePlanStep, movePlanStep, helpNowEntry, toggleStep,
+  addPlanStep, removePlanStep, movePlanStep, helpNowEntry, toggleStep, addPlan, removePlan, editPlan, planFor, type Plan,
 } from './model'
 import { exportFile, importFile, load, save } from './store'
 import { ICON_NAMES, Icon, Plus } from './icons'
@@ -27,8 +27,9 @@ type Screen =
   | { name: 'backup' }
   | { name: 'notice'; entry: Entry }
   | { name: 'addPattern'; trackerId?: string }
-  | { name: 'plan'; id: string }
-  | { name: 'helpNow'; entry?: Entry }
+  | { name: 'plan'; id: string; back?: Screen }
+  | { name: 'plans' }
+  | { name: 'helpNow'; entry?: Entry; planId?: string }
 
 /** Removes, deletes and saves that can be taken back for a few seconds. */
 type Undoable = (d: Data, text: string) => void
@@ -82,12 +83,25 @@ export function App() {
   }
   const deleteEntry = (id: string) => { undoable({ ...data, entries: data.entries.filter((x) => x.id !== id) }, 'Event deleted'); events() }
   /** Help now starts an event when it opens, but saves it only once a step is checked. */
-  const helpNow = (t: Tracker) => setScreen({ name: 'helpNow', entry: helpNowEntry(t.id) })
-  const tickStep = (e: Entry, step: string) => {
+  const helpNow = (t: Tracker) => setScreen({ name: 'helpNow', entry: helpNowEntry(t.id), planId: planFor(data, t.id)?.id })
+  /** A plan with no category saves its event under Not Sure Yet, or saves none if that category is gone. */
+  const helpNowPlan = (p: Plan) => {
+    const id = p.trackerId ?? (activeTrackers(data).some((t) => t.id === 'unsure') ? 'unsure' : '')
+    setScreen({ name: 'helpNow', entry: helpNowEntry(id), planId: p.id })
+  }
+  const tickStep = (e: Entry, step: string, planId?: string) => {
     const cur = data.entries.find((x) => x.id === e.id) ?? e
     const next = toggleStep(cur, step)
-    update({ ...data, entries: [next, ...data.entries.filter((x) => x.id !== e.id)].sort((a, b) => b.at.localeCompare(a.at)) })
-    setScreen({ name: 'helpNow', entry: next })
+    if (tracker(next.trackerId)) update({ ...data, entries: [next, ...data.entries.filter((x) => x.id !== e.id)].sort((a, b) => b.at.localeCompare(a.at)) })
+    setScreen({ name: 'helpNow', entry: next, planId })
+  }
+  /** Opens a category's plan, making an empty one for it first if it has none. */
+  const openPlanFor = (trackerId: string, back: Screen) => {
+    const have = planFor(data, trackerId)
+    if (have) return setScreen({ name: 'plan', id: have.id, back })
+    const [d, id] = addPlan(data, tracker(trackerId)?.name ?? '', trackerId)
+    update(d)
+    setScreen({ name: 'plan', id, back })
   }
 
   const view = (() => {
@@ -105,14 +119,22 @@ export function App() {
           onClear={() => setScreen({ name: 'events' })} onBack={screen.only ? () => setScreen({ name: 'patterns' }) : home} />
       case 'patterns':
         return <PatternsScreen data={data} update={update} undoable={undoable} onBack={home} onAdd={(trackerId) => setScreen({ name: 'addPattern', trackerId })}
-          onShow={(ids, label) => setScreen({ name: 'events', only: { ids, label } })} onPlan={(id) => setScreen({ name: 'plan', id })} />
-      case 'plan':
-        return <PlanScreen data={data} id={screen.id} update={update} undoable={undoable} onBack={() => setScreen({ name: 'patterns' })} />
+          onShow={(ids, label) => setScreen({ name: 'events', only: { ids, label } })} onPlan={(id) => openPlanFor(id, { name: 'patterns' })} />
+      case 'plans':
+        return <PlansScreen data={data} onBack={home} onOpen={(id) => setScreen({ name: 'plan', id, back: { name: 'plans' } })}
+          onAdd={(name) => { const [d, id] = addPlan(data, name); update(d); setScreen({ name: 'plan', id, back: { name: 'plans' } }) }} />
+      case 'plan': {
+        const back = () => setScreen(screen.back ?? { name: 'plans' })
+        return <PlanScreen data={data} id={screen.id} update={update} undoable={undoable} onBack={back}
+          onRemove={(p) => { undoable(removePlan(data, p.id), `${p.name} plan removed`); back() }} />
+      }
       case 'helpNow': {
-        const e = screen.entry
-        if (!e) return <ChooseTracker title="Help now" big data={data} onBack={home} onPick={(id) => helpNow(tracker(id)!)} />
-        return <HelpNow data={data} entry={data.entries.find((x) => x.id === e.id) ?? e} onTick={tickStep} onDone={home}
-          onBack={() => setScreen({ name: 'helpNow' })} onPlan={(id) => setScreen({ name: 'plan', id })} />
+        const e = screen.entry, planId = screen.planId
+        if (!e) return <HelpNowPick data={data} onBack={home} onPlan={helpNowPlan} onPick={(id) => helpNow(tracker(id)!)} />
+        const plan = (data.plans ?? []).find((p) => p.id === planId)
+        return <HelpNow data={data} plan={plan} entry={data.entries.find((x) => x.id === e.id) ?? e} onTick={(x, s) => tickStep(x, s, planId)} onDone={home}
+          onBack={() => setScreen({ name: 'helpNow' })}
+          onWrite={() => (e.trackerId ? openPlanFor(e.trackerId, { name: 'helpNow' }) : setScreen({ name: 'plans' }))} />
       }
       case 'senses':
         return <SensesScreen data={data} update={update} onBack={home} onOpen={(id) => setScreen({ name: 'sense', id })} />
@@ -194,6 +216,7 @@ function Home({ go, onHelpNow }: { go: (s: Screen) => void; onHelpNow: () => voi
         <button class="navbtn" onClick={() => go({ name: 'patterns' })}><Icon name="network" size={22} stroke={2} /> My Patterns</button>
         <button class="navbtn favorites wide" onClick={() => go({ name: 'favorites' })}><Icon name="star" size={22} stroke={2} /> My Favorites</button>
         <h2 class="nav-head">Support</h2>
+        <button class="navbtn plans" onClick={() => go({ name: 'plans' })}><Icon name="heart" size={22} stroke={2} /> My Plans</button>
         <button class="navbtn senses" onClick={() => go({ name: 'senses' })}><Icon name="eye" size={22} stroke={2} /> My Senses</button>
         <button class="navbtn words" onClick={() => go({ name: 'words' })}><Icon name="speech" size={22} stroke={2} /> My Word Support</button>
       </nav>
@@ -976,31 +999,100 @@ function NoticePattern({ data, entry, title, onSave, onBack, free, good }: {
   )
 }
 
-/** A category's plan for Help now: the person's steps first, then what has helped, then triggers to avoid. */
-function PlanScreen({ data, id, update, undoable, onBack }: {
-  data: Data; id: string; update: (d: Data) => void; undoable: Undoable; onBack: () => void
+/** My Plans: every Help now plan, with or without a category. */
+function PlansScreen({ data, onBack, onOpen, onAdd }: {
+  data: Data; onBack: () => void; onOpen: (id: string) => void; onAdd: (name: string) => void
 }) {
-  const t = data.trackers.find((x) => x.id === id)
-  if (!t) return null
-  const plan = t.plan ?? []
-  const helps = helpedCounts(data, id)
-  const avoid = data.patterns.filter((p): p is Extract<Pattern, { kind: 'trigger' }> => p.trackerId === id && p.kind === 'trigger')
-  const avoidList = [...new Map(avoid.map((p) => [lc(p.trigger), p.trigger])).values()]
-    .map((name) => ({ name, n: data.entries.filter((e) => e.trackerId === id && e.triggers.some((x) => same(x, name))).length }))
-    .sort((a, b) => b.n - a.n)
+  const plans = data.plans ?? []
+  const catName = (p: Plan) => data.trackers.find((t) => t.id === p.trackerId)?.name
   return (
     <main class="app">
-      <Header title={`${t.name} Plan`} onBack={onBack} />
+      <Header title="Plans" onBack={onBack} />
+      {plans.map((p) => (
+        <button key={p.id} class="item plan-row" onClick={() => onOpen(p.id)}>
+          <span class="item-name"><strong>{p.name}</strong> <span class="count">{plural(p.steps.length, 'step')}</span></span>
+          {catName(p) && catName(p) !== p.name && <span class="pcat">{catName(p)}</span>}
+          <span class="chev" aria-hidden="true">›</span>
+        </button>
+      ))}
+      <div class="chips">
+        <Adder label="Name the new plan" text="plan" onAdd={onAdd} />
+      </div>
+    </main>
+  )
+}
+
+/** Turns a plan step into a support pattern: the person picks the category (if the plan has none) and how much it helps. */
+function StepPattern({ data, plan, step, onSave, onClose }: {
+  data: Data; plan: Plan; step: string; onSave: (trackerId: string, effect: Effect) => void; onClose: () => void
+}) {
+  const [cat, setCat] = useState(plan.trackerId ?? '')
+  const [effect, setEffect] = useState<Effect>('lot')
+  const cats = activeTrackers(data).filter((t) => !t.good)
+  return (
+    <div class="panel step-pattern">
+      {!plan.trackerId && (
+        <div class="chips">
+          {cats.map((t) => <button key={t.id} class="chip trigger" aria-pressed={cat === t.id} onClick={() => setCat(t.id)}>{cat === t.id && <Check />}{t.name}</button>)}
+        </div>
+      )}
+      <Rate label={`How much does ${step} help?`} options={HELP_LEVELS} value={effect} onPick={(v) => setEffect(v)} />
+      <div class="row">
+        <button class="primary" disabled={!cat} onClick={() => onSave(cat, effect)}>Save pattern</button>
+        <button class="secondary plain" onClick={onClose}>Cancel</button>
+      </div>
+    </div>
+  )
+}
+
+/** A Help now plan: its steps first; for a plan with a category, then what has helped and triggers to avoid. */
+function PlanScreen({ data, id, update, undoable, onBack, onRemove }: {
+  data: Data; id: string; update: (d: Data) => void; undoable: Undoable; onBack: () => void; onRemove: (p: Plan) => void
+}) {
+  const [patterning, setPatterning] = useState<string | null>(null)
+  const plan = (data.plans ?? []).find((p) => p.id === id)
+  if (!plan) return null
+  const tid = plan.trackerId
+  const steps = plan.steps
+  const helps = tid ? helpedCounts(data, tid) : []
+  const avoid = tid ? data.patterns.filter((p): p is Extract<Pattern, { kind: 'trigger' }> => p.trackerId === tid && p.kind === 'trigger') : []
+  const avoidList = [...new Map(avoid.map((p) => [lc(p.trigger), p.trigger])).values()]
+    .map((name) => ({ name, n: data.entries.filter((e) => e.trackerId === tid && e.triggers.some((x) => same(x, name))).length }))
+    .sort((a, b) => b.n - a.n)
+  const taken = (t: Tracker) => (data.plans ?? []).some((p) => p.id !== id && p.trackerId === t.id)
+  /** Categories where this step is already noted as helping. */
+  const patternIn = (step: string) => activeTrackers(data).filter((t) => knownSupport(data, t.id, step))
+  return (
+    <main class="app">
+      <Header title={plan.name} onBack={onBack} />
+      <div class="row plan-meta">
+        <GroupName key={plan.name} name={plan.name} onRename={(n) => update(editPlan(data, id, { name: n }))} />
+        <select class="field-select" aria-label="Category" value={tid ?? ''} onChange={(ev) => update(editPlan(data, id, { trackerId: ev.currentTarget.value }))}>
+          <option value="">No category</option>
+          {activeTrackers(data).filter((t) => t.id === tid || !taken(t)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </div>
       <section>
         <h2>My steps</h2>
-        {plan.map((s, i) => (
-          <div class="item" key={s}>
-            <span class="item-name">{s}</span>
-            <button class="x" aria-label={`Move ${s} up`} disabled={i === 0} onClick={() => update(movePlanStep(data, id, s, -1))}>↑</button>
-            <button class="x" aria-label={`Move ${s} down`} disabled={i === plan.length - 1} onClick={() => update(movePlanStep(data, id, s, 1))}>↓</button>
-            <button class="x" aria-label={`Remove ${s}`} onClick={() => undoable(removePlanStep(data, id, s), `${s} removed`)}>×</button>
-          </div>
-        ))}
+        {steps.map((s, i) => {
+          const inPatterns = patternIn(s)
+          return (
+            <Fragment key={s}>
+              <div class="item">
+                <span class="item-name">{s}</span>
+                <button class={`link small step-pat${inPatterns.length ? ' on' : ''}`} aria-label={`Make a pattern from ${s}`} aria-expanded={patterning === s}
+                  onClick={() => setPatterning(patterning === s ? null : s)}>{inPatterns.length ? '★ pattern' : '+ pattern'}</button>
+                <button class="x" aria-label={`Move ${s} up`} disabled={i === 0} onClick={() => update(movePlanStep(data, id, s, -1))}>↑</button>
+                <button class="x" aria-label={`Move ${s} down`} disabled={i === steps.length - 1} onClick={() => update(movePlanStep(data, id, s, 1))}>↓</button>
+                <button class="x" aria-label={`Remove ${s}`} onClick={() => undoable(removePlanStep(data, id, s), `${s} removed`)}>×</button>
+              </div>
+              {patterning === s && (
+                <StepPattern data={data} plan={plan} step={s} onClose={() => setPatterning(null)}
+                  onSave={(trackerId, effect) => { update(setKnownSupport(data, trackerId, s, effect)); setPatterning(null) }} />
+              )}
+            </Fragment>
+          )
+        })}
         <div class="chips">
           <Adder label="Add a step" text="step" onAdd={(n) => update(addPlanStep(data, id, n))} />
         </div>
@@ -1009,7 +1101,7 @@ function PlanScreen({ data, id, update, undoable, onBack }: {
         <section>
           <h2>What helps</h2>
           {helps.map((h) => {
-            const inPlan = plan.some((s) => same(s, h.name))
+            const inPlan = steps.some((s) => same(s, h.name))
             return (
               <div class="item" key={h.name}>
                 <span class="item-name">{h.name} <span class="count">{h.count ? `helped ${plural(h.count, 'time')}` : 'added by you'}</span></span>
@@ -1029,29 +1121,57 @@ function PlanScreen({ data, id, update, undoable, onBack }: {
           ))}
         </section>
       )}
+      <button class="secondary plain" onClick={() => onRemove(plan)}>Remove plan</button>
+    </main>
+  )
+}
+
+/** Help now: pick what it's about, plans first, then any category without one. */
+function HelpNowPick({ data, onBack, onPlan, onPick }: {
+  data: Data; onBack: () => void; onPlan: (p: Plan) => void; onPick: (trackerId: string) => void
+}) {
+  const plans = (data.plans ?? []).filter((p) => !p.trackerId || activeTrackers(data).some((t) => t.id === p.trackerId))
+  const iconOf = (p: Plan) => data.trackers.find((t) => t.id === p.trackerId)?.icon ?? 'heart'
+  const rest = activeTrackers(data).filter((t) => !plans.some((p) => p.trackerId === t.id))
+  return (
+    <main class="app choose-big">
+      <Header title="Help now" onBack={onBack} />
+      <div class="grid">
+        {plans.map((p) => (
+          <button class="tile" key={p.id} onClick={() => onPlan(p)}>
+            <span class="tile-icon"><Icon name={iconOf(p)} size={30} /></span>
+            <span class="tile-name">{p.name}</span>
+          </button>
+        ))}
+        {rest.map((t) => (
+          <button class="tile" key={t.id} onClick={() => onPick(t.id)}>
+            <span class="tile-icon"><Icon name={t.icon} size={30} /></span>
+            <span class="tile-name">{t.name}</span>
+          </button>
+        ))}
+      </div>
     </main>
   )
 }
 
 /** Help now: big check buttons for the plan, no questions. The first tick saves the event, marked to finish later. */
-function HelpNow({ data, entry, onTick, onDone, onBack, onPlan }: {
-  data: Data; entry: Entry; onTick: (e: Entry, step: string) => void; onDone: () => void; onBack: () => void; onPlan: (id: string) => void
+function HelpNow({ data, plan, entry, onTick, onDone, onBack, onWrite }: {
+  data: Data; plan?: Plan; entry: Entry; onTick: (e: Entry, step: string) => void; onDone: () => void; onBack: () => void; onWrite: () => void
 }) {
   const t = data.trackers.find((x) => x.id === entry.trackerId)
-  const plan = t?.plan ?? []
+  const steps = plan?.steps ?? []
   const done = (s: string) => entry.tried.some((x) => same(x.name, s))
-  const tick = (s: string) => onTick(entry, s)
   return (
     <main class="app helpnow-page">
-      <Header title={t?.name ?? 'Help now'} onBack={onBack} />
+      <Header title={plan?.name ?? t?.name ?? 'Help now'} onBack={onBack} />
       <div class="steps">
-        {plan.map((s) => (
-          <button key={s} class="step" aria-pressed={done(s)} onClick={() => tick(s)}>
+        {steps.map((s) => (
+          <button key={s} class="step" aria-pressed={done(s)} onClick={() => onTick(entry, s)}>
             <span class="step-box" aria-hidden="true">{done(s) && <Check />}</span>{s}
           </button>
         ))}
       </div>
-      {plan.length === 0 && <button class="secondary" onClick={() => onPlan(entry.trackerId)}>Write a plan</button>}
+      {steps.length === 0 && <button class="secondary" onClick={onWrite}>Write a plan</button>}
       <button class="primary big" onClick={onDone}>Done</button>
     </main>
   )

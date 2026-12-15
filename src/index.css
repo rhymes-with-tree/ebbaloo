@@ -339,3 +339,14 @@ textarea.note { display: block; margin-top: 8px; min-height: 64px; field-sizing:
 .tiles-head .link { margin-left: auto; }
 .timeline-head { margin-top: 10px; color: var(--muted); }
 .editbar { margin: 0; }
+/* My Plans: a sage button with the Help now color, a list of plans, and each plan's name and category. */
+.navbtn.plans { background: var(--brand); grid-column: 1 / -1; }
+.plan-row { width: 100%; border: none; text-align: left; padding-right: 12px; gap: 8px; color: var(--ink); }
+.plan-row .chev { color: var(--brand); }
+.plan-meta { flex-wrap: wrap; align-items: center; }
+.plan-meta .fav-rename { text-transform: none; letter-spacing: 0; font-size: 17px; font-weight: 600; border-color: var(--brand); margin: 0; flex: 1 1 180px; }
+.plan-meta .field-select { flex: 0 1 auto; min-height: 44px; }
+.step-pat { white-space: nowrap; color: var(--brand-ink); }
+.step-pat.on { font-weight: 600; }
+.step-pattern { margin: -2px 0 8px; }
+.panel .chip.trigger:not([aria-pressed='true']) { background: var(--field); border-color: var(--field); }

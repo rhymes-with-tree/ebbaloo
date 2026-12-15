@@ -23,7 +23,7 @@ export interface Tracker {
   words?: Starters
   /** Removed from Home; its events and patterns are kept. */
   archived?: boolean
-  /** Steps written ahead for Help now, in order ("Take triptan", "Quiet dark room"). */
+  /** Older place for a Help now plan; moved into Data.plans when loaded. */
   plan?: string[]
 }
 
@@ -86,6 +86,8 @@ export interface Data {
   senses: SenseItem[]
   /** Lists on My Favorites: TV, music, movies, foods and any the person adds. */
   favorites: FavoriteList[]
+  /** Help now plans, written ahead. A plan can belong to a category or stand on its own. */
+  plans?: Plan[]
   /** Suggested patterns the person said "Not this" to, by suggestionKey. */
   dismissed?: string[]
   /** Set once the first-time note about the examples is closed. */
@@ -107,6 +109,9 @@ export interface Data {
   /** My Word Support shows white tiles with a colored outline and black words, in one column. */
   outlineWords?: boolean
 }
+
+/** Steps written ahead for Help now, in order ("Take triptan", "Quiet dark room"). */
+export interface Plan { id: string; name: string; steps: string[]; trackerId?: string }
 
 export type SensePref = 'like' | 'dislike'
 /** One thing in a sense list that the person marked or added. Untouched starter items aren't stored. */
@@ -390,6 +395,10 @@ export function upgrade(d: Data): Data {
   const oldInside = (x: SenseItem) => x.sense === 'inside' && OLD_INSIDE.some((n) => n.toLowerCase() === x.name.toLowerCase())
   if (out.senses.some((x) => oldInside(x) && !x.mine)) {
     out = { ...out, senses: out.senses.flatMap((x) => !oldInside(x) || x.mine ? [x] : x.pref ? [{ ...x, mine: true }] : []) }
+  }
+  if (out.trackers.some((t) => t.plan)) {
+    const moved: Plan[] = out.trackers.filter((t) => t.plan?.length).map((t) => ({ id: newId(), name: t.name, steps: t.plan!, trackerId: t.id }))
+    out = { ...out, plans: [...(out.plans ?? []), ...moved], trackers: out.trackers.map(({ plan: _, ...t }) => t) }
   }
   if (!Array.isArray(out.favorites)) out = { ...out, favorites: defaultFavorites() }
   if (!Array.isArray(out.words)) out = { ...out, words: defaultWords() }
@@ -747,16 +756,35 @@ export function helpedCounts(d: Data, trackerId: string): { name: string; count:
   return [...m.values()].sort((a, b) => b.count - a.count)
 }
 
-const mapTracker = (d: Data, id: string, f: (t: Tracker) => Tracker): Data => ({ ...d, trackers: d.trackers.map((t) => (t.id === id ? f(t) : t)) })
+/** The plan that belongs to a category, if it has one. */
+export const planFor = (d: Data, trackerId: string) => (d.plans ?? []).find((p) => p.trackerId === trackerId)
 
-export const addPlanStep = (d: Data, id: string, step: string): Data => mapTracker(d, id, (t) => {
-  const n = step.trim(), plan = t.plan ?? []
-  return !n || plan.some((x) => sameName(x, n)) ? t : { ...t, plan: [...plan, n] }
+/** Adds a new plan, with or without a category, and gives back its id. */
+export function addPlan(d: Data, name: string, trackerId?: string): [Data, string] {
+  const p: Plan = { id: newId(), name: name.trim() || 'My plan', steps: [], ...(trackerId ? { trackerId } : {}) }
+  return [{ ...d, plans: [...(d.plans ?? []), p] }, p.id]
+}
+
+export const removePlan = (d: Data, id: string): Data => ({ ...d, plans: (d.plans ?? []).filter((p) => p.id !== id) })
+
+const mapPlan = (d: Data, id: string, f: (p: Plan) => Plan): Data => ({ ...d, plans: (d.plans ?? []).map((p) => (p.id === id ? f(p) : p)) })
+
+/** Renames a plan (an empty name keeps the old one), or moves it to a category ('' for none). */
+export const editPlan = (d: Data, id: string, change: { name?: string; trackerId?: string }): Data => mapPlan(d, id, (p) => {
+  const out: Plan = { ...p }
+  if (change.name !== undefined && change.name.trim()) out.name = change.name.trim()
+  if (change.trackerId !== undefined) { if (change.trackerId) out.trackerId = change.trackerId; else delete out.trackerId }
+  return out
+})
+
+export const addPlanStep = (d: Data, id: string, step: string): Data => mapPlan(d, id, (p) => {
+  const n = step.trim()
+  return !n || p.steps.some((x) => sameName(x, n)) ? p : { ...p, steps: [...p.steps, n] }
 })
 export const removePlanStep = (d: Data, id: string, step: string): Data =>
-  mapTracker(d, id, (t) => ({ ...t, plan: (t.plan ?? []).filter((x) => x !== step) }))
+  mapPlan(d, id, (p) => ({ ...p, steps: p.steps.filter((x) => x !== step) }))
 export const movePlanStep = (d: Data, id: string, step: string, by: -1 | 1): Data =>
-  mapTracker(d, id, (t) => ({ ...t, plan: swap(t.plan ?? [], (t.plan ?? []).indexOf(step), by) }))
+  mapPlan(d, id, (p) => ({ ...p, steps: swap(p.steps, p.steps.indexOf(step), by) }))
 
 /** Help now: a time-stamped event, marked to finish later. */
 export const helpNowEntry = (trackerId: string, at = new Date()): Entry =>
