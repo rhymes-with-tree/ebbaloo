@@ -390,3 +390,57 @@ describe('word templates', () => {
     expect(styleWord(filled, cats[1].id, w.id, { fill: false }).words?.[1].words[0].fill).toBeUndefined()
   })
 })
+
+describe('AuDHD changes', () => {
+  const mk = (n: number, p: Partial<Entry> = {}) => Array.from({ length: n }, (_, i) => entry({ id: `e${i}`, trackerId: 'migraine', ...p }))
+  it('suggests a trigger and symptom seen together 3 times, and saves nothing until kept', async () => {
+    const { suggestPatterns, keepSuggestion, dismissSuggestion } = await import('./model')
+    const d = data([
+      ...mk(3, { triggers: ['Loud Room'], symptoms: [{ name: 'Headache', severity: 'moderate' }] }),
+      entry({ trackerId: 'migraine', triggers: ['Stress'], symptoms: [{ name: 'Headache', severity: 'mild' }] }),
+    ])
+    const s = suggestPatterns(d, 'migraine')
+    expect(s.map((x) => [x.trigger, x.symptom, x.count])).toEqual([['Loud Room', 'Headache', 3]])
+    expect(d.patterns).toEqual([])
+    const kept = keepSuggestion(d, s[0])
+    expect(kept.patterns[0]).toMatchObject({ kind: 'trigger', trigger: 'Loud Room', symptom: 'Headache', severity: 'moderate' })
+    expect(suggestPatterns(kept, 'migraine')).toEqual([])
+    expect(suggestPatterns(dismissSuggestion(d, s[0]), 'migraine')).toEqual([])
+  })
+
+  it('removing a used category keeps its events, and an unused one goes', async () => {
+    const { removeTracker, activeTrackers } = await import('./model')
+    const d = removeTracker(removeTracker(data(mk(1)), 'migraine'), 'overwhelmed')
+    expect(d.entries).toHaveLength(1)
+    expect(d.trackers.find((t) => t.id === 'migraine')?.archived).toBe(true)
+    expect(d.trackers.some((t) => t.id === 'overwhelmed')).toBe(false)
+    expect(activeTrackers(d).some((t) => t.id === 'migraine')).toBe(false)
+  })
+
+  it('saves "I already know this helps" for the whole category, and takes it back', async () => {
+    const { setKnownSupport, knownSupport } = await import('./model')
+    const d = setKnownSupport(data([]), 'migraine', 'Dark Room', 'lot')
+    expect(knownSupport(d, 'migraine', 'dark room')).toMatchObject({ kind: 'support', symptom: '', effect: 'lot' })
+    expect(knownSupport(setKnownSupport(d, 'migraine', 'Dark Room', 'lot', true), 'migraine', 'Dark Room')).toBeUndefined()
+  })
+
+  it('counts what helped some or a lot for the plan, most often first', async () => {
+    const { helpedCounts } = await import('./model')
+    const d = data([
+      ...mk(2, { tried: [{ name: 'Triptan', effect: 'lot' }, { name: 'Water', effect: 'some' }] }),
+      entry({ trackerId: 'migraine', tried: [{ name: 'triptan', effect: 'some' }, { name: 'Coffee', effect: 'worse' }, { name: 'Ice' }] }),
+    ])
+    expect(helpedCounts(d, 'migraine')).toEqual([{ name: 'Triptan', count: 3 }, { name: 'Water', count: 2 }])
+  })
+
+  it('Help now saves an event to finish later, and checks steps off without a rating', async () => {
+    const { helpNowEntry, toggleStep, addPlanStep, movePlanStep } = await import('./model')
+    let d = addPlanStep(addPlanStep(data([]), 'migraine', 'Take triptan'), 'migraine', 'Quiet dark room')
+    d = movePlanStep(d, 'migraine', 'Quiet dark room', -1)
+    expect(d.trackers.find((t) => t.id === 'migraine')?.plan).toEqual(['Quiet dark room', 'Take triptan'])
+    const e = toggleStep(helpNowEntry('migraine'), 'Take triptan')
+    expect(e.unfinished).toBe(true)
+    expect(e.tried).toEqual([{ name: 'Take triptan' }])
+    expect(toggleStep(e, 'take triptan').tried).toEqual([])
+  })
+})

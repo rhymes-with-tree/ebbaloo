@@ -21,6 +21,10 @@ export interface Tracker {
   good?: boolean
   /** The chips offered when logging, in the person's order. Left out until they edit the words. */
   words?: Starters
+  /** Removed from Home; its events and patterns are kept. */
+  archived?: boolean
+  /** Steps written ahead for Help now, in order ("Take triptan", "Quiet dark room"). */
+  plan?: string[]
 }
 
 /** Severity wording: symptoms are mild/moderate/severe; good things are a little/some/a lot. */
@@ -34,7 +38,8 @@ export interface SymptomLog {
 
 export interface TriedLog {
   name: string
-  effect: Effect
+  /** Left out until rated, such as a step checked off in Help now. */
+  effect?: Effect
 }
 
 export interface Entry {
@@ -48,6 +53,8 @@ export interface Entry {
   note?: string
   /** Free-text notes, one per section of the log. */
   notes?: Notes
+  /** Saved by Help now and not filled in yet. */
+  unfinished?: boolean
   example?: boolean
 }
 
@@ -65,7 +72,7 @@ export function cleanNotes(e: Entry): Entry {
   return Object.keys(out).length ? { ...rest, notes: out } : rest
 }
 
-/** A pattern the person noticed and wrote down. */
+/** A pattern the person noticed and wrote down. A support with an empty symptom helps the category as a whole. */
 export type Pattern =
   | { id: string; trackerId: string; kind: 'trigger'; trigger: string; symptom: string; severity?: Severity; example?: boolean }
   | { id: string; trackerId: string; kind: 'support'; symptom: string; tried: string; effect: Effect; example?: boolean }
@@ -79,6 +86,8 @@ export interface Data {
   senses: SenseItem[]
   /** Lists on My Favorites: TV, music, movies, foods and any the person adds. */
   favorites: FavoriteList[]
+  /** Suggested patterns the person said "Not this" to, by suggestionKey. */
+  dismissed?: string[]
   /** Set once the first-time note about the examples is closed. */
   introDone?: boolean
   /** My Senses shows only likes when set. */
@@ -347,7 +356,7 @@ const HELPED: Effect[] = ['lot', 'some', 'little']
 function helpedBefore(es: Entry[]) {
   const m = new Map<string, { name: string; best: number; n: number }>()
   for (const t of es.flatMap((e) => e.tried)) {
-    const rank = HELPED.indexOf(t.effect)
+    const rank = t.effect ? HELPED.indexOf(t.effect) : -1
     if (rank < 0) continue
     const k = norm(t.name)
     const cur = m.get(k) ?? { name: t.name, best: rank, n: 0 }
@@ -360,7 +369,7 @@ function helpedBefore(es: Entry[]) {
 
 /** Events of the pattern's type that back it up: trigger and symptom together, or the thing tried for that symptom. */
 export function evidence(data: Data, p: Pattern): Entry[] {
-  const hasSym = (e: Entry) => e.symptoms.some((s) => norm(s.name) === norm(p.symptom))
+  const hasSym = (e: Entry) => !p.symptom || e.symptoms.some((s) => norm(s.name) === norm(p.symptom))
   return data.entries.filter((e) =>
     e.trackerId === p.trackerId && hasSym(e) &&
     (p.kind === 'trigger'
@@ -651,4 +660,110 @@ export function rememberWords(d: Data, e: Entry, before?: Entry): Data {
   for (const n of fresh(e.symptoms.map((x) => x.name), had?.symptoms.map((x) => x.name))) out = addTrackerWord(out, t.id, 'symptoms', n)
   for (const n of fresh(e.tried.map((x) => x.name), had?.tried.map((x) => x.name))) out = addTrackerWord(out, t.id, 'tried', n)
   return out
+}
+
+/** Categories shown on Home and in pickers: everything not removed. */
+export const activeTrackers = (d: Data) => d.trackers.filter((t) => !t.archived)
+
+/** Removes a category from Home. One with events or patterns is kept out of sight so they stay; an unused one goes. */
+export function removeTracker(d: Data, id: string): Data {
+  const used = d.entries.some((e) => e.trackerId === id) || d.patterns.some((p) => p.trackerId === id)
+  return { ...d, trackers: used ? d.trackers.map((t) => (t.id === id ? { ...t, archived: true } : t)) : d.trackers.filter((t) => t.id !== id) }
+}
+
+export const suggestionKey = (trackerId: string, trigger: string, symptom: string) => `${trackerId}|${norm(trigger)}|${norm(symptom)}`
+
+export interface Suggestion { trackerId: string; trigger: string; symptom: string; count: number; ids: string[] }
+
+/**
+ * Trigger and symptom pairs that came up together in at least `min` events of a category, most often first.
+ * Pairs already noted as a pattern, or turned down with "Not this", are left out. Nothing is saved until the person keeps one.
+ */
+export function suggestPatterns(d: Data, trackerId: string, min = 3): Suggestion[] {
+  const m = new Map<string, Suggestion>()
+  for (const e of d.entries) {
+    if (e.trackerId !== trackerId) continue
+    for (const t of new Set(e.triggers.map(norm))) for (const s of new Set(e.symptoms.map((x) => norm(x.name)))) {
+      const k = suggestionKey(trackerId, t, s)
+      const cur = m.get(k) ?? {
+        trackerId, count: 0, ids: [],
+        trigger: e.triggers.find((x) => norm(x) === t)!, symptom: e.symptoms.find((x) => norm(x.name) === s)!.name,
+      }
+      cur.count++
+      cur.ids.push(e.id)
+      m.set(k, cur)
+    }
+  }
+  const noted = (x: Suggestion) => d.patterns.some((p) =>
+    p.trackerId === trackerId && p.kind === 'trigger' && norm(p.trigger) === norm(x.trigger) && norm(p.symptom) === norm(x.symptom))
+  const dismissed = new Set(d.dismissed ?? [])
+  return [...m.entries()]
+    .filter(([k, x]) => x.count >= min && !dismissed.has(k) && !noted(x))
+    .map(([, x]) => x)
+    .sort((a, b) => b.count - a.count)
+}
+
+/** Keeps a suggestion as a trigger pattern, with the severity it had most often. */
+export function keepSuggestion(d: Data, x: Suggestion): Data {
+  const sevs = d.entries.filter((e) => x.ids.includes(e.id))
+    .flatMap((e) => e.symptoms.filter((s) => norm(s.name) === norm(x.symptom)).map((s) => s.severity))
+  const severity = SEVERITIES.map((v) => [v, sevs.filter((s) => s === v).length] as const).sort((a, b) => b[1] - a[1])[0]?.[0]
+  const p: Pattern = { id: newId(), trackerId: x.trackerId, kind: 'trigger', trigger: x.trigger, symptom: x.symptom, ...(severity ? { severity } : {}) }
+  return { ...d, patterns: [...d.patterns, p] }
+}
+
+export const dismissSuggestion = (d: Data, x: Suggestion): Data =>
+  ({ ...d, dismissed: [...(d.dismissed ?? []), suggestionKey(x.trackerId, x.trigger, x.symptom)] })
+
+/** A support the person already knows about for the whole category (the ★ while logging). */
+export const knownSupport = (d: Data, trackerId: string, tried: string) =>
+  d.patterns.find((p) => p.trackerId === trackerId && p.kind === 'support' && !p.symptom && norm(p.tried) === norm(tried))
+
+/** Saves, or with `off` takes away, "I already know this helps" for something in a category. */
+export function setKnownSupport(d: Data, trackerId: string, tried: string, effect: Effect = 'lot', off = false): Data {
+  const cur = knownSupport(d, trackerId, tried)
+  const rest = d.patterns.filter((p) => p !== cur)
+  if (off) return { ...d, patterns: rest }
+  const p: Pattern = cur && cur.kind === 'support' ? { ...cur, effect } : { id: newId(), trackerId, kind: 'support', symptom: '', tried: tried.trim(), effect }
+  return { ...d, patterns: [...rest, p] }
+}
+
+/** Things that helped some or a lot in a category's events, with how many times, most often first. Noted supports come too. */
+export function helpedCounts(d: Data, trackerId: string): { name: string; count: number }[] {
+  const m = new Map<string, { name: string; count: number }>()
+  for (const e of d.entries) {
+    if (e.trackerId !== trackerId) continue
+    for (const t of e.tried) {
+      if (t.effect !== 'some' && t.effect !== 'lot') continue
+      const cur = m.get(norm(t.name)) ?? { name: t.name, count: 0 }
+      cur.count++
+      m.set(norm(t.name), cur)
+    }
+  }
+  for (const p of d.patterns) {
+    if (p.trackerId !== trackerId || p.kind !== 'support' || (p.effect !== 'some' && p.effect !== 'lot')) continue
+    if (!m.has(norm(p.tried))) m.set(norm(p.tried), { name: p.tried, count: 0 })
+  }
+  return [...m.values()].sort((a, b) => b.count - a.count)
+}
+
+const mapTracker = (d: Data, id: string, f: (t: Tracker) => Tracker): Data => ({ ...d, trackers: d.trackers.map((t) => (t.id === id ? f(t) : t)) })
+
+export const addPlanStep = (d: Data, id: string, step: string): Data => mapTracker(d, id, (t) => {
+  const n = step.trim(), plan = t.plan ?? []
+  return !n || plan.some((x) => sameName(x, n)) ? t : { ...t, plan: [...plan, n] }
+})
+export const removePlanStep = (d: Data, id: string, step: string): Data =>
+  mapTracker(d, id, (t) => ({ ...t, plan: (t.plan ?? []).filter((x) => x !== step) }))
+export const movePlanStep = (d: Data, id: string, step: string, by: -1 | 1): Data =>
+  mapTracker(d, id, (t) => ({ ...t, plan: swap(t.plan ?? [], (t.plan ?? []).indexOf(step), by) }))
+
+/** Help now: a time-stamped event, marked to finish later. */
+export const helpNowEntry = (trackerId: string, at = new Date()): Entry =>
+  ({ id: newId(), trackerId, at: at.toISOString(), triggers: [], symptoms: [], tried: [], unfinished: true })
+
+/** Checks or unchecks a plan step on a Help now event; checked steps are tried, not rated yet. */
+export function toggleStep(e: Entry, step: string): Entry {
+  const on = e.tried.some((t) => sameName(t.name, step))
+  return { ...e, tried: on ? e.tried.filter((t) => !sameName(t.name, step)) : [...e.tried, { name: step }] }
 }
