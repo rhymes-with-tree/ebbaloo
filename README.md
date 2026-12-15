@@ -8,7 +8,11 @@ For each event you log:
 - **Symptoms**, each rated mild, moderate or severe, with a reminder of how bad it was last time.
 - **What did you try?** Each rated from "made it worse" to "helped a lot".
 
-**My Events** shows a timeline. **My Patterns** pulls out trigger → symptom links ("cold weather → stiff hands, 2 of 3 times") and what tends to help each symptom.
+When it started earlier, tap **Started earlier** for 1 hr ago, this morning or yesterday, or set the exact time. Going **Back** keeps what you tapped, and removes, deletes and saves can be taken back with **Undo** for a few seconds.
+
+**Help now** on the home screen opens a category's plan, written ahead of time (take a triptan, quiet dark room, cold on the neck), as big check buttons with no questions. It saves a time-stamped event marked *finish later* so you can fill it in when you're able. Each category's **plan** page (from My Patterns) lists your steps first, then what has helped some or a lot and how often, with **Add to plan?**, then triggers to avoid.
+
+**My Events** shows a timeline. **My Patterns** holds the patterns you notice: trigger → symptom links and what helps, each with how many events back it up, most often first. Pairs that keep coming up together ("loud room → headache, 3 times") are offered as suggestions you can **Keep** or turn down with **Not this**; nothing becomes a pattern until you keep it. **I already know this helps** (or the ☆ next to something you tried while logging) notes a support for the whole category.
 
 **My Favorites** keeps lists of things you love: TV, music, movies and foods to start, plus any list you add. Add your own subtitles to sort a list into groups, and tap **Edit** to reorder, move or remove items, and to rename, reorder or remove subtitles.
 

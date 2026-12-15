@@ -273,3 +273,57 @@ textarea.note { display: block; margin-top: 8px; min-height: 64px; field-sizing:
 .words-page.outlined .wtile.fill[aria-pressed='true'] { background: var(--k); }
 .words-page.outlined .wchip { background: #fff; color: #000; border-radius: 8px; }
 .wchip span { white-space: pre-line; }
+
+/* Undo: a bar at the bottom for a few seconds after a remove, delete or save. */
+.toast { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60;
+  width: min(528px, calc(100% - 32px)); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 12px;
+  background: var(--nav); color: var(--on-nav); font-size: 16px; box-shadow: 0 4px 16px rgb(0 0 0 / .18); }
+.toast span { flex: 1; }
+.toast-undo { min-height: 44px; padding: 0 18px; border-radius: 10px; border: 2px solid var(--on-nav); background: transparent; color: var(--on-nav); font-weight: 700; }
+/* Home edit mode: a bar that says so, with Done. */
+.editbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 -16px; padding: 10px 16px; background: var(--soft); border-bottom: 2px solid var(--brand); font-size: 19px; }
+.editbar .primary { min-width: 96px; }
+.tile.editing { border-style: dashed; border-color: var(--brand); }
+/* Help now on Home, and its page. */
+.helpnow { min-height: 44px; padding: 0 20px; border-radius: 22px; border: none; background: var(--brand); color: var(--on-brand); font-weight: 700; font-size: 17px; }
+.steps { display: flex; flex-direction: column; gap: 12px; }
+.step { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 12px 18px; border-radius: 16px; border: 2px solid var(--soft);
+  background: var(--card); font-size: 22px; font-weight: 600; text-align: left; }
+.step[aria-pressed='true'] { background: var(--soft); border-color: var(--brand); }
+.step-box { flex: none; width: 40px; height: 40px; border-radius: 10px; border: 3px solid var(--brand); display: flex; align-items: center; justify-content: center; color: var(--on-brand); }
+.step[aria-pressed='true'] .step-box { background: var(--brand); }
+.step-box svg { width: 26px; height: 26px; }
+.primary.big { min-height: 56px; font-size: 19px; margin-top: auto; }
+/* Today's logs on Home. */
+.today h2 { margin-bottom: 6px; }
+.today .pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.today .muted { font-weight: 400; }
+.later { display: inline-block; align-self: flex-start; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 8px; background: var(--nav); color: var(--on-nav); }
+/* Home buttons in two groups: Track and Support. */
+.nav-head { grid-column: 1 / -1; margin: 4px 0 -4px; color: var(--muted); }
+.navbtn.wide { grid-column: 1 / -1; }
+.nav .navbtn.words { grid-column: auto; }
+/* Log: when it started. */
+.when { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+.when-row { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 16px; }
+.when input { min-height: 40px; }
+/* Tap buttons in place of dropdowns for severity and how much something helped. */
+.rated { background: var(--soft); border-radius: 10px; padding: 8px 10px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.rated .item-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rate { display: flex; flex-wrap: wrap; gap: 6px; }
+.rate-btn { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 2px solid var(--brand); background: var(--field); color: var(--ink2); font-size: 15px; }
+.rate-btn[aria-checked='true'] { background: var(--brand); color: var(--on-brand); font-weight: 600; }
+.info { width: 32px; height: 32px; border: none; background: none; color: var(--brand-ink); font-size: 20px; line-height: 1; padding: 0; }
+.info[aria-expanded='true'] { color: var(--brand); }
+.info-text { margin: -2px 0 8px; }
+.section-head { justify-content: flex-start; }
+.star { margin-left: auto; min-width: 40px; min-height: 40px; border: none; background: none; color: var(--brand); font-size: 24px; line-height: 1; }
+/* Patterns: suggestions to keep or turn down, and "I already know this helps". */
+.suggest { background: transparent; border: 2px dashed var(--soft); }
+.keep { min-height: 36px; background: var(--brand); color: var(--on-brand); font-weight: 600; }
+.chip.known { align-self: flex-start; margin-top: 4px; }
+.pcard-head .link + .link { margin-left: 0; }
+/* Room at the bottom so the Undo bar doesn't cover the last buttons. */
+.app:has(+ .toast) { padding-bottom: 88px; }
+.nav .navbtn.senses, .nav .navbtn.words { grid-column: 1 / -1; }
