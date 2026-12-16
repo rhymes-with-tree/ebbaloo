@@ -350,3 +350,21 @@ textarea.note { display: block; margin-top: 8px; min-height: 64px; field-sizing:
 .step-pat.on { font-weight: 600; }
 .step-pattern { margin: -2px 0 8px; }
 .panel .chip.trigger:not([aria-pressed='true']) { background: var(--field); border-color: var(--field); }
+
+/* Review fixes: finish count, backup nudge, week headings, category filter, tools marks, Help now extras. */
+.navbtn:has(.nav-count) { position: relative; }
+.nav-count { position: absolute; top: -9px; right: -4px; white-space: nowrap; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px;
+  background: var(--brand); color: var(--on-brand); border: 2px solid var(--bg); }
+.link.small.due { color: var(--brand-ink); font-weight: 600; }
+.week-head { margin: 14px 0 2px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.cat-filter { margin-top: 4px; }
+.tile.has-tools { position: relative; }
+.tools-mark { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 7px; background: var(--brand); color: var(--on-brand);
+  display: flex; align-items: center; justify-content: center; }
+.tools-mark svg { width: 16px; height: 16px; }
+.helpnow-more { margin-top: 12px; }
+.helpnow-more .secondary { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; }
+.suggest .count { margin-left: 2px; }
+.link.small.more { align-self: flex-start; text-decoration: underline; }
+.chip.offer { border-style: dashed; }
+.lately { margin: -2px 0 4px; font-size: 14px; color: var(--muted); }

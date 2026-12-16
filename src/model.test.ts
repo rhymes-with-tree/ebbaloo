@@ -462,3 +462,48 @@ describe('plans on their own', () => {
     expect(up.trackers.some((t) => t.plan)).toBe(false)
   })
 })
+
+describe('character review fixes', () => {
+  const mk = (n: number, p: Partial<Entry> = {}) => Array.from({ length: n }, (_, i) => entry({ id: `r${i}`, trackerId: 'sensory', ...p }))
+
+  it('suggests a support that helped some or a lot 3 times, saving nothing until kept', async () => {
+    const { suggestSupports, keepSupport, dismissSupport, knownSupport } = await import('./model')
+    const d = data([
+      ...mk(2, { tried: [{ name: 'Headphones', effect: 'lot' }] }),
+      entry({ trackerId: 'sensory', tried: [{ name: 'headphones', effect: 'some' }, { name: 'Leave', effect: 'little' }] }),
+    ])
+    const s = suggestSupports(d, 'sensory')
+    expect(s.map((x) => [x.tried, x.count, x.effect])).toEqual([['Headphones', 3, 'lot']])
+    expect(d.patterns).toEqual([])
+    const kept = keepSupport(d, s[0])
+    expect(knownSupport(kept, 'sensory', 'Headphones')).toMatchObject({ effect: 'lot' })
+    expect(suggestSupports(kept, 'sensory')).toEqual([])
+    expect(suggestSupports(dismissSupport(d, s[0]), 'sensory')).toEqual([])
+  })
+
+  it('offers what helped, then the category words, in Help now with no tools written', async () => {
+    const { helpNowOptions } = await import('./model')
+    const d = data([entry({ trackerId: 'sensory', tried: [{ name: 'Weighted Blanket', effect: 'lot' }] })])
+    const opts = helpNowOptions(d, 'sensory')
+    expect(opts[0]).toBe('Weighted Blanket')
+    expect(opts).toContain('Headphones')
+    expect(new Set(opts.map((x) => x.toLowerCase())).size).toBe(opts.length)
+  })
+
+  it('keeps a suggestion without a severity when none was picked', async () => {
+    const { suggestPatterns, keepSuggestion } = await import('./model')
+    const d = data(mk(3, { triggers: ['Crowds'], symptoms: [{ name: 'Overload' }] }))
+    const kept = keepSuggestion(d, suggestPatterns(d, 'sensory')[0])
+    expect(kept.patterns[0]).not.toHaveProperty('severity')
+  })
+
+  it('asks for a backup after 20 new events', async () => {
+    const { backedUp, backupDue } = await import('./model')
+    expect(backupDue(data(mk(19)))).toBe(false)
+    const d = data(mk(20))
+    expect(backupDue(d)).toBe(true)
+    const saved = backedUp(d)
+    expect(backupDue(saved)).toBe(false)
+    expect(backupDue({ ...saved, entries: [...saved.entries, ...mk(20)] })).toBe(true)
+  })
+})
