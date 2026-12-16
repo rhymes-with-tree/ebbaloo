@@ -365,6 +365,19 @@ function Rate<T extends string>({ label, options, value, onPick }: {
   )
 }
 
+/** A quiet dropdown for how much something helped. With no value yet it shows a blank choice, so nothing is assumed. */
+function HelpSelect({ label, options, value, onPick, field }: {
+  label: string; options: { value: Effect; label: string }[]; value?: Effect; onPick: (v: Effect) => void; field?: boolean
+}) {
+  return (
+    <select class={field ? 'field-select help-select' : 'help-select'} aria-label={label} value={value ?? ''}
+      onChange={(ev) => { const v = ev.currentTarget.value; if (v) onPick(v as Effect) }}>
+      {!value && <option value="" disabled>did it help?</option>}
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  )
+}
+
 /** "2026-12-15T14:05" for a datetime-local box, in local time. */
 const localInput = (d: Date) => {
   const p = (n: number) => String(n).padStart(2, '0')
@@ -503,7 +516,7 @@ function LogScreen({ data, initial, isNew, update, onSave, onDelete, onBack, onA
       {e.tried.map((t, i) => {
         const known = !!knownSupport(data, e.trackerId, t.name)
         return (
-          <div class="rated" key={t.name}>
+          <div class="rated tried-row" key={t.name}>
             <span class="item-name">
               {t.name}
               <button class="star" aria-pressed={known} aria-label={known ? `${t.name}: I already know this helps` : `I already know ${t.name} helps`}
@@ -511,8 +524,8 @@ function LogScreen({ data, initial, isNew, update, onSave, onDelete, onBack, onA
                 {known ? '★' : '☆'}
               </button>
             </span>
-            <Rate label={`Did ${t.name} help`} options={EFFECTS} value={t.effect}
-              onPick={(v) => setE({ ...e, tried: e.tried.map((x, j) => j === i ? { ...x, effect: v as Effect } : x) })} />
+            <HelpSelect label={`Did ${t.name} help`} options={EFFECTS} value={t.effect}
+              onPick={(v) => setE({ ...e, tried: e.tried.map((x, j) => j === i ? { ...x, effect: v } : x) })} />
           </div>
         )
       })}
@@ -972,7 +985,7 @@ function KnownHelps({ data, trackerId, onSave, onClose }: {
         {opts.map((o) => <button key={o} class="chip trigger" aria-pressed={o === name} onClick={() => setName(o)}>{o === name && <Check />}{o}</button>)}
         <Adder label="Add something that helps" onAdd={(n) => { setExtra([...extra, n]); setName(n) }} />
       </div>
-      <Rate label="How much does it help?" options={HELP_LEVELS} value={effect} onPick={(v) => setEffect(v)} />
+      <HelpSelect field label="How much does it help?" options={HELP_LEVELS} value={effect} onPick={setEffect} />
       <div class="row">
         <button class="primary" disabled={!name} onClick={() => onSave(name, effect)}>Save</button>
         <button class="secondary plain" onClick={onClose}>Cancel</button>
@@ -1083,7 +1096,7 @@ function NoticePattern({ data, entry, title, onSave, onBack, free, good }: {
           <Pick label="What did you try?" options={entry.tried.map((t) => t.name)} value={tried} onPick={pickTried} free={free} />
           <section>
             <h2>How much does it help?</h2>
-            <Rate label="How much does it help?" options={EFFECTS.map((v) => ({ value: v.value, label: v.pattern }))} value={effect} onPick={(v) => setEffect(v)} />
+            <HelpSelect field label="How much does it help?" options={EFFECTS.map((v) => ({ value: v.value, label: v.pattern }))} value={effect} onPick={setEffect} />
           </section>
         </>
       )}
@@ -1131,7 +1144,7 @@ function StepPattern({ data, plan, step, onSave, onClose }: {
           {cats.map((t) => <button key={t.id} class="chip trigger" aria-pressed={cat === t.id} onClick={() => setCat(t.id)}>{cat === t.id && <Check />}{t.name}</button>)}
         </div>
       )}
-      <Rate label={`How much does ${step} help?`} options={HELP_LEVELS} value={effect} onPick={(v) => setEffect(v)} />
+      <HelpSelect field label={`How much does ${step} help?`} options={HELP_LEVELS} value={effect} onPick={setEffect} />
       <div class="row">
         <button class="primary" disabled={!cat} onClick={() => onSave(cat, effect)}>Save pattern</button>
         <button class="secondary plain" onClick={onClose}>Cancel</button>
