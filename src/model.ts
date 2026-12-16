@@ -964,8 +964,26 @@ export const dismissIdea = (d: Data, x: ListIdea): Data => ({ ...d, dismissed: [
  * Tapping a tool or trigger on Home notes it on today's open event for that category (one saved to finish later
  * in the last 3 hours), or starts one.
  */
+export const openEvent = (d: Data, trackerId: string, now = new Date()) =>
+  d.entries.find((e) => e.unfinished && e.trackerId === trackerId && now.getTime() - new Date(e.at).getTime() < 3 * 3600_000)
+
+/** Whether a tool or trigger is already on the open event. */
+export function onEvent(e: Entry | undefined, kind: ListKind, name: string) {
+  if (!e) return false
+  return kind === 'tools' ? e.tried.some((t) => norm(t.name) === norm(name)) : e.triggers.some((t) => norm(t) === norm(name))
+}
+
+/** Takes a tool or trigger back off the open event; an event left empty is dropped. */
+export function unnoteOnEvent(d: Data, kind: ListKind, name: string, trackerId: string, now = new Date()): Data {
+  const e = openEvent(d, trackerId, now)
+  if (!e) return d
+  const next: Entry = kind === 'tools' ? { ...e, tried: e.tried.filter((t) => norm(t.name) !== norm(name)) } : { ...e, triggers: e.triggers.filter((t) => norm(t) !== norm(name)) }
+  const empty = !next.tried.length && !next.triggers.length && !next.symptoms.length && !Object.values(next.notes ?? {}).some(Boolean)
+  return { ...d, entries: empty ? d.entries.filter((x) => x.id !== e.id) : d.entries.map((x) => (x.id === e.id ? next : x)) }
+}
+
 export function noteOnEvent(d: Data, kind: ListKind, name: string, trackerId: string, now = new Date()): Data {
-  const open = d.entries.find((e) => e.unfinished && e.trackerId === trackerId && now.getTime() - new Date(e.at).getTime() < 3 * 3600_000)
+  const open = openEvent(d, trackerId, now)
   const e = open ?? helpNowEntry(trackerId, now)
   const next: Entry = kind === 'tools'
     ? (e.tried.some((t) => norm(t.name) === norm(name)) ? e : { ...e, tried: [...e.tried, { name }] })

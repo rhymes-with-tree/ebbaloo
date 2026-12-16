@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addToList, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
+import { addToList, unnoteOnEvent, onEvent, openEvent, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
 
 const entry = (p: Partial<Entry>): Entry => ({
   id: Math.random().toString(), trackerId: 'arthritis', at: '2026-09-24T10:00:00Z', triggers: [], symptoms: [], tried: [], ...p,
@@ -555,5 +555,10 @@ describe('two lists', () => {
     expect(d.entries[0].triggers).toEqual(['Light'])
     expect(d.entries[0].tried).toHaveLength(1)
     expect(noteOnEvent(d, 'tools', 'Walk', 'migraine', new Date('2026-12-16T18:00:00Z')).entries).toHaveLength(2)
+    const later = new Date('2026-12-16T13:30:00Z')
+    expect(onEvent(openEvent(d, 'migraine', later), 'triggers', 'light')).toBe(true)
+    d = unnoteOnEvent(d, 'triggers', 'Light', 'migraine', later)
+    expect(d.entries[0].triggers).toEqual([])
+    expect(unnoteOnEvent(d, 'tools', 'Walk', 'migraine', later).entries).toHaveLength(0)
   })
 })
