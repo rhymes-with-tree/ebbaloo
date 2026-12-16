@@ -9,7 +9,7 @@ import {
   activeTrackers, removeTracker, suggestPatterns, keepSuggestion, dismissSuggestion, knownSupport, setKnownSupport, helpedCounts,
   addPlanStep, removePlanStep, movePlanStep, helpNowEntry, toggleStep, addPlan, removePlan, editPlan, planFor, type Plan,
   eventCount, unfinishedCount, helpNowOptions, suggestSupports, keepSupport, dismissSupport, backedUp, backupDue,
-  listOf, addToList, editListItem, filterList, sortList, listIdeas, keepIdea, dismissIdea, noteOnEvent, unnoteOnEvent, onEvent, openEvent, inList, type ListItem, type ListKind,
+  listOf, addToList, editListItem, filterList, sortList, listIdeas, keepIdea, dismissIdea, noteOnEvent, unnoteOnEvent, inCat, groupIn, groupsIn, leaveCat, onEvent, openEvent, inList, type ListItem, type ListKind,
 } from './model'
 import { exportFile, importFile, load, save } from './store'
 import { ICON_NAMES, Icon, Plus } from './icons'
@@ -227,7 +227,8 @@ function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) =>
   const [cat, setCat] = useState<string | null>(null)
   const [sense, setSense] = useState<string | null>(null)
   const [held, setHeld] = useState<{ kind: ListKind; id: string } | null>(null)
-  const [adding, setAdding] = useState<ListKind | null>(null)
+  const [adding, setAdding] = useState<{ kind: ListKind; group?: string } | null>(null)
+  const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [open, setOpen] = useState<ListKind | null>(null)
   const toFinish = unfinishedCount(data)
   const cats = activeTrackers(data).filter((t) => !t.good)
@@ -247,20 +248,41 @@ function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) =>
   const heldItem = held && listOf(data, held.kind).find((x) => x.id === held.id)
   const recorded = event ? [...event.triggers, ...event.tried.map((t) => t.name)] : []
 
+  const chipFor = (kind: ListKind, x: ListItem) => (
+    <Holdable key={x.id} class="chip item" label={x.name} pressed={onEvent(event, kind, x.name)}
+      onTap={() => toggle(kind, x)} onHold={() => setHeld({ kind, id: x.id })}>
+      {x.name}
+    </Holdable>
+  )
+  const adder = (kind: ListKind, group?: string) => (
+    <ListAdder kind={kind} data={data} sense={sense} cat={here} group={group}
+      onAdd={(n) => update(addToList(data, kind, n, { ...tags, ...(group ? { group } : {}) }))} onClose={() => setAdding(null)} />
+  )
+
   const list = (kind: ListKind) => {
-    const sorted = sortList(data, kind, filterList(listOf(data, kind), here ?? undefined, sense ?? undefined))
+    const shown = sortList(data, kind, filterList(listOf(data, kind), here ?? undefined, sense ?? undefined))
+    // A group is one chip, placed where its most-used item would be.
+    const entries: ({ item: ListItem } | { group: string; items: ListItem[] })[] = []
+    for (const x of shown) {
+      const g = here ? groupIn(x, here) : ''
+      if (!g) { entries.push({ item: x }); continue }
+      const cur = entries.find((e) => 'group' in e && e.group === g) as { group: string; items: ListItem[] } | undefined
+      if (cur) cur.items.push(x); else entries.push({ group: g, items: [x] })
+    }
     const cap = 8
-    const items = open === kind ? sorted : sorted.slice(0, cap)
+    const visible = open === kind ? entries : entries.slice(0, cap)
     const idea = sense || open !== kind ? undefined : listIdeas(data, kind).filter((x) => x.trackerId === here)[0]
     const catName = (id: string) => data.trackers.find((t) => t.id === id)?.name ?? ''
+    const gKey = (g: string) => `${kind}|${g}`
+    const opened = visible.find((e) => 'group' in e && gKey(e.group) === openGroup) as { group: string; items: ListItem[] } | undefined
     return (
       <section class={`hlist ${kind}`} aria-label={kind === 'tools' ? 'Tools' : 'Triggers'}>
         <div class="list-head">
           <h2 class="nav-head">{kind === 'tools' ? 'Tools' : 'Triggers'}</h2>
-          {sorted.length > cap && (
-            <button class="link small" onClick={() => setOpen(open === kind ? null : kind)}>{open === kind ? 'Fewer' : `All ${sorted.length}`}</button>
+          {entries.length > cap && (
+            <button class="link small" onClick={() => setOpen(open === kind ? null : kind)}>{open === kind ? 'Fewer' : `All ${entries.length}`}</button>
           )}
-          <button class="chip plus" aria-label={kind === 'tools' ? 'Add a tool' : 'Add a trigger'} onClick={() => setAdding(kind)}><Plus size={18} /></button>
+          <button class="chip plus" aria-label={kind === 'tools' ? 'Add a tool' : 'Add a trigger'} onClick={() => setAdding({ kind })}><Plus size={18} /></button>
         </div>
         {idea && (
           <div class="idea">
@@ -270,14 +292,24 @@ function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) =>
           </div>
         )}
         <div class="chips">
-          {items.map((x) => (
-            <Holdable key={x.id} class="chip item" label={x.name} pressed={onEvent(event, kind, x.name)}
-              onTap={() => toggle(kind, x)} onHold={() => setHeld({ kind, id: x.id })}>
-              {x.name}
-            </Holdable>
+          {visible.map((e) => 'item' in e ? chipFor(kind, e.item) : (
+            <button key={gKey(e.group)} class="chip group" aria-expanded={openGroup === gKey(e.group)}
+              data-on={e.items.some((x) => onEvent(event, kind, x.name)) || undefined}
+              onClick={() => setOpenGroup(openGroup === gKey(e.group) ? null : gKey(e.group))}>
+              {e.group}<span class="group-n">{e.items.length}</span>
+            </button>
           ))}
-          {adding === kind && <ListAdder kind={kind} data={data} sense={sense} onAdd={(n) => update(addToList(data, kind, n, tags))} onClose={() => setAdding(null)} />}
         </div>
+        {opened && (
+          <div class="group-box" aria-label={opened.group}>
+            <div class="chips">
+              {opened.items.map((x) => chipFor(kind, x))}
+              <button class="chip plus" aria-label={`Add to ${opened.group}`} onClick={() => setAdding({ kind, group: opened.group })}><Plus size={16} /></button>
+            </div>
+            {adding?.kind === kind && adding.group === opened.group && adder(kind, opened.group)}
+          </div>
+        )}
+        {adding?.kind === kind && !adding.group && adder(kind)}
       </section>
     )
   }
@@ -314,7 +346,7 @@ function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) =>
       </nav>
       <button class={`link small${backupDue(data) ? ' due' : ''}`} onClick={() => go({ name: 'backup' })}>{backupDue(data) ? 'Time for a backup' : 'Backup and restore'}</button>
       {held && heldItem && (
-        <HoldMenu data={data} kind={held.kind} item={heldItem} onClose={() => setHeld(null)} update={update}
+        <HoldMenu data={data} kind={held.kind} item={heldItem} cat={here} onClose={() => setHeld(null)} update={update}
           onRemove={() => { undoable(editListItem(data, held.kind, heldItem.id, null), `${heldItem.name} removed`); setHeld(null) }} />
       )}
     </main>
@@ -338,10 +370,17 @@ function Holdable({ class: cls, label, pressed, onTap, onHold, children }: {
   )
 }
 
-/** Adding a tool or trigger: type it, or with a sense picked, tap one of that sense's starter ideas. */
-function ListAdder({ kind, data, sense, onAdd, onClose }: { kind: ListKind; data: Data; sense: string | null; onAdd: (n: string) => void; onClose: () => void }) {
+/**
+ * Adding a tool or trigger to a category (and group): type it, or tap one already on your list from elsewhere
+ * (sensory likes and dislikes included), or with a sense picked, one of that sense's starter ideas.
+ */
+function ListAdder({ kind, data, sense, cat, group, onAdd, onClose }: {
+  kind: ListKind; data: Data; sense: string | null; cat?: string; group?: string; onAdd: (n: string) => void; onClose: () => void
+}) {
   const [v, setV] = useState('')
-  const ideas = sense ? (SENSES.find((x) => x.id === sense)?.groups.flatMap((g) => g.items) ?? []).filter((n) => !inList(data, 'tools', n) && !inList(data, 'triggers', n)) : []
+  const mine = listOf(data, kind).filter((x) => (!cat || !inCat(x, cat) || (group && groupIn(x, cat) !== group)) && (!sense || x.sense === sense)).map((x) => x.name)
+  const starters = sense ? (SENSES.find((x) => x.id === sense)?.groups.flatMap((g) => g.items) ?? []).filter((n) => !inList(data, 'tools', n) && !inList(data, 'triggers', n)) : []
+  const offers = [...new Set([...mine, ...starters])]
   return (
     <div class="list-adder">
       <form class="adder" onSubmit={(ev) => { ev.preventDefault(); if (v.trim()) onAdd(v); setV('') }}>
@@ -349,35 +388,56 @@ function ListAdder({ kind, data, sense, onAdd, onClose }: { kind: ListKind; data
         <button class="primary" type="submit" disabled={!v.trim()}>Add</button>
         <button class="secondary plain" type="button" onClick={onClose}>Done</button>
       </form>
-      {ideas.length > 0 && <div class="chips">{ideas.map((n) => <button key={n} class="chip trigger offer" onClick={() => onAdd(n)}><Plus size={14} />{n}</button>)}</div>}
+      {offers.length > 0 && <div class="chips">{offers.map((n) => <button key={n} class="chip trigger offer" onClick={() => onAdd(n)}><Plus size={14} />{n}</button>)}</div>}
     </div>
   )
 }
 
 /** What holding a tool or trigger opens: rename it, tag a sense or category, or remove it. */
-function HoldMenu({ data, kind, item, update, onRemove, onClose }: {
-  data: Data; kind: ListKind; item: ListItem; update: (d: Data) => void; onRemove: () => void; onClose: () => void
+function HoldMenu({ data, kind, item, cat, update, onRemove, onClose }: {
+  data: Data; kind: ListKind; item: ListItem; cat?: string; update: (d: Data) => void; onRemove: () => void; onClose: () => void
 }) {
-  const set = (change: { name?: string; sense?: string; trackerId?: string }) => update(editListItem(data, kind, item.id, change))
+  const set = (change: Parameters<typeof editListItem>[3] & object) => update(editListItem(data, kind, item.id, change))
+  const cats = activeTrackers(data)
+  const catName = cats.find((t) => t.id === cat)?.name
+  const groups = cat ? groupsIn(data, kind, cat) : []
+  const [g, setG] = useState(cat ? groupIn(item, cat) : '')
+  const saveGroup = () => { if (cat && g.trim() !== groupIn(item, cat)) set({ group: { cat, name: g } }) }
   return (
-    <div class="sheet-back" onClick={onClose}>
+    <div class="sheet-back" onClick={() => { saveGroup(); onClose() }}>
       <div class="sheet" role="dialog" aria-label={item.name} onClick={(ev) => ev.stopPropagation()}>
         <GroupName key={item.name} name={item.name} onRename={(n) => set({ name: n })} />
+        {cat && inCat(item, cat) && (
+          <div class="sheet-block">
+            <span class="sheet-label">Group in {catName}</span>
+            <input class="field-select group-input" aria-label={`Group in ${catName}`} list="hold-groups" value={g} placeholder="None"
+                onInput={(ev) => setG(ev.currentTarget.value)} onBlur={saveGroup} onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur() }} />
+            <datalist id="hold-groups">{groups.map((x) => <option key={x} value={x} />)}</datalist>
+            {groups.length > 0 && (
+              <div class="chips">
+                {groups.map((x) => <button key={x} class="chip trigger" aria-pressed={g === x} onClick={() => { const n = g === x ? '' : x; setG(n); set({ group: { cat, name: n } }) }}>{x}</button>)}
+              </div>
+            )}
+          </div>
+        )}
+        <div class="sheet-block">
+          <span class="sheet-label">Shows in</span>
+          <div class="chips">
+            {cats.map((t) => (
+              <button key={t.id} class="chip trigger" aria-pressed={inCat(item, t.id)}
+                onClick={() => set({ cats: inCat(item, t.id) ? (item.cats ?? []).filter((c) => c !== t.id) : [...(item.cats ?? []), t.id] })}>{t.name}</button>
+            ))}
+          </div>
+        </div>
         <label class="sheet-row">Sense
           <select class="field-select" value={item.sense ?? ''} onChange={(ev) => set({ sense: ev.currentTarget.value })}>
             <option value="">None</option>
             {SENSES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </label>
-        <label class="sheet-row">Category
-          <select class="field-select" value={item.trackerId ?? ''} onChange={(ev) => set({ trackerId: ev.currentTarget.value })}>
-            <option value="">Any</option>
-            {activeTrackers(data).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </label>
         <div class="row">
-          <button class="primary" onClick={onClose}>Done</button>
-          <button class="secondary plain danger" onClick={onRemove}>Remove</button>
+          <button class="primary" onClick={() => { saveGroup(); onClose() }}>Done</button>
+          <button class="secondary plain danger" onClick={onRemove}>Delete</button>
         </div>
       </div>
     </div>
@@ -651,13 +711,14 @@ function LogScreen({ data, initial, isNew, update, onSave, onDelete, onBack, onA
         <Adder label="Add something you tried" onAdd={(n) => !has(triedNames, n) && toggleTried(n)} />
       </div>
       {e.tried.map((t, i) => {
-        const known = !!inList(data, 'tools', t.name)
+        const cur = inList(data, 'tools', t.name)
+        const known = !!cur && inCat(cur, e.trackerId)
         return (
           <div class="rated tried-row" key={t.name}>
             <span class="item-name">
               {t.name}
               <button class="star" aria-pressed={known} aria-label={known ? `${t.name} is in my tools` : `Add ${t.name} to my tools`}
-                onClick={() => { const cur = inList(data, 'tools', t.name); update(cur ? editListItem(data, 'tools', cur.id, null) : addToList(data, 'tools', t.name, { trackerId: e.trackerId })) }}>
+                onClick={() => update(cur && known ? leaveCat(data, 'tools', cur.id, e.trackerId) : addToList(data, 'tools', t.name, { trackerId: e.trackerId }))}>
                 {known ? '★' : '☆'}
               </button>
             </span>

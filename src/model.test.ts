@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addToList, unnoteOnEvent, onEvent, openEvent, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
+import { addToList, groupsIn, leaveCat, unnoteOnEvent, onEvent, openEvent, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
 
 const entry = (p: Partial<Entry>): Entry => ({
   id: Math.random().toString(), trackerId: 'arthritis', at: '2026-09-24T10:00:00Z', triggers: [], symptoms: [], tried: [], ...p,
@@ -519,19 +519,32 @@ describe('two lists', () => {
       senses: [{ sense: 'sound', group: '', name: 'Quiet', pref: 'like' }, { sense: 'sight', group: '', name: 'Bright Light', pref: 'dislike' }] }
     const out = upgrade(d)
     expect(out.tools!.map((x) => x.name)).toEqual(['Headphones', 'Walk', 'Quiet'])
-    expect(out.tools!.find((x) => x.name === 'Quiet')!.sense).toBe('sound')
+    expect(out.tools!.find((x) => x.name === 'Quiet')).toMatchObject({ sense: 'sound' })
+    expect(out.tools!.find((x) => x.name === 'Quiet')!.cats).toBeUndefined()
+    expect(out.tools!.find((x) => x.name === 'Walk')!.cats).toEqual(['overwhelmed'])
     expect(out.triggers!.map((x) => x.name)).toEqual(['Crowds', 'Bright Light'])
     expect(upgrade({ ...out, tools: [] }).tools).toEqual([])
   })
 
-  it('shows uncategorized items under every category, and edits or removes an item', () => {
+  it('shows items only in the categories they are put in, with groups inside a category', () => {
     let d = addToList(addToList(defaultData(), 'tools', 'Walk', { trackerId: 'migraine' }), 'tools', 'Water')
-    expect(addToList(d, 'tools', 'walk')).toBe(d)
-    expect(filterList(d.tools!, 'overwhelmed').map((x) => x.name)).toEqual(['Water'])
+    expect(filterList(d.tools!, 'overwhelmed')).toEqual([])
+    expect(filterList(d.tools!, 'migraine').map((x) => x.name)).toEqual(['Walk'])
+    d = addToList(d, 'tools', 'walk', { trackerId: 'overwhelmed', group: 'Move' })
+    expect(d.tools).toHaveLength(2)
+    expect(d.tools![0]).toMatchObject({ cats: ['migraine', 'overwhelmed'], groups: { overwhelmed: 'Move' } })
+    expect(groupsIn(d, 'tools', 'overwhelmed')).toEqual(['Move'])
     const id = d.tools![0].id
-    d = editListItem(d, 'tools', id, { name: 'Long walk', trackerId: '', sense: 'balance' })
-    expect(d.tools![0]).toEqual({ id, name: 'Long walk', sense: 'balance' })
+    d = editListItem(d, 'tools', id, { name: 'Long walk', sense: 'balance', group: { cat: 'migraine', name: 'Move' } })
+    expect(d.tools![0]).toMatchObject({ name: 'Long walk', sense: 'balance', groups: { overwhelmed: 'Move', migraine: 'Move' } })
+    d = leaveCat(d, 'tools', id, 'overwhelmed')
+    expect(d.tools![0]).toMatchObject({ cats: ['migraine'], groups: { migraine: 'Move' } })
     expect(editListItem(d, 'tools', id, null).tools!.map((x) => x.name)).toEqual(['Water'])
+  })
+
+  it('moves an older single category into the list of categories', () => {
+    const d = upgrade({ ...defaultData(), tools: [{ id: 'a', name: 'Walk', trackerId: 'migraine' }] })
+    expect(d.tools).toEqual([{ id: 'a', name: 'Walk', cats: ['migraine'] }])
   })
 
   it('suggests a trigger seen 3 times only until it is kept or turned down', () => {
@@ -540,7 +553,7 @@ describe('two lists', () => {
     expect(idea).toMatchObject({ name: 'Sewing', trackerId: 'arthritis', n: 3, of: 3 })
     expect(d.triggers).toEqual([])
     expect(listIdeas(keepIdea(d, idea), 'triggers')).toEqual([])
-    expect(keepIdea(d, idea).triggers![0]).toMatchObject({ name: 'Sewing', trackerId: 'arthritis' })
+    expect(keepIdea(d, idea).triggers![0]).toMatchObject({ name: 'Sewing', cats: ['arthritis'] })
     expect(listIdeas(dismissIdea(d, idea), 'triggers')).toEqual([])
   })
 

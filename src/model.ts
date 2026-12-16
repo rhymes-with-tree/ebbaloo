@@ -124,7 +124,15 @@ export interface Data {
 export interface Plan { id: string; name: string; steps: string[]; trackerId?: string }
 
 /** A tool or a trigger on Home, optionally tagged with a sense (a SENSES id) and a category. */
-export interface ListItem { id: string; name: string; sense?: string; trackerId?: string }
+export interface ListItem {
+  id: string; name: string; sense?: string
+  /** The categories it shows in on Home. None: it only lives on its list (and the sense profile). */
+  cats?: string[]
+  /** Its group inside a category, by category id, e.g. { migraine: 'Reduce noise' }. */
+  groups?: Record<string, string>
+  /** Older single category (v0.16.0); moved into cats on load. */
+  trackerId?: string
+}
 export type ListKind = 'tools' | 'triggers'
 
 export type SensePref = 'like' | 'dislike'
@@ -436,6 +444,7 @@ export function upgrade(d: Data): Data {
     out = { ...out, sensoryAdded: true, trackers }
   }
   if (!out.listsMade) out = makeLists(out)
+  out = moveItemCats(out)
   if (!out.goodAdded) {
     const hasGood = out.trackers.some((t) => t.good || t.id === GOOD_TRACKER.id)
     out = { ...out, goodAdded: true, trackers: hasGood ? out.trackers : [...out.trackers, GOOD_TRACKER] }
@@ -873,8 +882,12 @@ export function makeLists(d: Data): Data {
     const n = name.trim()
     if (!n) return
     const cur = list.find((x) => norm(x.name) === norm(n))
-    if (cur) { if (!cur.sense && extra.sense) cur.sense = extra.sense; if (!cur.trackerId && extra.trackerId) cur.trackerId = extra.trackerId; return }
-    list.push({ id: newId(), name: n, ...(extra.sense ? { sense: extra.sense } : {}), ...(extra.trackerId ? { trackerId: extra.trackerId } : {}) })
+    if (cur) {
+      if (!cur.sense && extra.sense) cur.sense = extra.sense
+      if (extra.trackerId && !(cur.cats ?? []).includes(extra.trackerId)) cur.cats = [...(cur.cats ?? []), extra.trackerId]
+      return
+    }
+    list.push({ id: newId(), name: n, ...(extra.sense ? { sense: extra.sense } : {}), ...(extra.trackerId ? { cats: [extra.trackerId] } : {}) })
   }
   for (const p of d.plans ?? []) for (const s of p.steps) put(tools, s, { trackerId: p.trackerId })
   for (const p of d.patterns) {
@@ -893,28 +906,68 @@ const setList = (d: Data, kind: ListKind, items: ListItem[]): Data => ({ ...d, [
 
 export const inList = (d: Data, kind: ListKind, name: string) => listOf(d, kind).find((x) => norm(x.name) === norm(name))
 
-export function addToList(d: Data, kind: ListKind, name: string, tags: { sense?: string; trackerId?: string } = {}): Data {
-  const n = name.trim()
-  if (!n || inList(d, kind, n)) return d
-  return setList(d, kind, [...listOf(d, kind), { id: newId(), name: n, ...(tags.sense ? { sense: tags.sense } : {}), ...(tags.trackerId ? { trackerId: tags.trackerId } : {}) }])
+/** Older items kept one category in trackerId; it becomes the first of cats. */
+function moveItemCats(d: Data): Data {
+  const fix = (xs?: ListItem[]) => xs?.map(({ trackerId, ...x }) => (trackerId && !(x.cats ?? []).includes(trackerId) ? { ...x, cats: [...(x.cats ?? []), trackerId] } : x))
+  if (![...(d.tools ?? []), ...(d.triggers ?? [])].some((x) => x.trackerId)) return d
+  return { ...d, tools: fix(d.tools), triggers: fix(d.triggers) }
 }
 
+export const inCat = (x: ListItem, cat: string) => (x.cats ?? []).includes(cat)
+export const groupIn = (x: ListItem, cat: string) => x.groups?.[cat] ?? ''
+
+/** Adds a tool or trigger, or (when it's already on the list) puts it in the category and group too. */
+export function addToList(d: Data, kind: ListKind, name: string, tags: { sense?: string; trackerId?: string; group?: string } = {}): Data {
+  const n = name.trim()
+  if (!n) return d
+  const cur = inList(d, kind, n)
+  const cat = tags.trackerId, group = tags.group?.trim()
+  if (cur) {
+    if (!cat || (inCat(cur, cat) && (!group || groupIn(cur, cat) === group))) return d
+    return setList(d, kind, listOf(d, kind).map((x) => (x.id !== cur.id ? x : {
+      ...x, cats: inCat(x, cat) ? x.cats : [...(x.cats ?? []), cat], ...(group ? { groups: { ...x.groups, [cat]: group } } : {}),
+    })))
+  }
+  return setList(d, kind, [...listOf(d, kind), {
+    id: newId(), name: n, ...(tags.sense ? { sense: tags.sense } : {}), ...(cat ? { cats: [cat] } : {}), ...(cat && group ? { groups: { [cat]: group } } : {}),
+  }])
+}
+
+/** Takes a tool or trigger out of one category (it stays on the list). */
+export function leaveCat(d: Data, kind: ListKind, id: string, cat: string): Data {
+  return setList(d, kind, listOf(d, kind).map((x) => {
+    if (x.id !== id) return x
+    const { [cat]: _, ...groups } = x.groups ?? {}
+    return { ...x, cats: (x.cats ?? []).filter((c) => c !== cat), groups }
+  }))
+}
+
+/** The group names already used in a category, for picking one. */
+export const groupsIn = (d: Data, kind: ListKind, cat: string) =>
+  [...new Set(listOf(d, kind).filter((x) => inCat(x, cat) && groupIn(x, cat)).map((x) => groupIn(x, cat)))]
+
 /** Renames, retags or (with null) removes a tool or trigger. A tag set to '' is taken off. */
-export function editListItem(d: Data, kind: ListKind, id: string, change: { name?: string; sense?: string; trackerId?: string } | null): Data {
+export function editListItem(d: Data, kind: ListKind, id: string, change: { name?: string; sense?: string; cats?: string[]; group?: { cat: string; name: string } } | null): Data {
   const items = listOf(d, kind)
   if (change === null) return setList(d, kind, items.filter((x) => x.id !== id))
   return setList(d, kind, items.map((x) => {
     if (x.id !== id) return x
     const out: ListItem = { ...x }
     if (change.name !== undefined && change.name.trim() && !items.some((y) => y.id !== id && norm(y.name) === norm(change.name!))) out.name = change.name.trim()
-    for (const k of ['sense', 'trackerId'] as const) if (change[k] !== undefined) { if (change[k]) out[k] = change[k]; else delete out[k] }
+    if (change.sense !== undefined) { if (change.sense) out.sense = change.sense; else delete out.sense }
+    if (change.cats) { out.cats = change.cats; out.groups = Object.fromEntries(Object.entries(out.groups ?? {}).filter(([c]) => change.cats!.includes(c))) }
+    if (change.group) {
+      const { [change.group.cat]: _, ...rest } = out.groups ?? {}
+      const g = change.group.name.trim()
+      out.groups = g ? { ...rest, [change.group.cat]: g } : rest
+    }
     return out
   }))
 }
 
-/** Items shown under the feeling and sense filters: a category shows its own items and those with no category. */
+/** Items shown under the category and sense filters: only those put in that category. */
 export const filterList = (items: ListItem[], trackerId?: string, sense?: string) =>
-  items.filter((x) => (!trackerId || !x.trackerId || x.trackerId === trackerId) && (!sense || x.sense === sense))
+  items.filter((x) => (!trackerId || inCat(x, trackerId)) && (!sense || x.sense === sense))
 
 /** How many events a tool helped in (some or a lot). */
 export const toolHelped = (d: Data, name: string) =>
@@ -955,7 +1008,7 @@ export function listIdeas(d: Data, kind: ListKind, min = 3): ListIdea[] {
   }
   const best = new Map<string, ListIdea>()
   for (const x of m.values()) if (!best.has(norm(x.name)) || best.get(norm(x.name))!.n < x.n) best.set(norm(x.name), x)
-  return [...best.values()].filter((x) => x.n >= min && !inList(d, kind, x.name) && !dismissed.has(ideaKey(kind, x.name))).sort((a, b) => b.n - a.n)
+  return [...best.values()].filter((x) => x.n >= min && !(inList(d, kind, x.name) && inCat(inList(d, kind, x.name)!, x.trackerId)) && !dismissed.has(ideaKey(kind, x.name))).sort((a, b) => b.n - a.n)
 }
 export const keepIdea = (d: Data, x: ListIdea) => addToList(d, x.kind, x.name, { trackerId: x.trackerId })
 export const dismissIdea = (d: Data, x: ListIdea): Data => ({ ...d, dismissed: [...(d.dismissed ?? []), ideaKey(x.kind, x.name)] })
