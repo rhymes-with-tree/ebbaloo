@@ -33,7 +33,8 @@ export const severityLabel = (s: Severity, good?: boolean) =>
 
 export interface SymptomLog {
   name: string
-  severity: Severity
+  /** Left out until the person picks one, so a rushed log never claims "mild". */
+  severity?: Severity
 }
 
 export interface TriedLog {
@@ -86,8 +87,13 @@ export interface Data {
   senses: SenseItem[]
   /** Lists on My Favorites: TV, music, movies, foods and any the person adds. */
   favorites: FavoriteList[]
-  /** Help now plans, written ahead. A plan can belong to a category or stand on its own. */
+  /** Help now tools (called plans in code), written ahead. A list can belong to a category or stand on its own. */
   plans?: Plan[]
+  /** Set once the iPhone "Add to Home Screen" note is closed. */
+  homeScreenNoteDone?: boolean
+  /** When the last backup file was saved, and how many events there were then. */
+  lastBackup?: string
+  backupEvents?: number
   /** Suggested patterns the person said "Not this" to, by suggestionKey. */
   dismissed?: string[]
   /** Set once the first-time note about the examples is closed. */
@@ -715,8 +721,8 @@ export function suggestPatterns(d: Data, trackerId: string, min = 3): Suggestion
 /** Keeps a suggestion as a trigger pattern, with the severity it had most often. */
 export function keepSuggestion(d: Data, x: Suggestion): Data {
   const sevs = d.entries.filter((e) => x.ids.includes(e.id))
-    .flatMap((e) => e.symptoms.filter((s) => norm(s.name) === norm(x.symptom)).map((s) => s.severity))
-  const severity = SEVERITIES.map((v) => [v, sevs.filter((s) => s === v).length] as const).sort((a, b) => b[1] - a[1])[0]?.[0]
+    .flatMap((e) => e.symptoms.filter((s) => norm(s.name) === norm(x.symptom) && s.severity).map((s) => s.severity!))
+  const severity = SEVERITIES.map((v) => [v, sevs.filter((s) => s === v).length] as const).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1])[0]?.[0]
   const p: Pattern = { id: newId(), trackerId: x.trackerId, kind: 'trigger', trigger: x.trigger, symptom: x.symptom, ...(severity ? { severity } : {}) }
   return { ...d, patterns: [...d.patterns, p] }
 }
@@ -795,3 +801,52 @@ export function toggleStep(e: Entry, step: string): Entry {
   const on = e.tried.some((t) => sameName(t.name, step))
   return { ...e, tried: on ? e.tried.filter((t) => !sameName(t.name, step)) : [...e.tried, { name: step }] }
 }
+
+/** How many events a category has. */
+export const eventCount = (d: Data, trackerId: string) => d.entries.filter((e) => e.trackerId === trackerId).length
+
+/** Events not yet filled in after Help now. */
+export const unfinishedCount = (d: Data) => d.entries.filter((e) => e.unfinished).length
+
+/** Things to offer in Help now for a category with no tools written: what has helped, then its "What did you try?" words. */
+export function helpNowOptions(d: Data, trackerId: string): string[] {
+  const out: string[] = []
+  for (const n of [...helpedCounts(d, trackerId).map((h) => h.name), ...trackerWords(d, trackerId).tried]) if (!out.some((x) => norm(x) === norm(n))) out.push(n)
+  return out
+}
+
+export interface SupportSuggestion { trackerId: string; tried: string; count: number; effect: Effect }
+
+const supportKey = (trackerId: string, tried: string) => `${trackerId}|support|${norm(tried)}`
+
+/**
+ * Things that helped some or a lot in at least `min` events of a category, most often first.
+ * Anything already noted as a support, or turned down with "Not this", is left out. Nothing is saved until kept.
+ */
+export function suggestSupports(d: Data, trackerId: string, min = 3): SupportSuggestion[] {
+  const m = new Map<string, { tried: string; effects: Effect[] }>()
+  for (const e of d.entries) {
+    if (e.trackerId !== trackerId) continue
+    for (const t of e.tried) {
+      if (t.effect !== 'some' && t.effect !== 'lot') continue
+      const cur = m.get(norm(t.name)) ?? { tried: t.name, effects: [] }
+      cur.effects.push(t.effect)
+      m.set(norm(t.name), cur)
+    }
+  }
+  const dismissed = new Set(d.dismissed ?? [])
+  const noted = (n: string) => d.patterns.some((p) => p.trackerId === trackerId && p.kind === 'support' && norm(p.tried) === norm(n))
+  return [...m.values()]
+    .filter((x) => x.effects.length >= min && !noted(x.tried) && !dismissed.has(supportKey(trackerId, x.tried)))
+    .map((x) => ({ trackerId, tried: x.tried, count: x.effects.length, effect: (x.effects.filter((f) => f === 'lot').length * 2 >= x.effects.length ? 'lot' : 'some') as Effect }))
+    .sort((a, b) => b.count - a.count)
+}
+
+export const keepSupport = (d: Data, x: SupportSuggestion): Data => setKnownSupport(d, x.trackerId, x.tried, x.effect)
+export const dismissSupport = (d: Data, x: SupportSuggestion): Data => ({ ...d, dismissed: [...(d.dismissed ?? []), supportKey(x.trackerId, x.tried)] })
+
+/** Saving a backup file: remembers when, and how many events there were. */
+export const backedUp = (d: Data, at = new Date()): Data => ({ ...d, lastBackup: at.toISOString(), backupEvents: d.entries.length })
+
+/** Time for a backup: 20 or more events since the last one (or ever, with none yet). */
+export const backupDue = (d: Data) => d.entries.length - (d.backupEvents ?? 0) >= 20
