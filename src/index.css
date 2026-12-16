@@ -368,3 +368,8 @@ textarea.note { display: block; margin-top: 8px; min-height: 64px; field-sizing:
 .link.small.more { align-self: flex-start; text-decoration: underline; }
 .chip.offer { border-style: dashed; }
 .lately { margin: -2px 0 4px; font-size: 14px; color: var(--muted); }
+
+/* How much something helped: a dropdown (Stellyn prefers it to tap buttons). */
+.rated.tried-row { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.rated.tried-row .help-select { color: var(--ink); font-size: 15px; }
+.panel .help-select, section .help-select.field-select { align-self: flex-start; min-height: 44px; }
