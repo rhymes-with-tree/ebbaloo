@@ -228,6 +228,7 @@ function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) =>
   const [sense, setSense] = useState<string | null>(null)
   const [held, setHeld] = useState<{ kind: ListKind; id: string } | null>(null)
   const [adding, setAdding] = useState<ListKind | null>(null)
+  const [open, setOpen] = useState<ListKind | null>(null)
   const toFinish = unfinishedCount(data)
   const cats = activeTrackers(data).filter((t) => !t.good)
   const all = [...listOf(data, 'tools'), ...listOf(data, 'triggers')]
@@ -242,12 +243,20 @@ function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) =>
   const heldItem = held && listOf(data, held.kind).find((x) => x.id === held.id)
 
   const list = (kind: ListKind) => {
-    const items = sortList(data, kind, filterList(listOf(data, kind), cat ?? undefined, sense ?? undefined))
-    const idea = sense ? undefined : listIdeas(data, kind).filter((x) => !cat || x.trackerId === cat)[0]
+    const sorted = sortList(data, kind, filterList(listOf(data, kind), cat ?? undefined, sense ?? undefined))
+    const cap = kind === 'tools' ? 6 : 3
+    const items = open === kind ? sorted : sorted.slice(0, cap)
+    const idea = sense || open !== kind ? undefined : listIdeas(data, kind).filter((x) => !cat || x.trackerId === cat)[0]
     const catName = (id: string) => data.trackers.find((t) => t.id === id)?.name ?? ''
     return (
       <section class={`hlist ${kind}`} aria-label={kind === 'tools' ? 'Tools' : 'Triggers'}>
-        <h2 class="nav-head">{kind === 'tools' ? 'Tools' : 'Triggers'}</h2>
+        <div class="list-head">
+          <h2 class="nav-head">{kind === 'tools' ? 'Tools' : 'Triggers'}</h2>
+          {sorted.length > cap && (
+            <button class="link small" onClick={() => setOpen(open === kind ? null : kind)}>{open === kind ? 'Fewer' : `All ${sorted.length}`}</button>
+          )}
+          <button class="chip plus" aria-label={kind === 'tools' ? 'Add a tool' : 'Add a trigger'} onClick={() => setAdding(kind)}><Plus size={18} /></button>
+        </div>
         {idea && (
           <div class="idea">
             <span class="idea-text">{idea.name} <span class="count">{kind === 'tools' ? `helped ${plural(idea.n, 'time')}` : `${idea.n} of ${idea.of} ${catName(idea.trackerId)}`}</span></span>
@@ -268,9 +277,7 @@ function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) =>
               </Holdable>
             )
           })}
-          {adding === kind
-            ? <ListAdder kind={kind} data={data} sense={sense} onAdd={(n) => update(addToList(data, kind, n, tags))} onClose={() => setAdding(null)} />
-            : <button class={kind === 'tools' ? 'tool-tile add' : 'chip plus'} aria-label={kind === 'tools' ? 'Add a tool' : 'Add a trigger'} onClick={() => setAdding(kind)}><Plus size={kind === 'tools' ? 26 : 18} /></button>}
+          {adding === kind && <ListAdder kind={kind} data={data} sense={sense} onAdd={(n) => update(addToList(data, kind, n, tags))} onClose={() => setAdding(null)} />}
         </div>
       </section>
     )

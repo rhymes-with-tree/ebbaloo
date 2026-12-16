@@ -402,3 +402,7 @@ textarea.note { display: block; margin-top: 8px; min-height: 64px; field-sizing:
 .sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; }
 .sheet-row .field-select { min-height: 44px; flex: 0 1 60%; }
 .secondary.plain.danger { color: #9a3b3b; }
+.list-head { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.list-head .nav-head { flex: 1; margin: 0; }
+.list-head .chip.plus { min-height: 36px; padding: 4px 10px; }
+.tool-tile { min-height: 60px; }
