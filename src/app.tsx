@@ -9,6 +9,7 @@ import {
   activeTrackers, removeTracker, suggestPatterns, keepSuggestion, dismissSuggestion, knownSupport, setKnownSupport, helpedCounts,
   addPlanStep, removePlanStep, movePlanStep, helpNowEntry, toggleStep, addPlan, removePlan, editPlan, planFor, type Plan,
   eventCount, unfinishedCount, helpNowOptions, suggestSupports, keepSupport, dismissSupport, backedUp, backupDue,
+  listOf, addToList, editListItem, filterList, sortList, toolHelped, triggerSeen, listIdeas, keepIdea, dismissIdea, noteOnEvent, inList, type ListItem, type ListKind,
 } from './model'
 import { exportFile, importFile, load, save } from './store'
 import { ICON_NAMES, Icon, Plus } from './icons'
@@ -108,7 +109,7 @@ export function App() {
   const view = (() => {
     switch (screen.name) {
       case 'home':
-        return <Home data={data} update={update} go={setScreen} onHelpNow={() => setScreen({ name: 'helpNow' })} />
+        return <Home data={data} update={update} undoable={undoable} go={setScreen} />
       case 'log':
         return (
           <LogScreen key={screen.entry.id} data={data} initial={screen.entry} isNew={screen.isNew} update={update}
@@ -221,31 +222,153 @@ const inIPhoneSafari = () => {
   return /iPhone|iPad|iPod/.test(nav.userAgent) && !nav.standalone && !matchMedia('(display-mode: standalone)').matches
 }
 
-function Home({ data, update, go, onHelpNow }: { data: Data; update: (d: Data) => void; go: (s: Screen) => void; onHelpNow: () => void }) {
+/** Home: your tools and triggers, filtered by feeling and sense. Tap to note one on today's event; hold to change it. */
+function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) => void; undoable: Undoable; go: (s: Screen) => void }) {
+  const [cat, setCat] = useState<string | null>(null)
+  const [sense, setSense] = useState<string | null>(null)
+  const [held, setHeld] = useState<{ kind: ListKind; id: string } | null>(null)
+  const [adding, setAdding] = useState<ListKind | null>(null)
   const toFinish = unfinishedCount(data)
+  const cats = activeTrackers(data).filter((t) => !t.good)
+  const all = [...listOf(data, 'tools'), ...listOf(data, 'triggers')]
+  const senses = SENSES.filter((x) => x.id === sense || all.some((i) => i.sense === x.id))
+  const fallback = cats.find((t) => t.id === 'unsure')?.id ?? cats[0]?.id
+  const note = (kind: ListKind, item: ListItem) => {
+    const where = cat ?? (item.trackerId && cats.some((t) => t.id === item.trackerId) ? item.trackerId : fallback)
+    if (!where) return
+    undoable(noteOnEvent(data, kind, item.name, where), `${item.name} noted`)
+  }
+  const tags = { ...(sense ? { sense } : {}), ...(cat ? { trackerId: cat } : {}) }
+  const heldItem = held && listOf(data, held.kind).find((x) => x.id === held.id)
+
+  const list = (kind: ListKind) => {
+    const items = sortList(data, kind, filterList(listOf(data, kind), cat ?? undefined, sense ?? undefined))
+    const idea = sense ? undefined : listIdeas(data, kind).filter((x) => !cat || x.trackerId === cat)[0]
+    const catName = (id: string) => data.trackers.find((t) => t.id === id)?.name ?? ''
+    return (
+      <section class={`hlist ${kind}`} aria-label={kind === 'tools' ? 'Tools' : 'Triggers'}>
+        <h2 class="nav-head">{kind === 'tools' ? 'Tools' : 'Triggers'}</h2>
+        {idea && (
+          <div class="idea">
+            <span class="idea-text">{idea.name} <span class="count">{kind === 'tools' ? `helped ${plural(idea.n, 'time')}` : `${idea.n} of ${idea.of} ${catName(idea.trackerId)}`}</span></span>
+            <button class="pill keep" onClick={() => update(keepIdea(data, idea))}>Keep</button>
+            <button class="link small" onClick={() => update(dismissIdea(data, idea))}>Not this</button>
+          </div>
+        )}
+        <div class={kind === 'tools' ? 'tool-grid' : 'trig-list'}>
+          {items.map((x) => {
+            const seen = kind === 'triggers' ? triggerSeen(data, x.name) : undefined
+            const helped = kind === 'tools' ? toolHelped(data, x.name) : 0
+            return (
+              <Holdable key={x.id} class={kind === 'tools' ? 'tool-tile' : 'trig-row'} label={x.name}
+                onTap={() => note(kind, x)} onHold={() => setHeld({ kind, id: x.id })}>
+                <span class="li-name">{x.name}</span>
+                {helped > 0 && <span class="li-sub">helped {plural(helped, 'time')}</span>}
+                {seen && <span class="li-sub">{seen.n} of {seen.of} {catName(seen.trackerId)}</span>}
+              </Holdable>
+            )
+          })}
+          {adding === kind
+            ? <ListAdder kind={kind} data={data} sense={sense} onAdd={(n) => update(addToList(data, kind, n, tags))} onClose={() => setAdding(null)} />
+            : <button class={kind === 'tools' ? 'tool-tile add' : 'chip plus'} aria-label={kind === 'tools' ? 'Add a tool' : 'Add a trigger'} onClick={() => setAdding(kind)}><Plus size={kind === 'tools' ? 26 : 18} /></button>}
+        </div>
+      </section>
+    )
+  }
+
   return (
-    <main class="app home">
-      <button class="helpnow-big" onClick={onHelpNow}>Help now</button>
+    <main class="app home two-lists">
+      <div class="chips filters" role="group" aria-label="Feeling">
+        <button class="chip trigger" aria-pressed={!cat} onClick={() => setCat(null)}>All</button>
+        {cats.map((t) => <button key={t.id} class="chip trigger" aria-pressed={cat === t.id} onClick={() => setCat(cat === t.id ? null : t.id)}>{t.name}</button>)}
+      </div>
+      {senses.length > 0 && (
+        <div class="chips filters" role="group" aria-label="Sense">
+          {senses.map((x) => <button key={x.id} class="chip trigger" aria-pressed={sense === x.id} onClick={() => setSense(sense === x.id ? null : x.id)}>{x.name}</button>)}
+        </div>
+      )}
+      {list('tools')}
+      {list('triggers')}
       {!data.homeScreenNoteDone && inIPhoneSafari() && (
         <div class="intro">
           <p>Add this app to your Home Screen (Share, then Add to Home Screen) so Safari doesn't clear your events.</p>
           <div class="row"><button class="primary" onClick={() => update({ ...data, homeScreenNoteDone: true })}>OK</button></div>
         </div>
       )}
-      <nav class="nav">
-        <h2 class="nav-head">Track</h2>
-        <button class="navbtn" onClick={() => go({ name: 'events' })}>
-          <Icon name="calendar" size={22} stroke={2} /> My Events{toFinish > 0 && <span class="nav-count">{toFinish} to finish</span>}
-        </button>
-        <button class="navbtn" onClick={() => go({ name: 'patterns' })}><Icon name="network" size={22} stroke={2} /> My Patterns</button>
-        <button class="navbtn favorites wide" onClick={() => go({ name: 'favorites' })}><Icon name="star" size={22} stroke={2} /> My Favorites</button>
-        <h2 class="nav-head">Support</h2>
-        <button class="navbtn plans" onClick={() => go({ name: 'plans' })}><Icon name="heart" size={22} stroke={2} /> My Tools</button>
-        <button class="navbtn senses" onClick={() => go({ name: 'senses' })}><Icon name="eye" size={22} stroke={2} /> My Senses</button>
-        <button class="navbtn words" onClick={() => go({ name: 'words' })}><Icon name="speech" size={22} stroke={2} /> My Word Support</button>
+      <nav class="home-btns">
+        <button class="navbtn" onClick={() => go({ name: 'events' })}>Log{toFinish > 0 && <span class="nav-count">{toFinish} to finish</span>}</button>
+        <button class="navbtn words" onClick={() => go({ name: 'words' })}>Words</button>
+        <button class="navbtn favorites" onClick={() => go({ name: 'favorites' })}>Favorites</button>
       </nav>
       <button class={`link small${backupDue(data) ? ' due' : ''}`} onClick={() => go({ name: 'backup' })}>{backupDue(data) ? 'Time for a backup' : 'Backup and restore'}</button>
+      {held && heldItem && (
+        <HoldMenu data={data} kind={held.kind} item={heldItem} onClose={() => setHeld(null)} update={update}
+          onRemove={() => { undoable(editListItem(data, held.kind, heldItem.id, null), `${heldItem.name} removed`); setHeld(null) }} />
+      )}
     </main>
+  )
+}
+
+/** A button that does one thing on a tap and another when held (or right-clicked). */
+function Holdable({ class: cls, label, onTap, onHold, children }: {
+  class: string; label: string; onTap: () => void; onHold: () => void; children: preact.ComponentChildren
+}) {
+  const timer = useRef<number | undefined>(undefined)
+  const fired = useRef(false)
+  const start = () => { fired.current = false; timer.current = window.setTimeout(() => { fired.current = true; onHold() }, 500) }
+  const stop = () => window.clearTimeout(timer.current)
+  return (
+    <button class={cls} aria-label={label} onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
+      onContextMenu={(ev) => { ev.preventDefault(); stop(); fired.current = true; onHold() }}
+      onClick={() => { if (fired.current) { fired.current = false; return } onTap() }}>
+      {children}
+    </button>
+  )
+}
+
+/** Adding a tool or trigger: type it, or with a sense picked, tap one of that sense's starter ideas. */
+function ListAdder({ kind, data, sense, onAdd, onClose }: { kind: ListKind; data: Data; sense: string | null; onAdd: (n: string) => void; onClose: () => void }) {
+  const [v, setV] = useState('')
+  const ideas = sense ? (SENSES.find((x) => x.id === sense)?.groups.flatMap((g) => g.items) ?? []).filter((n) => !inList(data, 'tools', n) && !inList(data, 'triggers', n)) : []
+  return (
+    <div class="list-adder">
+      <form class="adder" onSubmit={(ev) => { ev.preventDefault(); if (v.trim()) onAdd(v); setV('') }}>
+        <input aria-label={kind === 'tools' ? 'New tool' : 'New trigger'} value={v} onInput={(ev) => setV(ev.currentTarget.value)} autoFocus />
+        <button class="primary" type="submit" disabled={!v.trim()}>Add</button>
+        <button class="secondary plain" type="button" onClick={onClose}>Done</button>
+      </form>
+      {ideas.length > 0 && <div class="chips">{ideas.map((n) => <button key={n} class="chip trigger offer" onClick={() => onAdd(n)}><Plus size={14} />{n}</button>)}</div>}
+    </div>
+  )
+}
+
+/** What holding a tool or trigger opens: rename it, tag a sense or category, or remove it. */
+function HoldMenu({ data, kind, item, update, onRemove, onClose }: {
+  data: Data; kind: ListKind; item: ListItem; update: (d: Data) => void; onRemove: () => void; onClose: () => void
+}) {
+  const set = (change: { name?: string; sense?: string; trackerId?: string }) => update(editListItem(data, kind, item.id, change))
+  return (
+    <div class="sheet-back" onClick={onClose}>
+      <div class="sheet" role="dialog" aria-label={item.name} onClick={(ev) => ev.stopPropagation()}>
+        <GroupName key={item.name} name={item.name} onRename={(n) => set({ name: n })} />
+        <label class="sheet-row">Sense
+          <select class="field-select" value={item.sense ?? ''} onChange={(ev) => set({ sense: ev.currentTarget.value })}>
+            <option value="">None</option>
+            {SENSES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </label>
+        <label class="sheet-row">Category
+          <select class="field-select" value={item.trackerId ?? ''} onChange={(ev) => set({ trackerId: ev.currentTarget.value })}>
+            <option value="">Any</option>
+            {activeTrackers(data).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </label>
+        <div class="row">
+          <button class="primary" onClick={onClose}>Done</button>
+          <button class="secondary plain danger" onClick={onRemove}>Remove</button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -450,9 +573,11 @@ function LogScreen({ data, initial, isNew, update, onSave, onDelete, onBack, onA
   const withPicked = (opts: string[], picked: string[]) => [...opts, ...picked.filter((p) => !has(opts, p))]
   const symptomNames = e.symptoms.map((s) => s.name)
   const triedNames = e.tried.map((s) => s.name)
-  const triggerOptions = withPicked(own ? own.triggers : withStarters(vocab.triggers, starters?.triggers), e.triggers)
+  /** Home's tools and triggers for this category join the chips, so the same words are used everywhere. */
+  const listed = (kind: ListKind) => filterList(listOf(data, kind), e.trackerId).map((x) => x.name)
+  const triggerOptions = withPicked(withStarters(own ? own.triggers : withStarters(vocab.triggers, starters?.triggers), listed('triggers')), e.triggers)
   const symptomOptions = withPicked(own ? own.symptoms : withStarters(vocab.symptoms.slice(0, 8), starters?.symptoms), symptomNames)
-  const triedOptions = withPicked(own ? own.tried : withStarters(vocab.helped, starters?.tried), triedNames)
+  const triedOptions = withPicked(withStarters(own ? own.tried : withStarters(vocab.helped, starters?.tried), listed('tools')), triedNames)
 
   const toggleTrigger = (t: string) =>
     setE({ ...e, triggers: has(e.triggers, t) ? e.triggers.filter((x) => !same(x, t)) : [...e.triggers, t] })
@@ -514,13 +639,13 @@ function LogScreen({ data, initial, isNew, update, onSave, onDelete, onBack, onA
         <Adder label="Add something you tried" onAdd={(n) => !has(triedNames, n) && toggleTried(n)} />
       </div>
       {e.tried.map((t, i) => {
-        const known = !!knownSupport(data, e.trackerId, t.name)
+        const known = !!inList(data, 'tools', t.name)
         return (
           <div class="rated tried-row" key={t.name}>
             <span class="item-name">
               {t.name}
-              <button class="star" aria-pressed={known} aria-label={known ? `${t.name}: I already know this helps` : `I already know ${t.name} helps`}
-                onClick={() => update(setKnownSupport(data, e.trackerId, t.name, t.effect === 'little' || t.effect === 'some' ? t.effect : 'lot', known))}>
+              <button class="star" aria-pressed={known} aria-label={known ? `${t.name} is in my tools` : `Add ${t.name} to my tools`}
+                onClick={() => { const cur = inList(data, 'tools', t.name); update(cur ? editListItem(data, 'tools', cur.id, null) : addToList(data, 'tools', t.name, { trackerId: e.trackerId })) }}>
                 {known ? '★' : '☆'}
               </button>
             </span>
@@ -592,10 +717,8 @@ const weekLabel = (start: Date) => {
   if (weeks === 1) return 'Last week'
   return `Week of ${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(start.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })}`
 }
-/** "Notice a Pattern?" is offered on events from the last three days. */
-const isRecent = (iso: string) => Date.now() - new Date(iso).getTime() < 3 * 86400_000
 
-function Events({ data, only, onEdit, onNotice, onClear, onBack, onPick, go, update, undoable }: {
+function Events({ data, only, onEdit, onClear, onBack, onPick, go, update, undoable }: {
   data: Data; only?: { ids: string[]; label: string }; onEdit: (e: Entry) => void; onNotice: (e: Entry) => void
   onClear: () => void; onBack: () => void; onPick: (t: Tracker) => void; go: (s: Screen) => void; update: (d: Data) => void; undoable: Undoable
 }) {
@@ -651,9 +774,6 @@ function Events({ data, only, onEdit, onNotice, onClear, onBack, onPick, go, upd
                   </Fragment>
                 ))}
                 {e.note && <p class="event-note">{e.note}</p>}
-                {e.symptoms.length > 0 && isRecent(e.at) && (
-                  <button class="pill notice" onClick={() => onNotice(e)}>Notice a Pattern?</button>
-                )}
               </article>
             )
           })}

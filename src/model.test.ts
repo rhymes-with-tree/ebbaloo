@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanNotes, defaultData, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
+import { addToList, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
 
 const entry = (p: Partial<Entry>): Entry => ({
   id: Math.random().toString(), trackerId: 'arthritis', at: '2026-09-24T10:00:00Z', triggers: [], symptoms: [], tried: [], ...p,
@@ -505,5 +505,55 @@ describe('character review fixes', () => {
     const saved = backedUp(d)
     expect(backupDue(saved)).toBe(false)
     expect(backupDue({ ...saved, entries: [...saved.entries, ...mk(20)] })).toBe(true)
+  })
+})
+
+describe('two lists', () => {
+  it('fills tools and triggers once from tool lists, kept patterns and senses, merging repeats', () => {
+    const d: Data = { ...defaultData(), tools: undefined, triggers: undefined, listsMade: undefined,
+      plans: [{ id: 'p', name: 'Calm', steps: ['Headphones', 'Walk'], trackerId: 'overwhelmed' }],
+      patterns: [
+        { id: 'a', trackerId: 'overwhelmed', kind: 'support', tried: 'walk', symptom: '', effect: 'lot' },
+        { id: 'b', trackerId: 'overwhelmed', kind: 'trigger', trigger: 'Crowds', symptom: 'Tired' },
+      ] as Data['patterns'],
+      senses: [{ sense: 'sound', group: '', name: 'Quiet', pref: 'like' }, { sense: 'sight', group: '', name: 'Bright Light', pref: 'dislike' }] }
+    const out = upgrade(d)
+    expect(out.tools!.map((x) => x.name)).toEqual(['Headphones', 'Walk', 'Quiet'])
+    expect(out.tools!.find((x) => x.name === 'Quiet')!.sense).toBe('sound')
+    expect(out.triggers!.map((x) => x.name)).toEqual(['Crowds', 'Bright Light'])
+    expect(upgrade({ ...out, tools: [] }).tools).toEqual([])
+  })
+
+  it('shows uncategorized items under every category, and edits or removes an item', () => {
+    let d = addToList(addToList(defaultData(), 'tools', 'Walk', { trackerId: 'migraine' }), 'tools', 'Water')
+    expect(addToList(d, 'tools', 'walk')).toBe(d)
+    expect(filterList(d.tools!, 'overwhelmed').map((x) => x.name)).toEqual(['Water'])
+    const id = d.tools![0].id
+    d = editListItem(d, 'tools', id, { name: 'Long walk', trackerId: '', sense: 'balance' })
+    expect(d.tools![0]).toEqual({ id, name: 'Long walk', sense: 'balance' })
+    expect(editListItem(d, 'tools', id, null).tools!.map((x) => x.name)).toEqual(['Water'])
+  })
+
+  it('suggests a trigger seen 3 times only until it is kept or turned down', () => {
+    const d = data([1, 2, 3].map(() => entry({ triggers: ['Sewing'] })))
+    const [idea] = listIdeas(d, 'triggers')
+    expect(idea).toMatchObject({ name: 'Sewing', trackerId: 'arthritis', n: 3, of: 3 })
+    expect(d.triggers).toEqual([])
+    expect(listIdeas(keepIdea(d, idea), 'triggers')).toEqual([])
+    expect(keepIdea(d, idea).triggers![0]).toMatchObject({ name: 'Sewing', trackerId: 'arthritis' })
+    expect(listIdeas(dismissIdea(d, idea), 'triggers')).toEqual([])
+  })
+
+  it('notes a tap on the open event for that category, or starts one', () => {
+    const now = new Date('2026-12-16T12:00:00Z')
+    let d = noteOnEvent(defaultData(), 'tools', 'Walk', 'migraine', now)
+    expect(d.entries).toHaveLength(1)
+    expect(d.entries[0]).toMatchObject({ trackerId: 'migraine', unfinished: true, tried: [{ name: 'Walk' }] })
+    d = noteOnEvent(d, 'triggers', 'Light', 'migraine', new Date('2026-12-16T13:00:00Z'))
+    d = noteOnEvent(d, 'tools', 'walk', 'migraine', new Date('2026-12-16T13:00:00Z'))
+    expect(d.entries).toHaveLength(1)
+    expect(d.entries[0].triggers).toEqual(['Light'])
+    expect(d.entries[0].tried).toHaveLength(1)
+    expect(noteOnEvent(d, 'tools', 'Walk', 'migraine', new Date('2026-12-16T18:00:00Z')).entries).toHaveLength(2)
   })
 })

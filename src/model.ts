@@ -89,6 +89,10 @@ export interface Data {
   favorites: FavoriteList[]
   /** Help now tools (called plans in code), written ahead. A list can belong to a category or stand on its own. */
   plans?: Plan[]
+  /** Home's two lists: what helps, and what causes trouble. Filled from older tools, patterns and senses once. */
+  tools?: ListItem[]
+  triggers?: ListItem[]
+  listsMade?: boolean
   /** Set once the iPhone "Add to Home Screen" note is closed. */
   homeScreenNoteDone?: boolean
   /** When the last backup file was saved, and how many events there were then. */
@@ -118,6 +122,10 @@ export interface Data {
 
 /** Steps written ahead for Help now, in order ("Take triptan", "Quiet dark room"). */
 export interface Plan { id: string; name: string; steps: string[]; trackerId?: string }
+
+/** A tool or a trigger on Home, optionally tagged with a sense (a SENSES id) and a category. */
+export interface ListItem { id: string; name: string; sense?: string; trackerId?: string }
+export type ListKind = 'tools' | 'triggers'
 
 export type SensePref = 'like' | 'dislike'
 /** One thing in a sense list that the person marked or added. Untouched starter items aren't stored. */
@@ -299,6 +307,9 @@ export const defaultData = (): Data => ({
   favorites: defaultFavorites(),
   words: defaultWords(),
   helpFirst: true,
+  tools: [],
+  triggers: [],
+  listsMade: true,
 })
 
 export interface Starters { triggers: string[]; symptoms: string[]; tried: string[] }
@@ -424,6 +435,7 @@ export function upgrade(d: Data): Data {
     const trackers = add ? [...out.trackers.slice(0, at), SENSORY_TRACKER, ...out.trackers.slice(at)] : out.trackers
     out = { ...out, sensoryAdded: true, trackers }
   }
+  if (!out.listsMade) out = makeLists(out)
   if (!out.goodAdded) {
     const hasGood = out.trackers.some((t) => t.good || t.id === GOOD_TRACKER.id)
     out = { ...out, goodAdded: true, trackers: hasGood ? out.trackers : [...out.trackers, GOOD_TRACKER] }
@@ -850,3 +862,113 @@ export const backedUp = (d: Data, at = new Date()): Data => ({ ...d, lastBackup:
 
 /** Time for a backup: 20 or more events since the last one (or ever, with none yet). */
 export const backupDue = (d: Data) => d.entries.length - (d.backupEvents ?? 0) >= 20
+
+/**
+ * Fills Home's two lists once from what the person already wrote: tools from their tool lists, noted supports and
+ * liked senses; triggers from noted trigger patterns and disliked senses. Older data is left as it was.
+ */
+export function makeLists(d: Data): Data {
+  const tools: ListItem[] = [...(d.tools ?? [])], triggers: ListItem[] = [...(d.triggers ?? [])]
+  const put = (list: ListItem[], name: string, extra: { sense?: string; trackerId?: string } = {}) => {
+    const n = name.trim()
+    if (!n) return
+    const cur = list.find((x) => norm(x.name) === norm(n))
+    if (cur) { if (!cur.sense && extra.sense) cur.sense = extra.sense; if (!cur.trackerId && extra.trackerId) cur.trackerId = extra.trackerId; return }
+    list.push({ id: newId(), name: n, ...(extra.sense ? { sense: extra.sense } : {}), ...(extra.trackerId ? { trackerId: extra.trackerId } : {}) })
+  }
+  for (const p of d.plans ?? []) for (const s of p.steps) put(tools, s, { trackerId: p.trackerId })
+  for (const p of d.patterns) {
+    if (p.kind === 'support' && (p.effect === 'little' || p.effect === 'some' || p.effect === 'lot')) put(tools, p.tried, { trackerId: p.trackerId })
+    if (p.kind === 'trigger') put(triggers, p.trigger, { trackerId: p.trackerId })
+  }
+  for (const x of d.senses) {
+    if (x.pref === 'like') put(tools, x.name, { sense: x.sense })
+    if (x.pref === 'dislike') put(triggers, x.name, { sense: x.sense })
+  }
+  return { ...d, tools, triggers, listsMade: true }
+}
+
+export const listOf = (d: Data, kind: ListKind) => d[kind] ?? []
+const setList = (d: Data, kind: ListKind, items: ListItem[]): Data => ({ ...d, [kind]: items })
+
+export const inList = (d: Data, kind: ListKind, name: string) => listOf(d, kind).find((x) => norm(x.name) === norm(name))
+
+export function addToList(d: Data, kind: ListKind, name: string, tags: { sense?: string; trackerId?: string } = {}): Data {
+  const n = name.trim()
+  if (!n || inList(d, kind, n)) return d
+  return setList(d, kind, [...listOf(d, kind), { id: newId(), name: n, ...(tags.sense ? { sense: tags.sense } : {}), ...(tags.trackerId ? { trackerId: tags.trackerId } : {}) }])
+}
+
+/** Renames, retags or (with null) removes a tool or trigger. A tag set to '' is taken off. */
+export function editListItem(d: Data, kind: ListKind, id: string, change: { name?: string; sense?: string; trackerId?: string } | null): Data {
+  const items = listOf(d, kind)
+  if (change === null) return setList(d, kind, items.filter((x) => x.id !== id))
+  return setList(d, kind, items.map((x) => {
+    if (x.id !== id) return x
+    const out: ListItem = { ...x }
+    if (change.name !== undefined && change.name.trim() && !items.some((y) => y.id !== id && norm(y.name) === norm(change.name!))) out.name = change.name.trim()
+    for (const k of ['sense', 'trackerId'] as const) if (change[k] !== undefined) { if (change[k]) out[k] = change[k]; else delete out[k] }
+    return out
+  }))
+}
+
+/** Items shown under the feeling and sense filters: a category shows its own items and those with no category. */
+export const filterList = (items: ListItem[], trackerId?: string, sense?: string) =>
+  items.filter((x) => (!trackerId || !x.trackerId || x.trackerId === trackerId) && (!sense || x.sense === sense))
+
+/** How many events a tool helped in (some or a lot). */
+export const toolHelped = (d: Data, name: string) =>
+  d.entries.filter((e) => e.tried.some((t) => norm(t.name) === norm(name) && (t.effect === 'some' || t.effect === 'lot'))).length
+
+/** The category a trigger comes up in most, as "5 of 6 Sensory". Nothing when it never has. */
+export function triggerSeen(d: Data, name: string): { n: number; of: number; trackerId: string } | undefined {
+  const by = new Map<string, number>()
+  for (const e of d.entries) if (e.triggers.some((t) => norm(t) === norm(name))) by.set(e.trackerId, (by.get(e.trackerId) ?? 0) + 1)
+  const best = [...by.entries()].sort((a, b) => b[1] - a[1])[0]
+  return best && { n: best[1], of: eventCount(d, best[0]), trackerId: best[0] }
+}
+
+/** Most useful first: tools by times helped, triggers by times seen, then as added. */
+export function sortList(d: Data, kind: ListKind, items: ListItem[]): ListItem[] {
+  const score = (x: ListItem) => (kind === 'tools' ? toolHelped(d, x.name) : triggerSeen(d, x.name)?.n ?? 0)
+  return items.map((x, i) => ({ x, i, s: score(x) })).sort((a, b) => b.s - a.s || a.i - b.i).map((v) => v.x)
+}
+
+export interface ListIdea { kind: ListKind; name: string; trackerId: string; n: number; of: number }
+const ideaKey = (kind: ListKind, name: string) => `list|${kind}|${norm(name)}`
+
+/**
+ * Ideas from the person's own events, never saved until kept: a trigger in 3+ events of a category,
+ * or a tool that helped some or a lot 3+ times, that isn't on the list or turned down.
+ */
+export function listIdeas(d: Data, kind: ListKind, min = 3): ListIdea[] {
+  const dismissed = new Set(d.dismissed ?? [])
+  const m = new Map<string, ListIdea>()
+  for (const e of d.entries) {
+    const names = kind === 'triggers' ? e.triggers : e.tried.filter((t) => t.effect === 'some' || t.effect === 'lot').map((t) => t.name)
+    for (const n of new Set(names)) {
+      const k = `${e.trackerId}|${norm(n)}`
+      const cur = m.get(k) ?? { kind, name: n, trackerId: e.trackerId, n: 0, of: eventCount(d, e.trackerId) }
+      cur.n++
+      m.set(k, cur)
+    }
+  }
+  const best = new Map<string, ListIdea>()
+  for (const x of m.values()) if (!best.has(norm(x.name)) || best.get(norm(x.name))!.n < x.n) best.set(norm(x.name), x)
+  return [...best.values()].filter((x) => x.n >= min && !inList(d, kind, x.name) && !dismissed.has(ideaKey(kind, x.name))).sort((a, b) => b.n - a.n)
+}
+export const keepIdea = (d: Data, x: ListIdea) => addToList(d, x.kind, x.name, { trackerId: x.trackerId })
+export const dismissIdea = (d: Data, x: ListIdea): Data => ({ ...d, dismissed: [...(d.dismissed ?? []), ideaKey(x.kind, x.name)] })
+
+/**
+ * Tapping a tool or trigger on Home notes it on today's open event for that category (one saved to finish later
+ * in the last 3 hours), or starts one.
+ */
+export function noteOnEvent(d: Data, kind: ListKind, name: string, trackerId: string, now = new Date()): Data {
+  const open = d.entries.find((e) => e.unfinished && e.trackerId === trackerId && now.getTime() - new Date(e.at).getTime() < 3 * 3600_000)
+  const e = open ?? helpNowEntry(trackerId, now)
+  const next: Entry = kind === 'tools'
+    ? (e.tried.some((t) => norm(t.name) === norm(name)) ? e : { ...e, tried: [...e.tried, { name }] })
+    : (e.triggers.some((t) => norm(t) === norm(name)) ? e : { ...e, triggers: [...e.triggers, name] })
+  return { ...d, entries: [next, ...d.entries.filter((x) => x.id !== e.id)].sort((a, b) => b.at.localeCompare(a.at)) }
+}
