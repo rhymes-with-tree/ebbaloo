@@ -16,6 +16,8 @@ import { ICON_NAMES, Icon, Plus } from './icons'
 
 type Screen =
   | { name: 'home' }
+  | { name: 'list'; kind: ListKind }
+  | { name: 'soon'; title: string }
   | { name: 'log'; entry: Entry; isNew: boolean }
   | { name: 'events'; only?: { ids: string[]; label: string } }
   | { name: 'patterns' }
@@ -109,7 +111,11 @@ export function App() {
   const view = (() => {
     switch (screen.name) {
       case 'home':
-        return <Home data={data} update={update} undoable={undoable} go={setScreen} />
+        return <Home data={data} go={setScreen} />
+      case 'list':
+        return <ListScreen key={screen.kind} kind={screen.kind} data={data} update={update} undoable={undoable} go={setScreen} onBack={home} />
+      case 'soon':
+        return <main class="app"><Header title={screen.title} onBack={home} /></main>
       case 'log':
         return (
           <LogScreen key={screen.entry.id} data={data} initial={screen.entry} isNew={screen.isNew} update={update}
@@ -187,7 +193,7 @@ export function App() {
           <AddTracker onBack={events} onSave={(t) => { update({ ...data, trackers: [...data.trackers, t] }); events() }} />
         )
       case 'backup':
-        return <Backup data={data} onBack={home} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); home() }} />
+        return <Backup data={data} onBack={events} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); home() }} />
     }
   })()
 
@@ -222,17 +228,50 @@ const inIPhoneSafari = () => {
   return /iPhone|iPad|iPod/.test(nav.userAgent) && !nav.standalone && !matchMedia('(display-mode: standalone)').matches
 }
 
-/** Home: your tools and triggers, filtered by feeling and sense. Tap to note one on today's event; hold to change it. */
-function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) => void; undoable: Undoable; go: (s: Screen) => void }) {
+/** Home: Stellyn's tiles. Each one opens its own screen; tiles with no screen yet open an empty page with their name. */
+const HOME_TILES: { label: string; color: string; open: Screen }[] = [
+  { label: 'Triggers', color: '#4b4c50', open: { name: 'list', kind: 'triggers' } },
+  { label: 'Scan', color: '#7e6a9c', open: { name: 'soon', title: 'Scan' } },
+  { label: 'Symptoms', color: '#985a50', open: { name: 'soon', title: 'Symptoms' } },
+  { label: 'Sensory Profile', color: '#5d7390', open: { name: 'senses' } },
+  { label: 'Tools', color: '#7b926a', open: { name: 'list', kind: 'tools' } },
+  { label: 'Favorite Lists', color: '#b0965c', open: { name: 'favorites' } },
+  { label: 'Event Log', color: '#b8683e', open: { name: 'events' } },
+  { label: 'Word Help', color: '#4d8784', open: { name: 'words' } },
+  { label: 'Skills & Protocols', color: '#777b45', open: { name: 'soon', title: 'Skills & Protocols' } },
+  { label: 'Quick Meals', color: '#a77484', open: { name: 'soon', title: 'Quick Meals' } },
+  { label: 'Habits', color: '#c29f3c', open: { name: 'soon', title: 'Habits' } },
+  { label: 'Visual Timer', color: '#8a7a6a', open: { name: 'soon', title: 'Visual Timer' } },
+]
+
+function Home({ data, go }: { data: Data; go: (s: Screen) => void }) {
+  const toFinish = unfinishedCount(data)
+  return (
+    <main class="app home-tiles">
+      <nav class="home-grid">
+        {HOME_TILES.map((t) => (
+          <button key={t.label} class="home-tile" style={{ background: t.color }} onClick={() => go(t.open)}>
+            {t.label}
+            {t.label === 'Event Log' && toFinish > 0 && <span class="home-tile-count">{toFinish} to finish</span>}
+          </button>
+        ))}
+      </nav>
+    </main>
+  )
+}
+
+/** Triggers or Tools: one list, filtered by feeling and sense. Tap to note one on today's event; hold to change it. */
+function ListScreen({ kind: only, data, update, undoable, go, onBack }: {
+  kind: ListKind; data: Data; update: (d: Data) => void; undoable: Undoable; go: (s: Screen) => void; onBack: () => void
+}) {
   const [cat, setCat] = useState<string | null>(null)
   const [sense, setSense] = useState<string | null>(null)
   const [held, setHeld] = useState<{ kind: ListKind; id: string } | null>(null)
   const [adding, setAdding] = useState<{ kind: ListKind; group?: string } | null>(null)
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [open, setOpen] = useState<ListKind | null>(null)
-  const toFinish = unfinishedCount(data)
   const cats = activeTrackers(data).filter((t) => !t.good)
-  const all = [...listOf(data, 'tools'), ...listOf(data, 'triggers')]
+  const all = listOf(data, only)
   const senses = SENSES.filter((x) => x.id === sense || all.some((i) => i.sense === x.id))
   const fallback = cats.find((t) => t.id === 'unsure')?.id ?? cats[0]?.id
   const recent = data.entries.find((e) => cats.some((t) => t.id === e.trackerId))?.trackerId
@@ -315,7 +354,8 @@ function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) =>
   }
 
   return (
-    <main class="app home two-lists">
+    <main class="app two-lists">
+      <Header title={only === 'tools' ? 'Tools' : 'Triggers'} onBack={onBack} />
       <div class="chips filters" role="group" aria-label="What's going on?">
         {cats.map((t) => <button key={t.id} class="chip trigger" aria-pressed={here === t.id} onClick={() => setCat(t.id)}>{t.name}</button>)}
       </div>
@@ -331,20 +371,7 @@ function Home({ data, update, undoable, go }: { data: Data; update: (d: Data) =>
           {senses.map((x) => <button key={x.id} class="chip trigger" aria-pressed={sense === x.id} onClick={() => setSense(sense === x.id ? null : x.id)}>{x.name}</button>)}
         </div>
       )}
-      {list('triggers')}
-      {list('tools')}
-      {!data.homeScreenNoteDone && inIPhoneSafari() && (
-        <div class="intro">
-          <p>Add this app to your Home Screen (Share, then Add to Home Screen) so Safari doesn't clear your events.</p>
-          <div class="row"><button class="primary" onClick={() => update({ ...data, homeScreenNoteDone: true })}>OK</button></div>
-        </div>
-      )}
-      <nav class="home-btns">
-        <button class="navbtn" onClick={() => go({ name: 'events' })}>Log{toFinish > 0 && <span class="nav-count">{toFinish} to finish</span>}</button>
-        <button class="navbtn words" onClick={() => go({ name: 'words' })}>Words</button>
-        <button class="navbtn favorites" onClick={() => go({ name: 'favorites' })}>Favorites</button>
-      </nav>
-      <button class={`link small${backupDue(data) ? ' due' : ''}`} onClick={() => go({ name: 'backup' })}>{backupDue(data) ? 'Time for a backup' : 'Backup and restore'}</button>
+      {list(only)}
       {held && heldItem && (
         <HoldMenu data={data} kind={held.kind} item={heldItem} cat={here} onClose={() => setHeld(null)} update={update}
           onRemove={() => { undoable(editListItem(data, held.kind, heldItem.id, null), `${heldItem.name} removed`); setHeld(null) }} />
@@ -852,6 +879,13 @@ function Events({ data, only, onEdit, onClear, onBack, onPick, go, update, undoa
           })}
         </Fragment>
       ))}
+      {!only && !data.homeScreenNoteDone && inIPhoneSafari() && (
+        <div class="intro">
+          <p>Add this app to your Home Screen (Share, then Add to Home Screen) so Safari doesn't clear your events.</p>
+          <div class="row"><button class="primary" onClick={() => update({ ...data, homeScreenNoteDone: true })}>OK</button></div>
+        </div>
+      )}
+      {!only && <button class={`link small${backupDue(data) ? ' due' : ''}`} onClick={() => go({ name: 'backup' })}>{backupDue(data) ? 'Time for a backup' : 'Backup and restore'}</button>}
     </main>
   )
 }
