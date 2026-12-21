@@ -286,12 +286,25 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
 /** In Edit mode: rename in place, move to another group, or ✕ to delete (with Undo). */
 function EditRow({ item, groups, ctx }: { item: Item; groups: string[]; ctx: Ctx }) {
   const { r, set } = ctx
+  const [naming, setNaming] = useState<string | null>(null)
+  const done = () => { const g = naming?.trim().toUpperCase(); if (g) set(editItem(r, item.id, { group: g })); setNaming(null) }
+  if (naming !== null) return (
+    <form class="row edit" onSubmit={(e) => { e.preventDefault(); done() }}>
+      <input class="edit-name" value={naming} placeholder="New group" aria-label={`New group for ${item.name}`} autoFocus
+        onInput={(e) => setNaming(e.currentTarget.value)} onBlur={done} />
+      <button class="btn-solid">Move</button>
+    </form>
+  )
   return (
     <div class="row edit">
       <input class="edit-name" value={item.name} aria-label="Name"
         onChange={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== item.name) set(editItem(r, item.id, { name: v })) }} />
-      <select class="edit-group" value={item.group} aria-label="Group" onChange={(e) => set(editItem(r, item.id, { group: e.currentTarget.value }))}>
+      <select class="edit-group" value={item.group} aria-label="Group" onChange={(e) => {
+        const v = e.currentTarget.value
+        if (v === '+') { e.currentTarget.value = item.group; setNaming('') } else set(editItem(r, item.id, { group: v }))
+      }}>
         {groups.map((g) => <option key={g} value={g}>{sentence(g)}</option>)}
+        <option value="+">New group…</option>
       </select>
       <button class="x" aria-label={`Delete ${item.name}`} onClick={() => set(removeItem(r, item.id), `${item.name} deleted`)}>✕</button>
     </div>
