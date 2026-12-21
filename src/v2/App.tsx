@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Backup } from '../app'
+import { SENSE_NAMES } from './extras'
 import { FavList, FavShelf, SensoryPage, sensoryOf } from './senses'
-import { Bullseye, ExercisePage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
+import { Bullseye, ExercisePage, FeelingPage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
 import { StimFull, StimHome } from './stim'
 import { WordHelp } from './words'
 import { SoundPage } from './sounds'
@@ -98,7 +99,7 @@ export function App() {
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
           go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
       case 'senses': return <SensoryPage ctx={ctx} data={data} />
-      case 'sense': return <SensoryPage ctx={ctx} data={data} />
+      case 'sense': return <SensoryPage key={screen.id} ctx={ctx} data={data} only={SENSE_NAMES.find((n) => n === screen.id)} />
       case 'favorites': return <FavShelf data={data} update={update} undoable={undoable} back={back} open={(id) => go({ name: 'favorite', id })} />
       case 'favorite': return <FavList key={screen.id} id={screen.id} data={data} update={update} undoable={undoable} back={back}
         extra={<ForPats ctx={ctx} thing={{ name: data.favorites.find((x) => x.id === screen.id)?.name ?? '', link: { name: 'favorite', id: screen.id } }} />} />
@@ -109,6 +110,7 @@ export function App() {
       case 'practiceToday': return <PracticeToday ctx={ctx} />
       case 'exercise': return <ExercisePage key={screen.id} ctx={ctx} id={screen.id} />
       case 'feelings': return <FeelingsPage ctx={ctx} />
+      case 'feeling': return <FeelingPage key={screen.core + screen.word} ctx={ctx} core={screen.core} word={screen.word} />
       case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); back() }} /></div>
     }
   })()

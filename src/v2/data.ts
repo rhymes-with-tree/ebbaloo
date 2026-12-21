@@ -1,7 +1,7 @@
 import type { Data, Effect, Severity } from '../model'
 import { newId } from '../model'
 import type { Opts } from './stims'
-import type { FeelingLog, Meal, Night, Practice, Routine, Sensory, SleepLists, TimerPrefs, Values } from './extras'
+import type { FeelingLog, FeelingNote, Meal, Night, Practice, Routine, Sensory, SleepLists, TimerPrefs, Values } from './extras'
 
 /** The four lists that link to patterns: what you notice (Scan), what sets things off, what you feel, what you try. */
 export type Kind = 'scan' | 'trigger' | 'symptom' | 'tool'
@@ -55,6 +55,8 @@ export interface Redesign {
   values?: Values
   practice?: Practice
   feelings?: FeelingLog[]
+  /** Notes per feeling word (core:word): where it shows up in the body, tools that help. */
+  feelingNotes?: Record<string, FeelingNote>
   /** The words at the top of Home; undefined means the starting words. */
   motto?: string
   /** Word Help's groups and links (link:feelings, link:triggers, link:tools) in page order. */

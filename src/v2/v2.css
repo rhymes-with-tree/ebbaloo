@@ -309,7 +309,7 @@
 .form textarea.field { font: inherit; font-size: 17px; resize: vertical; }
 
 /* Feelings Wheel */
-.wheel { display: block; width: calc(100% - 16px); max-width: 400px; margin: 0 auto; touch-action: manipulation; }
+.wheel { display: block; width: calc(100% - 16px); max-width: 400px; margin: 32px auto 8px; touch-action: manipulation; }
 .fw-core { cursor: pointer; }
 .fw-text { pointer-events: none; text-anchor: middle; dominant-baseline: middle; font-size: 15px; font-weight: 800; }
 .fw-text.small { font-size: 12px; }
@@ -362,3 +362,11 @@
 /* Word Help, option A: soft plum tiles with no outlines, a little shorter. */
 .big-btn.word { border: 0; background: color-mix(in srgb, var(--c) 22%, #fff); min-height: 50px; padding: 4px 8px; }
 .num { min-height: 46px; }
+.radar-dot { cursor: grab; touch-action: none; }
+.radar-hit { fill: transparent; }
+.radar-knob { fill: var(--c); stroke: #fff; stroke-width: 2.5; }
+.fw-text.word { font-weight: 700; }
+.fw-scale { display: flex; justify-content: space-between; margin: -4px 40px 0; color: var(--c); font-size: 15px; }
+.fw-body { display: block; width: calc(100% - 32px); margin: 4px 16px; font: inherit; font-size: 18px; }
+.sleep-note { white-space: pre-line; font-size: 15px; opacity: .8; }
+.row-main.on .row-name { color: var(--c); }

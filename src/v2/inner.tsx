@@ -2,11 +2,12 @@ import { Fragment } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { newId } from '../model'
 import {
-  DAY_LETTERS, DAY_NAMES, PRACTICE_GROUPS, VALUE_CARDS, WHEEL, dayOf, thisWeek, weekday,
-  type Exercise, type MyValue, type Practice, type Sort, type Values,
+  DAY_LETTERS, DAY_NAMES, PRACTICE_GROUPS, VALUE_CARDS, WHEEL, dayOf, thisWeek, weekday, wordCol,
+  type Exercise, type FeelingNote, type MyValue, type Practice, type Sort, type Values,
 } from './extras'
-import { newEvent } from './data'
-import { ForPats, type Ctx } from './pages'
+import { newEvent, type Item } from './data'
+import { ForPats, PickItems, openItem, type Ctx } from './pages'
+import { SECTIONS } from './theme'
 import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel, Stripes, fmtTime } from './ui'
 
 const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
@@ -300,7 +301,7 @@ function arc(r1: number, r2: number, a1: number, a2: number) {
   return `M${p(r2, a1)}A${r2},${r2} 0 ${L} 1 ${p(r2, a2)}L${p(r1, a2)}A${r1},${r1} 0 ${L} 0 ${p(r1, a1)}Z`
 }
 
-/** Six core feelings; tapping one grows its slice into the whole circle with its exact words around it. */
+/** Eight core feelings; tapping one grows its slice into the whole circle, with its words from a little to a lot around it. */
 export function FeelingsPage({ ctx }: { ctx: Ctx }) {
   return <Page section="feelings" onBack={ctx.back}><Feelings ctx={ctx} /></Page>
 }
@@ -311,7 +312,6 @@ function Feelings({ ctx }: { ctx: Ctx }) {
   const show = useContext(BigWord)
   const [sel, setSel] = useState(-1)
   const [k, setK] = useState(0)
-  const [word, setWord] = useState<string | null>(null)
   const raf = useRef(0)
   // Press and hold any slice to show its word big, as everywhere else; a hold doesn't also count as a tap.
   const holdT = useRef<number | undefined>(undefined)
@@ -340,8 +340,8 @@ function Feelings({ ctx }: { ctx: Ctx }) {
     raf.current = requestAnimationFrame(step)
   }
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
-  const open = (i: number) => { if (sel >= 0) return; setSel(i); setWord(null); anim(1) }
-  const close = () => { setWord(null); anim(0, () => setSel(-1)) }
+  const open = (i: number) => { if (sel >= 0) return; setSel(i); anim(1) }
+  const close = () => anim(0, () => setSel(-1))
 
   const e = k * k * (3 - 2 * k), st = (2 * Math.PI) / N
   const parts: preact.JSX.Element[] = []
@@ -355,13 +355,31 @@ function Feelings({ ctx }: { ctx: Ctx }) {
     parts.push(full
       ? <circle key={w.core} r={ri} fill={w.color} class={`fw-core${holding === w.core ? ' held' : ''}`} {...hold(w.core, close)} />
       : <path key={w.core} d={arc(0, ri, a1, a2)} fill={w.color} stroke={i === sel ? 'none' : '#fff'} stroke-width="3" class={`fw-core${holding === w.core ? ' held' : ''}`} {...hold(w.core, () => i === sel ? close() : open(i))} />)
-    if (i !== sel && a2 - a1 > 0.5) parts.push(<text key={w.core + 't'} x={88 * Math.cos(m)} y={88 * Math.sin(m)} class="fw-text" fill="#fff">{w.core}</text>)
+    if (i !== sel && a2 - a1 > 0.5) {
+      // Core names run along the slice, outward, so long ones fit.
+      let deg = (m * 180) / Math.PI
+      if (deg > 90 && deg < 270) deg += 180
+      parts.push(<text key={w.core + 't'} x={92 * Math.cos(m)} y={92 * Math.sin(m)} class="fw-text" fill="#fff" transform={`rotate(${deg} ${92 * Math.cos(m)} ${92 * Math.sin(m)})`}>{w.core}</text>)
+    }
     if (i === sel) {
-      const s = (a2 - a1) / w.words.length
-      w.words.forEach((x, j) => {
-        const b1 = a1 + j * s, b2 = b1 + s, mid = (b1 + b2) / 2, r2 = (ri + 146) / 2
-        parts.push(<path key={x} d={arc(ri, 146, b1, b2)} fill={w.color} opacity={word === x ? 0.9 : 0.55} stroke="#fff" stroke-width="2" class={`fw-core${holding === x ? ' held' : ''}`} {...hold(x, () => setWord(x))} />)
-        if (e > 0.6) parts.push(<text key={x + 't'} x={r2 * Math.cos(mid)} y={r2 * Math.sin(mid)} class="fw-text small" fill={word === x ? '#fff' : '#2c211d'}>{x}</text>)
+      // Three rings, a little (inside) to a lot (outside); words run around the rings.
+      const s = (a2 - a1) / w.cols.length
+      const rings = [ri, ri + (146 - ri) / 3, ri + (2 * (146 - ri)) / 3, 146]
+      w.cols.forEach((col, j) => {
+        const b1 = a1 + j * s, b2 = b1 + s, mid = (b1 + b2) / 2
+        col.forEach((x, q) => {
+          const r1 = rings[q], r2 = rings[q + 1], rm = (r1 + r2) / 2
+          parts.push(<path key={x} d={arc(r1, r2, b1, b2)} fill={w.color} opacity={[0.35, 0.65, 1][q]} stroke="#fff" stroke-width="1.5"
+            class={`fw-core${holding === x ? ' held' : ''}`} {...hold(x, () => go({ name: 'feeling', core: w.core, word: x }))} />)
+          if (e > 0.6) {
+            const len = rm * (b2 - b1) - 6
+            const fs = Math.min(11, len / (x.length * 0.56))
+            let deg = (mid * 180) / Math.PI + 90
+            if (deg > 90 && deg < 270) deg += 180
+            parts.push(<text key={x + 't'} x={rm * Math.cos(mid)} y={rm * Math.sin(mid)} class="fw-text word" style={`font-size:${fs.toFixed(1)}px`}
+              fill={q === 0 ? '#2c211d' : '#fff'} transform={`rotate(${deg} ${rm * Math.cos(mid)} ${rm * Math.sin(mid)})`}>{x}</text>)
+          }
+        })
       })
       parts.push(<text key="center" x="0" y="0" class="fw-text center" fill="#fff">{w.core}</text>)
     }
@@ -372,20 +390,12 @@ function Feelings({ ctx }: { ctx: Ctx }) {
   const todays = logs.filter((x) => dayOf(x.at) === today)
   const week = thisWeek()
   const colorOf = (core: string) => WHEEL.find((w) => w.core === core)?.color ?? '#8C5A4A'
-  const core = sel >= 0 ? WHEEL[sel].core : ''
   return (
     <>
       <svg class="wheel" viewBox="-150 -150 300 300" role="img" aria-label="Feelings wheel">{parts}</svg>
       {sel < 0 && <div class="fw-btns">{WHEEL.map((w, i) => <button key={w.core} class="sr-only" onClick={() => open(i)}>{w.core}</button>)}</div>}
-      {sel >= 0 && <div class="fw-btns">{WHEEL[sel].words.map((x) => <button key={x} class="sr-only" onClick={() => setWord(x)}>{x}</button>)}<button class="sr-only" onClick={close}>Back to all feelings</button></div>}
-      {word && <>
-        <Bar>{word.toUpperCase()}</Bar>
-        <div class="fw-actions">
-          <button class="big-btn" onClick={() => show(`I feel ${word.toLowerCase()}`)}>Show big</button>
-          <button class="big-btn" onClick={() => go({ name: 'log', isNew: true, ev: { ...newEvent(), note: `Felt ${word.toLowerCase()}` } })}>Log it</button>
-          <button class="big-btn" onClick={() => { set({ ...r, feelings: [{ id: newId(), at: new Date().toISOString(), word, core }, ...logs] }, `${word} added`); setWord(null) }}>Add to today</button>
-        </div>
-      </>}
+      {sel >= 0 && <div class="fw-btns">{WHEEL[sel].cols.flat().map((x) => <button key={x} class="sr-only" onClick={() => go({ name: 'feeling', core: WHEEL[sel].core, word: x })}>{x}</button>)}<button class="sr-only" onClick={close}>Back to all feelings</button></div>}
+      {sel >= 0 && e > 0.9 && <div class="fw-scale"><span>a little</span><span>some</span><span>a lot</span></div>}
       {todays.length > 0 && <>
         <Bar>TODAY</Bar>
         <Stripes cols={1} blocks={todays.map((x) => [
@@ -402,6 +412,57 @@ function Feelings({ ctx }: { ctx: Ctx }) {
           </div>))}
         </div>
       </>}
+    </>
+  )
+}
+
+/** One feeling word: show it big, log it, where it shows up in the body, the words close to it, and tools that help. */
+export function FeelingPage({ ctx, core, word }: { ctx: Ctx; core: string; word: string }) {
+  return <Page section="feelings" title={word} onBack={ctx.back} sub={<div class="pg-sub">part of {core}</div>}><FeelingWord ctx={ctx} core={core} word={word} /></Page>
+}
+
+function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string }) {
+  const { r, set, go } = ctx
+  const show = useContext(BigWord)
+  const key = `${core}:${word}`
+  const note = r.feelingNotes?.[key] ?? {}
+  const [editing, setEditing] = useState(false)
+  const [body, setBody] = useState(note.body ?? '')
+  const [picking, setPicking] = useState(false)
+  const save = (n: FeelingNote, r0 = r) => set({ ...r0, feelingNotes: { ...r0.feelingNotes, [key]: n } })
+  const color = WHEEL.find((w) => w.core === core)?.color ?? SECTIONS.feelings.color
+  const close = (wordCol(core, word) ?? []).filter((x) => x !== word)
+  const tools = (note.tools ?? []).map((id) => r.items.find((x) => x.id === id)).filter((x): x is Item => !!x)
+  const logs = r.feelings ?? []
+  const lines = (note.body ?? '').split('\n').filter((x) => x.trim())
+  return (
+    <>
+      <div class="fw-actions">
+        <button class="big-btn" onClick={() => show(`I feel ${word.toLowerCase()}`)}>Show big</button>
+        <button class="big-btn" onClick={() => go({ name: 'log', isNew: true, ev: { ...newEvent(), note: `Felt ${word.toLowerCase()}` } })}>Log it</button>
+        <button class="big-btn" onClick={() => set({ ...r, feelings: [{ id: newId(), at: new Date().toISOString(), word, core }, ...logs] }, `${word} added to today`)}>Add to today</button>
+      </div>
+      <div style={`--c:${color}`}>
+        <Bar right={<button class="bar-link" onClick={() => { if (editing) save({ ...note, body: body.trim() }); setEditing(!editing) }}>{editing ? 'Done' : 'Change'}</button>}>IN MY BODY</Bar>
+        {editing
+          ? <textarea class="field fw-body" rows={4} value={body} autoFocus aria-label="Where I feel it" onInput={(e) => setBody(e.currentTarget.value)} />
+          : lines.length
+            ? <Stripes cols={1} blocks={[lines.map((x, i) => <div class="row" key={i}><Hold text={x} class="row-main"><span class="row-name">{x}</span></Hold></div>)]} />
+            : <button class="plain-add" onClick={() => setEditing(true)}>+ Add</button>}
+        {close.length > 0 && <>
+          <Bar>CLOSE WORDS</Bar>
+          <Stripes cols={1} blocks={[close.map((x) => <div class="row" key={x}><Hold text={x} class="row-main" onTap={() => go({ name: 'feeling', core, word: x })}><span class="row-name">{x}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>)]} />
+        </>}
+      </div>
+      <Bar section="tools" right={<button class="bar-link" onClick={() => setPicking(true)}>Change</button>}>TOOLS THAT HELP</Bar>
+      {tools.length
+        ? <Stripes cols={1} blocks={[tools.map((x) => <div class="row" key={x.id}><Hold text={x.name} class="row-main" onTap={() => openItem(ctx, x)}><span class="row-name">{x.name}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>)]} />
+        : <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}
+      {picking && <PickItems ctx={ctx} kind="tool" title={`${word} · tools`} chosen={note.tools ?? []}
+        onToggle={(item, on, r2) => {
+          const ids = note.tools ?? []
+          save({ ...note, tools: on ? [...ids.filter((x) => x !== item.id), item.id] : ids.filter((x) => x !== item.id) }, r2 ?? r)
+        }} onClose={() => setPicking(false)} />}
     </>
   )
 }

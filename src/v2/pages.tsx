@@ -28,7 +28,7 @@ export type Screen =
   | { name: 'timer' } | { name: 'routines' } | { name: 'routine'; id: string } | { name: 'meals' } | { name: 'sleep' }
   | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string } | { name: 'backup' }
   | { name: 'values' } | { name: 'valueSort' } | { name: 'bullseye' }
-  | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' }
+  | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' } | { name: 'feeling'; core: string; word: string }
   | { name: 'soon'; section: SectionId }
 
 export interface Ctx {
@@ -56,7 +56,7 @@ const PAGES: [SectionId, Screen][] = [
 function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
   const { r, app } = ctx
   return ([
-    ['sensory', 'SENSORY · SEEK', app.sensory.items.filter((x) => x.side === 'seek').map((x) => ({ name: x.name, link: { name: 'senses' }, sense: x.id }))],
+    ['sensory', 'SENSORY · SEEK', app.sensory.items.filter((x) => x.side === 'seek').map((x) => ({ name: x.name, link: { name: 'sense', id: x.sense }, sense: x.id }))],
     ['practice', 'PRACTICE EXERCISES', (r.practice?.exs ?? []).map((x) => ({ name: x.name, link: { name: 'exercise', id: x.id } }))],
     ['stim', 'STIM SUPPORT', [...STIMS.map((x) => ({ name: x.name, link: { name: 'stimFull', id: x.id } })), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
     ['routines', 'ROUTINES', routinesOf(r).map((x) => ({ name: x.name, link: { name: 'routine', id: x.id } }))],
@@ -86,7 +86,7 @@ function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
     return linkTool(r1, t.name, t.link)
   }
   const named = r.items.find((x) => x.kind === 'tool' && x.name.toLowerCase() === t.name.toLowerCase())
-  const item: Item = named ?? { id: newId(), kind: 'tool', name: t.name, group: 'SENSORY', sub: 'sensory', link: { name: 'senses' } }
+  const item: Item = named ?? { id: newId(), kind: 'tool', name: t.name, group: 'SENSORY', sub: 'sensory', link: t.link }
   const sensory = { ...app.sensory, items: app.sensory.items.map((y) => y.id === t.sense ? { ...y, tool: item.id } : y) }
   return [{ ...r, items: named ? r.items : [...r.items, item], sensory }, item]
 }
@@ -95,6 +95,8 @@ function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
  * The patterns a page elsewhere in the app is a tool for, shown on that page, with Change to tick patterns
  * from there too (the same link as ticking it on the pattern). compact is one line, for the stim options panel.
  */
+const bySub = (xs: Item[]) => [...xs.reduce((m, x) => m.set(x.sub ?? 'mine', [...(m.get(x.sub ?? 'mine') ?? []), x]), new Map<string, Item[]>()).values()]
+
 export function ForPats({ ctx, thing, compact }: { ctx: Ctx; thing: AppThing; compact?: boolean }) {
   const { r, set } = ctx
   const [open, setOpen] = useState(false)
@@ -233,7 +235,6 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
   const [picked, setPicked] = useState<string[]>([])
   const [adding, setAdding] = useState(false)
   const groups = groupsOf(r, kind)
-  const cols = kind === 'scan' ? 2 : 1
   const pats = (x: Item) => patsOf(r, x).map((p) => p.name).join(', ')
 
   const row = (x: Item) => {
@@ -275,7 +276,7 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
       {groups.map((g) => {
         const blocks = stripes(r, kind, g)
         if (!blocks.length) return null
-        return <Fragment key={g}><Bar>{g}</Bar><Stripes cols={mode === 'edit' ? 1 : cols} blocks={blocks.map((b) => b.map(row))} /></Fragment>
+        return <Fragment key={g}><Bar>{g}</Bar><Stripes cols={1} blocks={blocks.map((b) => b.map(row))} /></Fragment>
       })}
       {adding && <AddPanel title={`Add to ${SECTIONS[section].name}`} groups={groups} onClose={() => setAdding(false)}
         onAdd={(name, group) => { set(addItem(r, kind, name, group)[0]); setAdding(false) }} />}
@@ -485,7 +486,7 @@ export function PatPage({ ctx, id }: { ctx: Ctx; id: string }) {
 }
 
 /** A panel to tick items of one kind, grouped like their page, with a box to add a new one. */
-function PickItems({ ctx, kind, title, chosen, first, onToggle, onClose }: {
+export function PickItems({ ctx, kind, title, chosen, first, onToggle, onClose }: {
   ctx: Ctx; kind: Kind; title: string; chosen: string[]; first?: { label: string; ids: string[] }
   onToggle: (item: Item, on: boolean, r?: Redesign) => void; onClose: () => void
 }) {
@@ -611,10 +612,11 @@ export function ToolsFor({ ctx, pat }: { ctx: Ctx; pat?: string }) {
           <Bar>{g}</Bar>
           {mode === 'edit'
             ? <div class="plain">{xs.map((x) => <EditRow key={x.id} item={x} groups={order} ctx={ctx} />)}</div>
-            // A striped two-column list, like Scan, so every tool fits on one screen.
-            : <Stripes blocks={pairs(xs).map((b) => b.map((x) => (
+            // One column like Triggers; on All tools, the patterns each tool is for sit small on the right.
+            : <Stripes cols={1} blocks={bySub(xs).map((b) => b.map((x) => (
                 <div class="row" key={x.id}>
-                  <Hold text={x.name} onTap={() => openItem(ctx, x)} class="row-main"><span class="row-name">{x.name}</span></Hold>
+                  <Hold text={x.name} onTap={() => openItem(ctx, x)} class="row-main"><span class="row-name">{x.name}</span>
+                    {!p && <span class="row-small">{r.pats.filter((q) => q.tools.includes(x.id)).map((q) => q.name).join(', ')}</span>}</Hold>
                 </div>
               )))} />}
         </Fragment>

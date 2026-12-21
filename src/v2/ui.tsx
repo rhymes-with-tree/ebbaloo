@@ -104,7 +104,7 @@ export function Hold({ text, onTap, children, class: cls, style }: { text: strin
 export function Stripes({ blocks, cols = 2 }: { blocks: ComponentChildren[][]; cols?: 1 | 2 }) {
   return (
     <div class="stripes">
-      {blocks.map((rows, i) => <div class={`stripe c${cols}${i % 2 === 0 ? ' on' : ''}`} key={i}>{rows}</div>)}
+      {blocks.filter((rows) => rows.length).map((rows, i) => <div class={`stripe c${cols}${i % 2 === 0 ? ' on' : ''}`} key={i}>{rows}</div>)}
     </div>
   )
 }
