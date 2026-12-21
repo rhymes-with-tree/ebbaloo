@@ -1,16 +1,16 @@
 import { Fragment } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { addWord, addWordCategory, editWord, moveWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, type Data, type Word } from '../model'
-import { AddPanel, Bar, BigWord, FootBtn, Page, Panel } from './ui'
+import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel } from './ui'
 import type { Screen } from './pages'
 import { SECTIONS } from './theme'
 
 const isNum = (w: Word) => /^\d+$/.test(w.text.trim())
 
-/** A word button: tap shows it filling the screen in Word Help plum (line breaks kept). */
+/** A word button: tap, or press and hold like everywhere else, shows it filling the screen in Word Help plum (line breaks kept). */
 function WordBtn({ w }: { w: Word }) {
   const show = useContext(BigWord)
-  return <button class="big-btn word" onClick={() => show(w.text)}>{w.text}</button>
+  return <Hold text={w.text} class="big-btn word" onTap={() => show(w.text)} />
 }
 
 /** 0 to 10 in one row, shaded from light to dark plum. */
@@ -20,8 +20,8 @@ function NumberRow({ ws }: { ws: Word[] }) {
     <div class="num-row" style={`grid-template-columns:repeat(${ws.length},1fr)`}>
       {ws.map((w, i) => {
         const k = ws.length > 1 ? i / (ws.length - 1) : 1
-        return <button key={w.id} class="num" onClick={() => show(w.text)}
-          style={`background:color-mix(in srgb, var(--c) ${Math.round(12 + k * 88)}%, #fff);color:${k > 0.45 ? '#fff' : 'var(--ink)'}`}>{w.text}</button>
+        return <Hold key={w.id} text={w.text} class="num" onTap={() => show(w.text)}
+          style={`background:color-mix(in srgb, var(--c) ${Math.round(12 + k * 88)}%, #fff);color:${k > 0.45 ? '#fff' : 'var(--ink)'}`} />
       })}
     </div>
   )
