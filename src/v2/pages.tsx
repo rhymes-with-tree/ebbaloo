@@ -44,7 +44,21 @@ const LINK_WORD: Record<LinkKind, string> = { trigger: 'CAN LEAD TO', symptom: '
 
 type Tile = { id: SectionId; go: Screen; two?: boolean }
 
-export function Home({ go }: { go: (s: Screen) => void }) {
+export const MOTTO = 'We’ve got this.'
+
+/** The words at the top of Home. Tap to change them. */
+function Motto({ r, set }: { r: Redesign; set: Ctx['set'] }) {
+  const [edit, setEdit] = useState<string | null>(null)
+  const text = r.motto ?? MOTTO
+  const done = () => { if (edit !== null) set({ ...r, motto: edit.trim() }); setEdit(null) }
+  return edit === null
+    ? <button class="motto" onClick={() => setEdit(text)} aria-label={`${text || 'Words at the top'}. Tap to change`}>{text}</button>
+    : <form class="motto-form" onSubmit={(e) => { e.preventDefault(); done() }}>
+      <input class="motto motto-in" value={edit} autoFocus aria-label="Words at the top" onInput={(e) => setEdit(e.currentTarget.value)} onBlur={done} />
+    </form>
+}
+
+export function Home({ go, r, set }: { go: (s: Screen) => void; r: Redesign; set: Ctx['set'] }) {
   const tile = ({ id, go: to, two }: Tile, cls: string) => (
     <button key={id} class={`tile ${cls}`} style={`--c:${SECTIONS[id].color}`} onClick={() => go(to)}>
       {two ? SECTIONS[id].name.split(' ').map((w, i) => <span key={i}>{w}</span>) : SECTIONS[id].name}
@@ -52,7 +66,7 @@ export function Home({ go }: { go: (s: Screen) => void }) {
   )
   return (
     <main class="home">
-      <div class="home-top"><SoundButton /></div>
+      <div class="home-top"><Motto r={r} set={set} /><SoundButton /></div>
       <div class="cluster">
         <div class="row3">
           {tile({ id: 'scan', go: { name: 'list', kind: 'scan' } }, 'mid')}

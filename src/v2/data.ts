@@ -43,6 +43,8 @@ export interface Redesign {
   values?: Values
   practice?: Practice
   feelings?: FeelingLog[]
+  /** The words at the top of Home; undefined means the starting words. */
+  motto?: string
 }
 
 export type Data2 = Data & { redesign?: Redesign }

@@ -69,7 +69,7 @@ export function App() {
 
   const view = (() => {
     switch (screen.name) {
-      case 'home': return <Home go={go} />
+      case 'home': return <Home go={go} r={data.redesign} set={setR} />
       case 'list': return <ItemList key={screen.kind} ctx={ctx} kind={screen.kind} />
       case 'item': return <ItemPage key={screen.id} ctx={ctx} id={screen.id} />
       case 'patterns': return <Patterns ctx={ctx} />
