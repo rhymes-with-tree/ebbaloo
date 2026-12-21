@@ -588,7 +588,6 @@ export function Tools({ ctx }: { ctx: Ctx }) {
 }
 
 /** Two to a stripe, so the stripes alternate row by row. */
-const pairs = <T,>(xs: T[]) => xs.reduce<T[][]>((out, x, i) => (i % 2 ? out[out.length - 1].push(x) : out.push([x]), out), [])
 
 /** Tools in two striped columns, grouped under bars by what they do. With a pattern: only its tools. */
 export function ToolsFor({ ctx, pat }: { ctx: Ctx; pat?: string }) {
