@@ -63,7 +63,7 @@ export function Bar({ children, section, right, onClick }: { children: Component
  * Text you can press and hold to show big. A short tap runs onTap. While held, a line under the
  * word fills, and at half a second the word fills the screen.
  */
-export function Hold({ text, onTap, children, class: cls }: { text: string; onTap?: () => void; children?: ComponentChildren; class?: string }) {
+export function Hold({ text, onTap, children, class: cls, style }: { text: string; onTap?: () => void; children?: ComponentChildren; class?: string; style?: string }) {
   const show = useContext(BigWord)
   const [holding, setHolding] = useState(false)
   const timer = useRef<number | undefined>(undefined)
@@ -73,6 +73,7 @@ export function Hold({ text, onTap, children, class: cls }: { text: string; onTa
   return (
     <button
       class={`hold${holding ? ' holding' : ''}${cls ? ` ${cls}` : ''}`}
+      style={style}
       onPointerDown={(e) => {
         fired.current = false
         start.current = { x: e.clientX, y: e.clientY }

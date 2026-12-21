@@ -57,6 +57,8 @@ export interface Redesign {
   feelings?: FeelingLog[]
   /** The words at the top of Home; undefined means the starting words. */
   motto?: string
+  /** Word Help's groups and links (link:feelings, link:triggers, link:tools) in page order. */
+  wordOrder?: string[]
   /** One-time fixes already run on this data. */
   fixes?: string[]
 }
