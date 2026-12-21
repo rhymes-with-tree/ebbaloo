@@ -1,0 +1,139 @@
+import { createContext, type ComponentChildren } from 'preact'
+import { useContext, useEffect, useRef, useState } from 'preact/hooks'
+import { SECTIONS, themeOf, type SectionId } from './theme'
+
+/** Shows a word filling the screen in the page's color (Word Help everywhere). */
+export const BigWord = createContext<(text: string) => void>(() => {})
+
+/** A tinted page in one section's color, with its title on top and a footer fixed at the bottom. */
+export function Page({ section, title, onBack, footer, children, sub }: {
+  section: SectionId; title?: string; onBack?: () => void; footer?: ComponentChildren; children?: ComponentChildren; sub?: ComponentChildren
+}) {
+  const [big, setBig] = useState<string | null>(null)
+  useEffect(() => { window.scrollTo(0, 0) }, [section, title])
+  return (
+    <BigWord.Provider value={setBig}>
+      <main class={`pg${footer ? ' has-foot' : ''}`} style={themeOf(section)}>
+        <div class="pg-top">
+          {onBack ? <button class="pg-back" onClick={onBack} aria-label="Back">‹</button> : <span />}
+        </div>
+        <h1 class="pg-title">{title ?? SECTIONS[section].name}</h1>
+        {sub}
+        {children}
+        {footer && <footer class="pg-foot">{footer}</footer>}
+        {big !== null && <button class="big-word" onClick={() => setBig(null)}><span>{big}</span></button>}
+      </main>
+    </BigWord.Provider>
+  )
+}
+
+/** A solid bar naming a group. Pass a section to color it like that section (on a pattern page, say). */
+export function Bar({ children, section, right, onClick }: { children: ComponentChildren; section?: SectionId; right?: ComponentChildren; onClick?: () => void }) {
+  const style = section ? `--c:${SECTIONS[section].color}` : undefined
+  return onClick
+    ? <button class="bar bar-btn" style={style} onClick={onClick}><span>{children}</span>{right}</button>
+    : <div class="bar" style={style}><span>{children}</span>{right}</div>
+}
+
+/**
+ * Text you can press and hold to show big. A short tap runs onTap. While held, a line under the
+ * word fills, and at half a second the word fills the screen.
+ */
+export function Hold({ text, onTap, children, class: cls }: { text: string; onTap?: () => void; children?: ComponentChildren; class?: string }) {
+  const show = useContext(BigWord)
+  const [holding, setHolding] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  const fired = useRef(false)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const stop = () => { clearTimeout(timer.current); setHolding(false) }
+  return (
+    <button
+      class={`hold${holding ? ' holding' : ''}${cls ? ` ${cls}` : ''}`}
+      onPointerDown={(e) => {
+        fired.current = false
+        start.current = { x: e.clientX, y: e.clientY }
+        setHolding(true)
+        timer.current = window.setTimeout(() => {
+          fired.current = true
+          setHolding(false)
+          navigator.vibrate?.(30)
+          show(text)
+        }, 500)
+      }}
+      onPointerMove={(e) => {
+        if (start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) stop()
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => { if (!fired.current) onTap?.() }}
+    >
+      {children ?? text}
+      <span class="hold-line" aria-hidden="true" />
+    </button>
+  )
+}
+
+/** Light stripes alternate between subgroups; rows inside a stripe have no lines between them. */
+export function Stripes({ blocks, cols = 2 }: { blocks: ComponentChildren[][]; cols?: 1 | 2 }) {
+  return (
+    <div class="stripes">
+      {blocks.map((rows, i) => <div class={`stripe c${cols}${i % 2 === 0 ? ' on' : ''}`} key={i}>{rows}</div>)}
+    </div>
+  )
+}
+
+/** A panel that slides up from the bottom. */
+export function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
+  return (
+    <div class="panel-wrap" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div class="panel" role="dialog" aria-label={title}>
+        <div class="panel-head"><span>{title}</span><button class="link" onClick={onClose}>Close</button></div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** Name plus "Which group?", then Add. */
+export function AddPanel({ title, groups, group: start, onAdd, onClose }: {
+  title: string; groups?: string[]; group?: string; onAdd: (name: string, group: string) => void; onClose: () => void
+}) {
+  const [name, setName] = useState('')
+  const [group, setGroup] = useState(start ?? groups?.[0] ?? '')
+  const [newGroup, setNewGroup] = useState('')
+  const g = group === '+' ? newGroup.trim().toUpperCase() : group
+  const ok = name.trim() && (!groups || g)
+  return (
+    <Panel title={title} onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); if (ok) onAdd(name.trim(), g) }}>
+        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="Name" autoFocus aria-label="Name" />
+        {groups && <>
+          <div class="panel-label">Which group?</div>
+          <div class="pick-groups">
+            {groups.map((x) => <button type="button" key={x} class={`pick-group${group === x ? ' on' : ''}`} onClick={() => setGroup(x)}>{x}</button>)}
+            <button type="button" class={`pick-group${group === '+' ? ' on' : ''}`} onClick={() => setGroup('+')}>New group</button>
+          </div>
+          {group === '+' && <input class="field" value={newGroup} onInput={(e) => setNewGroup(e.currentTarget.value)} placeholder="Group name" aria-label="Group name" />}
+        </>}
+        <button class="btn-solid wide" disabled={!ok}>Add</button>
+      </form>
+    </Panel>
+  )
+}
+
+/** The fixed footer's buttons. The Log button is always Event Log teal. */
+export function FootBtn({ children, onClick, log, quiet }: { children: ComponentChildren; onClick: () => void; log?: boolean; quiet?: boolean }) {
+  return <button class={`foot-btn${log ? ' log' : ''}${quiet ? ' quiet' : ''}`} onClick={onClick}>{children}</button>
+}
+
+export const fmtDay = (iso: string, now = new Date()) => {
+  const d = new Date(iso)
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((day(now) - day(d)) / 86400000)
+  if (diff === 0) return 'TODAY'
+  if (diff === 1) return 'YESTERDAY'
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }).toUpperCase()
+}
+export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })

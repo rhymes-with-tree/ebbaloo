@@ -1,0 +1,27 @@
+/** Section colors Stellyn picked, with each page's light tint. */
+export const SECTIONS = {
+  scan: { name: 'Scan', color: '#5B728C', tint: '#E1E7EE' },
+  triggers: { name: 'Triggers', color: '#A66A3A', tint: '#F1E6DD' },
+  symptoms: { name: 'Symptoms', color: '#985F58', tint: '#F2E4E1' },
+  patterns: { name: 'Patterns', color: '#5E5D62', tint: '#E9E8EB' },
+  tools: { name: 'Tools', color: '#56705F', tint: '#E4EAE5' },
+  events: { name: 'Event Log', color: '#58938C', tint: '#E2EFED' },
+  words: { name: 'Word Help', color: '#7A4E68', tint: '#EFE4EA' },
+  stim: { name: 'Stim Support', color: '#4E7A80', tint: '#E0ECEE' },
+  timer: { name: 'Visual Timer', color: '#6E6A86', tint: '#ECEBF1' },
+  routines: { name: 'Routines', color: '#7B926A', tint: '#E7ECE3' },
+  meals: { name: 'Quick Meals', color: '#9C7A8A', tint: '#F0E7EB' },
+  sleep: { name: 'Sleep', color: '#7E9CA6', tint: '#E6EDF0' },
+  sensory: { name: 'Sensory', color: '#4F6584', tint: '#E3E8F0' },
+  values: { name: 'Values', color: '#6A5B8C', tint: '#E9E5F0' },
+  favorites: { name: 'Favorites', color: '#BB955C', tint: '#F3ECDF' },
+  practice: { name: 'Practice Exercises', color: '#8A8A5C', tint: '#EEEEE2' },
+} as const
+
+export type SectionId = keyof typeof SECTIONS
+
+export const KIND_SECTION = { scan: 'scan', trigger: 'triggers', symptom: 'symptoms', tool: 'tools' } as const
+
+/** Sets the page's color variables: --c section color, --t tint. Stripes and text are mixed from these in CSS. */
+export const themeOf = (id: SectionId) => `--c:${SECTIONS[id].color};--t:${SECTIONS[id].tint}`
+export const barColor = (id: SectionId) => `--c:${SECTIONS[id].color}`
