@@ -357,3 +357,5 @@
 .sp-for { background: #fff; border: 2px solid #4E7A80; color: #4E7A80; border-radius: 10px; font: inherit; font-size: 16px; padding: 4px 12px; min-height: 40px; max-width: 60%; text-align: right; cursor: pointer; }
 .sense-go { background: none; border: 0; color: var(--c); font: inherit; font-size: 22px; min-width: 32px; min-height: 36px; cursor: pointer; }
 .stim-panel .panel, .stim-full .panel { color: #343730; }
+.bar.link-edit { margin-top: 14px; }
+.bar.link-edit .bar-link:disabled, .bar .bar-link:disabled { opacity: .35; }

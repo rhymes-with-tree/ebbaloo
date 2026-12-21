@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { sensoryFrom, thisWeek } from './extras'
+import { wordOrder } from './words'
 
 describe('sensory', () => {
   it('turns likes into Seek and dislikes into Avoid, under the new sense names', () => {
@@ -19,5 +20,15 @@ describe('thisWeek', () => {
     const w = thisWeek(new Date(2026, 11, 23)) // a Wednesday
     expect(w[0]).toBe('2026-12-21')
     expect(w[6]).toBe('2026-12-27')
+  })
+})
+
+describe('Word Help order', () => {
+  it('starts with the wheel after the first feel group and Triggers, Tools last', () => {
+    expect(wordOrder(['q', 'n', 'f'], ['Quick', 'I need', 'I feel'])).toEqual(['q', 'n', 'f', 'link:feelings', 'link:triggers', 'link:tools'])
+  })
+  it('keeps a saved order and puts new groups after the last group', () => {
+    expect(wordOrder(['q', 'f', 'x'], ['Quick', 'I feel', 'New'], ['link:tools', 'q', 'link:feelings', 'f', 'link:triggers']))
+      .toEqual(['link:tools', 'q', 'link:feelings', 'f', 'x', 'link:triggers'])
   })
 })

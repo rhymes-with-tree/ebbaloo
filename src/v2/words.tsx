@@ -1,6 +1,7 @@
 import { Fragment } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
-import { addWord, addWordCategory, editWord, moveWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, type Data, type Word } from '../model'
+import { addWord, addWordCategory, editWord, moveWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, type Word } from '../model'
+import type { Data2 } from './data'
 import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel } from './ui'
 import type { Screen } from './pages'
 import { SECTIONS } from './theme'
@@ -48,13 +49,51 @@ function TypePanel({ onClose }: { onClose: () => void }) {
 const CLOSED = 'tracker-words-closed'
 const readClosed = (): string[] => { try { return JSON.parse(localStorage.getItem(CLOSED) ?? '[]') } catch { return [] } }
 
-export function WordHelp({ data, update, undoable, back, go }: { data: Data; update: (d: Data) => void; undoable: (d: Data, t: string) => void; back: () => void; go: (s: Screen) => void }) {
+/** The other pages Word Help links to. They sit among the groups and move up and down like them. */
+const LINKS = {
+  'link:feelings': { name: 'Feelings Wheel', color: SECTIONS.feelings.color, to: { name: 'feelings' } as Screen },
+  'link:triggers': { name: 'Triggers', color: SECTIONS.triggers.color, to: { name: 'list', kind: 'trigger' } as Screen },
+  'link:tools': { name: 'Tools', color: SECTIONS.tools.color, to: { name: 'tools' } as Screen },
+}
+type LinkId = keyof typeof LINKS
+const isLink = (id: string): id is LinkId => id in LINKS
+
+/** Groups and links in page order: the saved order, with any new groups after the last group. */
+export function wordOrder(catIds: string[], catNames: string[], saved?: string[]): string[] {
+  if (!saved) {
+    const feel = catNames.findIndex((n) => /feel/i.test(n))
+    const out = [...catIds]
+    out.splice(feel >= 0 ? feel + 1 : out.length, 0, 'link:feelings')
+    return [...out, 'link:triggers', 'link:tools']
+  }
+  const out = saved.filter((id) => isLink(id) || catIds.includes(id))
+  for (const k of Object.keys(LINKS)) if (!out.includes(k)) out.push(k)
+  const missing = catIds.filter((id) => !out.includes(id))
+  if (missing.length) {
+    const last = out.reduce((at, id, i) => (isLink(id) ? at : i), -1)
+    out.splice(last + 1, 0, ...missing)
+  }
+  return out
+}
+
+export function WordHelp({ data, update, undoable, back, go }: { data: Data2; update: (d: Data2) => void; undoable: (d: Data2, t: string) => void; back: () => void; go: (s: Screen) => void }) {
   const cats = data.words ?? []
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   const [typing, setTyping] = useState(false)
   const [closed, setClosed] = useState(readClosed)
   const [newGroup, setNewGroup] = useState('')
+  const order = wordOrder(cats.map((c) => c.id), cats.map((c) => c.name), data.redesign?.wordOrder)
+  const move = (i: number, by: number) => {
+    const j = i + by
+    if (j < 0 || j >= order.length) return
+    const next = [...order];[next[i], next[j]] = [next[j], next[i]]
+    if (data.redesign) update({ ...data, redesign: { ...data.redesign, wordOrder: next } })
+  }
+  const arrows = (i: number, name: string) => <>
+    <button class="bar-link" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${name} up`}>↑</button>
+    <button class="bar-link" disabled={i === order.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${name} down`}>↓</button>
+  </>
   const flip = (id: string) => {
     const next = closed.includes(id) ? closed.filter((x) => x !== id) : [...closed, id]
     setClosed(next)
@@ -68,28 +107,45 @@ export function WordHelp({ data, update, undoable, back, go }: { data: Data; upd
   }
   const footer = editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
     : <><FootBtn onClick={() => setTyping(true)}>Type</FootBtn><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>
+  // Links next to each other share a row.
+  const runs: (string | LinkId[])[] = []
+  for (const id of order) {
+    const lastRun = runs[runs.length - 1]
+    if (isLink(id) && !editing && Array.isArray(lastRun)) lastRun.push(id)
+    else runs.push(isLink(id) && !editing ? [id] : id)
+  }
   return (
     <Page section="words" onBack={back} footer={footer}>
-      {cats.map((c, ci) => {
-        const wheelHere = !editing && (/feel/i.test(c.name) ? cats.findIndex((x) => /feel/i.test(x.name)) === ci : ci === cats.length - 1 && !cats.some((x) => /feel/i.test(x.name)))
+      {runs.map((run) => {
+        if (Array.isArray(run)) return (
+          <div class="word-links" key={run.join()} style={`grid-template-columns:repeat(${run.length},1fr)`}>
+            {run.map((id) => <button key={id} style={`background:${LINKS[id].color}`} onClick={() => go(LINKS[id].to)}>{LINKS[id].name} ›</button>)}
+          </div>
+        )
+        const i = order.indexOf(run)
+        if (isLink(run)) return (
+          <div class="bar link-edit" key={run} style={`background:${LINKS[run].color}`}><span>{LINKS[run].name}</span><span>{arrows(i, LINKS[run].name)}</span></div>
+        )
+        const c = cats.find((x) => x.id === run)!
         const nums = c.words.filter(isNum), rest = c.words.filter((w) => !isNum(w))
         return (
           <Fragment key={c.id}>
             {editing
               ? <div class="bar"><input class="bar-input" value={c.name.toUpperCase()} aria-label="Group name"
                   onChange={(e) => update(renameWordCategory(data, c.id, e.currentTarget.value))} />
+                  {arrows(i, c.name)}
                   <button class="bar-link" onClick={() => undoable(removeWordCategory(data, c.id), `${c.name} deleted`)} aria-label={`Delete ${c.name}`}>✕</button></div>
               : <Bar onClick={() => flip(c.id)} right={<span class="bar-fold" aria-hidden="true">{closed.includes(c.id) ? '▸' : '▾'}</span>}>{c.name.toUpperCase()}</Bar>}
             {editing
-              ? <div class="plain">{c.words.map((w, i) => (
+              ? <div class="plain">{c.words.map((w, wi) => (
                 <div class="row edit" key={w.id}>
                   <textarea class="edit-name" rows={w.text.includes('\n') ? 2 : 1} value={w.text} aria-label="Word"
                     onChange={(e) => update(editWord(data, c.id, w.id, e.currentTarget.value, w.glyph))} />
                   <select class="edit-group" value={c.id} aria-label="Group" onChange={(e) => update(moveWordTo(data, c.id, w.id, e.currentTarget.value))}>
                     {cats.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                   </select>
-                  <button class="x" disabled={i === 0} onClick={() => update(moveWord(data, c.id, w.id, -1))} aria-label={`Move ${w.text} up`}>↑</button>
-                  <button class="x" disabled={i === c.words.length - 1} onClick={() => update(moveWord(data, c.id, w.id, 1))} aria-label={`Move ${w.text} down`}>↓</button>
+                  <button class="x" disabled={wi === 0} onClick={() => update(moveWord(data, c.id, w.id, -1))} aria-label={`Move ${w.text} up`}>↑</button>
+                  <button class="x" disabled={wi === c.words.length - 1} onClick={() => update(moveWord(data, c.id, w.id, 1))} aria-label={`Move ${w.text} down`}>↓</button>
                   <button class="x" onClick={() => undoable(removeWord(data, c.id, w.id), `${w.text} deleted`)} aria-label={`Delete ${w.text}`}>✕</button>
                 </div>
               ))}</div>
@@ -97,7 +153,6 @@ export function WordHelp({ data, update, undoable, back, go }: { data: Data; upd
                 {nums.length > 0 && <NumberRow ws={nums} />}
                 {rest.length > 0 && <div class="big-btns">{rest.map((w) => <WordBtn key={w.id} w={w} />)}</div>}
               </>}
-            {wheelHere && <button class="wheel-link" onClick={() => go({ name: 'feelings' })}>Feelings Wheel ›</button>}
           </Fragment>
         )
       })}
@@ -105,10 +160,6 @@ export function WordHelp({ data, update, undoable, back, go }: { data: Data; upd
         <input class="bar-input" value={newGroup} placeholder="NEW GROUP" aria-label="New group name" onInput={(e) => setNewGroup(e.currentTarget.value)} />
         <button class="bar-link" disabled={!newGroup.trim()} aria-label="Add group">+ Add</button>
       </form>}
-      {!editing && <div class="word-links">
-        <button style={`background:${SECTIONS.triggers.color}`} onClick={() => go({ name: 'list', kind: 'trigger' })}>Triggers ›</button>
-        <button style={`background:${SECTIONS.tools.color}`} onClick={() => go({ name: 'tools' })}>Tools ›</button>
-      </div>}
       {typing && <TypePanel onClose={() => setTyping(false)} />}
       {adding && <AddPanel title="Add a word" groups={cats.map((c) => c.name.toUpperCase())} onClose={() => setAdding(false)}
         onAdd={(text, group) => {
