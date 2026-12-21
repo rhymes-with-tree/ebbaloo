@@ -6,7 +6,7 @@ import {
   type Exercise, type MyValue, type Practice, type Sort, type Values,
 } from './extras'
 import { newEvent } from './data'
-import type { Ctx } from './pages'
+import { ForPats, type Ctx } from './pages'
 import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel, Stripes, fmtTime } from './ui'
 
 const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
@@ -264,6 +264,7 @@ export function ExercisePage({ ctx, id }: { ctx: Ctx; id: string }) {
         <Bar>NOTES</Bar>
         <div class="plain notes">{ex.notes}</div>
       </>}
+      <ForPats ctx={ctx} thing={{ name: ex.name, link: { name: 'exercise', id: ex.id } }} />
     </Page>
   )
 }

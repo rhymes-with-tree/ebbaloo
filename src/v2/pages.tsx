@@ -3,9 +3,13 @@ import { useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type Severity } from '../model'
 import {
   addItem, addPat, byGroup, countThisMonth, didntHelp, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
-  renamePat, setLink, stripes, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
+  linkTool, renamePat, sameLink, setLink, stripes, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
 } from './data'
-import type { SoundId } from './sound'
+import { routinesOf } from './daily'
+import { newId } from '../model'
+import type { Sensory } from './extras'
+import { SOUNDS, type SoundId } from './sound'
+import { STIMS } from './stims'
 import { SoundButton } from './sounds'
 import { KIND_SECTION, SECTIONS, type SectionId } from './theme'
 import { AddPanel, Bar, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtTime } from './ui'
@@ -33,6 +37,114 @@ export interface Ctx {
   set: (r: Redesign, undo?: string) => void
   go: (s: Screen) => void
   back: () => void
+  /** Lists kept outside the redesign's data that other pages can link to. */
+  app: { favs: { id: string; name: string }[]; sensory: Sensory }
+}
+
+/** Opens an item: a tool from elsewhere in the app opens that page, anything else its own page. */
+export const openItem = (ctx: Ctx, x: Item) => ctx.go(x.link ? x.link as Screen : { name: 'item', id: x.id })
+
+/** One thing elsewhere in the app that can be a tool. sense is the Sensory entry it comes from. */
+export interface AppThing { name: string; link: AppLink; sense?: string }
+
+const PAGES: [SectionId, Screen][] = [
+  ['timer', { name: 'timer' }], ['feelings', { name: 'feelings' }], ['words', { name: 'words' }],
+  ['values', { name: 'values' }], ['meals', { name: 'meals' }], ['sleep', { name: 'sleep' }],
+]
+
+/** Everything elsewhere in the app that can be a tool, under the section it lives in. */
+function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
+  const { r, app } = ctx
+  return ([
+    ['sensory', 'SENSORY · SEEK', app.sensory.items.filter((x) => x.side === 'seek').map((x) => ({ name: x.name, link: { name: 'senses' }, sense: x.id }))],
+    ['practice', 'PRACTICE EXERCISES', (r.practice?.exs ?? []).map((x) => ({ name: x.name, link: { name: 'exercise', id: x.id } }))],
+    ['stim', 'STIM SUPPORT', [...STIMS.map((x) => ({ name: x.name, link: { name: 'stimFull', id: x.id } })), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
+    ['routines', 'ROUTINES', routinesOf(r).map((x) => ({ name: x.name, link: { name: 'routine', id: x.id } }))],
+    ['favorites', 'FAVORITES', app.favs.map((x) => ({ name: x.name, link: { name: 'favorite', id: x.id } }))],
+    ['patterns', 'OTHER PAGES', PAGES.map(([sec, to]) => ({ name: SECTIONS[sec].name, link: to as AppLink }))],
+  ] as [SectionId, string, AppThing[]][]).filter(([, , xs]) => xs.length > 0)
+}
+
+/** The tool item for an app thing, if there is one yet. */
+function toolFor(ctx: Ctx, t: AppThing): Item | undefined {
+  const { r, app } = ctx
+  if (t.sense) {
+    const e = app.sensory.items.find((x) => x.id === t.sense)
+    return r.items.find((x) => x.id === e?.tool && x.kind === 'tool')
+  }
+  return r.items.find((x) => x.kind === 'tool' && sameLink(x.link, t.link))
+}
+
+/** Makes (or finds) the tool for an app thing. A Sensory one is the same tool its Tool tick makes. */
+function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
+  const { app } = ctx
+  const have = toolFor({ ...ctx, r }, t)
+  if (have) return [r, have]
+  if (!t.sense) {
+    // Routines start from a starter list until saved: save it so the link keeps pointing at the same one.
+    const r1 = t.link.name === 'routine' && !r.routines ? { ...r, routines: routinesOf(r) } : r
+    return linkTool(r1, t.name, t.link)
+  }
+  const named = r.items.find((x) => x.kind === 'tool' && x.name.toLowerCase() === t.name.toLowerCase())
+  const item: Item = named ?? { id: newId(), kind: 'tool', name: t.name, group: 'SENSORY', sub: 'sensory', link: { name: 'senses' } }
+  const sensory = { ...app.sensory, items: app.sensory.items.map((y) => y.id === t.sense ? { ...y, tool: item.id } : y) }
+  return [{ ...r, items: named ? r.items : [...r.items, item], sensory }, item]
+}
+
+/**
+ * The patterns a page elsewhere in the app is a tool for, shown on that page, with Change to tick patterns
+ * from there too (the same link as ticking it on the pattern). compact is one line, for the stim options panel.
+ */
+export function ForPats({ ctx, thing, compact }: { ctx: Ctx; thing: AppThing; compact?: boolean }) {
+  const { r, set } = ctx
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const item = toolFor(ctx, thing)
+  const pats = item ? r.pats.filter((p) => p.tools.includes(item.id)) : []
+  const flip = (p: Pat, on: boolean) => {
+    if (!on) { if (item) set(setLink(r, p.id, item, false)); return }
+    const [r2, it] = makeTool(ctx, thing)
+    set(setLink(r2, p.id, it, true))
+  }
+  const panel = open && (
+    <Panel title={`${thing.name} · for`} onClose={() => setOpen(false)}>
+      <div class="panel-list">
+        {r.pats.map((p) => {
+          const on = pats.includes(p)
+          return (
+            <label class="row check" key={p.id}>
+              <input type="checkbox" checked={on} onChange={() => flip(p, !on)} /><span>{p.name}</span>
+            </label>
+          )
+        })}
+      </div>
+      <form class="inline-add" onSubmit={(e) => {
+        e.preventDefault()
+        if (!name.trim()) return
+        const [r1, p] = addPat(r, name)
+        const [r2, it] = makeTool(ctx, thing, r1)
+        set(setLink(r2, p.id, it, true))
+        setName('')
+      }}>
+        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="New pattern" aria-label="New pattern" />
+        <button class="btn-solid" disabled={!name.trim()}>Add</button>
+      </form>
+    </Panel>
+  )
+  if (compact) return <>
+    <div class="sp-row"><span>For</span>
+      <button class="sp-for" onClick={() => setOpen(true)}>{pats.length ? pats.map((p) => p.name).join(', ') : '+ Pattern'}</button>
+    </div>
+    {panel}
+  </>
+  return <>
+    <Bar section="patterns" right={<button class="bar-link" onClick={() => setOpen(true)}>Change</button>}>FOR</Bar>
+    <div class="plain">
+      {pats.map((p) => <PatRow key={p.id} p={p} ctx={ctx} />)}
+      {!pats.length && <button class="plain-add" onClick={() => setOpen(true)}>+ Pattern</button>}
+    </div>
+    {panel}
+  </>
 }
 
 const sentence = (s: string) => (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bi\b/g, 'I')
@@ -204,6 +316,15 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
   return (
     <Page section={section} title={item.name} onBack={back} sub={<div class="pg-sub">{sentence(item.group)}</div>}
       footer={<FootBtn log onClick={log}>Log</FootBtn>}>
+      {item.link && (
+        <div class="plain">
+          <div class="row">
+            <Hold text={item.name} onTap={() => openItem(ctx, item)} class="row-main">
+              <span class="row-name">Open {item.name}</span><span class="row-go" aria-hidden="true">›</span>
+            </Hold>
+          </div>
+        </div>
+      )}
       {item.kind !== 'scan' && <>
         <Bar section="patterns" right={<button class="bar-link" onClick={() => setLinking(true)}>Change</button>}>{LINK_WORD[item.kind as LinkKind]}</Bar>
         <div class="plain">
@@ -315,7 +436,7 @@ export function PatPage({ ctx, id }: { ctx: Ctx; id: string }) {
       <div class="plain">
         {list(kind).map((x) => (
           <div class="row" key={x.id}>
-            <Hold text={x.name} onTap={() => go({ name: 'item', id: x.id })} class="row-main">
+            <Hold text={x.name} onTap={() => openItem(ctx, x)} class="row-main">
               <span class="row-name">{x.name}</span><span class="row-go" aria-hidden="true">›</span>
             </Hold>
           </div>
@@ -368,6 +489,23 @@ function PickItems({ ctx, kind, title, chosen, first, onToggle, onClose }: {
     )
   }
   const firstItems = (first?.ids ?? []).map((i) => r.items.find((x) => x.id === i)).filter((x): x is Item => !!x)
+  // Tools from elsewhere in the app are listed under where they live, not in the tool groups.
+  const fromApp = (x: Item) => kind === 'tool' && (!!x.link || x.sub === 'sensory')
+  const [open, setOpen] = useState<string[]>([])
+  const things = kind === 'tool' ? appThings(ctx) : []
+  const thing = (t: AppThing, k: number) => {
+    const have = toolFor(ctx, t)
+    const on = !!have && chosen.includes(have.id)
+    return (
+      <label class="row check" key={k}>
+        <input type="checkbox" checked={on} onChange={() => {
+          if (on) { onToggle(have!, false); return }
+          const [r2, item] = makeTool(ctx, t)
+          onToggle(item, true, r2)
+        }} /><span>{t.name}</span>
+      </label>
+    )
+  }
   return (
     <Panel title={title} onClose={onClose}>
       <form class="inline-add" onSubmit={(e) => {
@@ -386,8 +524,18 @@ function PickItems({ ctx, kind, title, chosen, first, onToggle, onClose }: {
       <div class="panel-list" style={`--c:${SECTIONS[KIND_SECTION[kind]].color}`}>
         {firstItems.length > 0 && <><Bar>{first!.label}</Bar><div class="plain">{firstItems.map(check)}</div></>}
         {groups.map((g) => {
-          const xs = r.items.filter((x) => x.kind === kind && x.group === g)
+          const xs = r.items.filter((x) => x.kind === kind && x.group === g && !fromApp(x))
           return xs.length ? <Fragment key={g}><Bar>{g}</Bar><div class="plain">{xs.map(check)}</div></Fragment> : null
+        })}
+        {things.map(([sec, label, ts]) => {
+          const isOpen = open.includes(sec)
+          return (
+            <Fragment key={sec}>
+              <Bar section={sec} onClick={() => setOpen(isOpen ? open.filter((x) => x !== sec) : [...open, sec])}
+                right={<span class="bar-fold" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>}>{label}</Bar>
+              {isOpen && <div class="plain">{ts.map(thing)}</div>}
+            </Fragment>
+          )
         })}
       </div>
     </Panel>
@@ -447,7 +595,7 @@ export function ToolsFor({ ctx, pat }: { ctx: Ctx; pat?: string }) {
           <Bar>{g}</Bar>
           {mode === 'edit'
             ? <div class="plain">{xs.map((x) => <EditRow key={x.id} item={x} groups={order} ctx={ctx} />)}</div>
-            : <div class="big-btns">{xs.map((x) => <Hold key={x.id} text={x.name} class="big-btn" onTap={() => go({ name: 'item', id: x.id })} />)}</div>}
+            : <div class="big-btns">{xs.map((x) => <Hold key={x.id} text={x.name} class="big-btn" onTap={() => openItem(ctx, x)} />)}</div>}
         </Fragment>
       ))}
       {p && !tools.length && <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}
@@ -475,12 +623,12 @@ function EventRows({ ctx, evs, editing }: { ctx: Ctx; evs: Ev[]; editing?: boole
       const title = `${pat ?? 'Not sure yet'}`
       return [
         <div class="row ev" key={e.id}>
-          <button class="ev-main" onClick={() => go({ name: 'log', isNew: false, ev: structuredClone(e) })}>
+          <Hold text={title} class="ev-main" onTap={() => go({ name: 'log', isNew: false, ev: structuredClone(e) })}>
             <span class="ev-top"><span class="row-name">{title}</span><span class="row-small">{fmtTime(e.at)}</span>{!editing && <span class="row-go" aria-hidden="true">›</span>}</span>
             {noticed && <span class="ev-line">Noticed: {noticed}</span>}
             {after && <span class="ev-line">After: {after}</span>}
             {help && <span class="ev-line">Helped: {help}</span>}
-          </button>
+          </Hold>
           {editing && <button class="x" aria-label="Delete event" onClick={() => set({ ...r, events: r.events.filter((x) => x.id !== e.id) }, 'Event deleted')}>✕</button>}
         </div>,
       ]

@@ -1,4 +1,4 @@
-import { Fragment } from 'preact'
+import { Fragment, type ComponentChildren } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import {
   addFavorite, addFavoriteGroup, addFavoriteList, favoriteCount, newId, removeFavorite, removeFavoriteList,
@@ -86,6 +86,7 @@ export function SensoryPage({ ctx, data }: { ctx: Ctx; data: Data2 }) {
       <div class="sense-edit" key={x.id}>
         <input class="edit-name" value={x.name} aria-label="Name" onChange={(e) => setItems(s.items.map((y) => y.id === x.id ? { ...y, name: e.currentTarget.value.trim() || x.name } : y))} />
         <label class="sense-trig"><input type="checkbox" checked={!!(x.side === 'avoid' ? x.trigger : x.tool)} onChange={(e) => setLinked(x, e.currentTarget.checked)} />{x.side === 'avoid' ? 'Trigger' : 'Tool'}</label>
+        {(x.side === 'avoid' ? x.trigger : x.tool) && <button class="sense-go" aria-label={`Open ${x.name}`} onClick={() => go({ name: 'item', id: (x.side === 'avoid' ? x.trigger : x.tool)! })}>›</button>}
         <button class="x" aria-label={`Delete ${x.name}`} onClick={() => setItems(s.items.filter((y) => y.id !== x.id), `${x.name} deleted`)}>✕</button>
       </div>
     )
@@ -181,7 +182,7 @@ export function FavShelf({ data, update, undoable, back, open }: FavProps & { op
 }
 
 /** One favorites list: items, then subtitled groups under bars. */
-export function FavList({ data, update, undoable, back, id }: FavProps & { id: string }) {
+export function FavList({ data, update, undoable, back, id, extra }: FavProps & { id: string; extra?: ComponentChildren }) {
   const l = data.favorites.find((x) => x.id === id)
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -222,6 +223,7 @@ export function FavList({ data, update, undoable, back, id }: FavProps & { id: s
           update(addFavorite(d, id, name, g?.id))
           setAdding(false)
         }} />}
+      {!editing && extra}
     </Page>
   )
 }

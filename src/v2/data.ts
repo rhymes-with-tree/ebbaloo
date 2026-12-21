@@ -10,7 +10,15 @@ export type Kind = 'scan' | 'trigger' | 'symptom' | 'tool'
  * One thing on a list page. group is the colored bar it sits under ("ENVIRONMENT");
  * sub puts items that belong together in the same light stripe. Items added later get sub 'mine'.
  */
-export interface Item { id: string; kind: Kind; name: string; group: string; sub?: string }
+export interface Item { id: string; kind: Kind; name: string; group: string; sub?: string; link?: AppLink }
+
+/** A page elsewhere in the app (a stim, an exercise, a routine...). A tool with a link opens that page. */
+export interface AppLink { name: string; id?: string }
+
+/** The Tools bar that tools picked from elsewhere in the app go under. */
+export const IN_APP = 'IN THIS APP'
+
+export const sameLink = (a?: AppLink, b?: AppLink) => !!a && !!b && a.name === b.name && (a.id ?? '') === (b.id ?? '')
 
 /** A named pattern, like Migraine: the triggers that can lead to it, the symptoms that are part of it, the tools to try. */
 export interface Pat {
@@ -139,6 +147,14 @@ export function addItem(r: Redesign, kind: Kind, name: string, group: string): [
   const have = r.items.find((x) => x.kind === kind && norm(x.name) === norm(name))
   if (have) return [r, have]
   const item: Item = { id: newId(), kind, name: name.trim(), group, sub: 'mine' }
+  return [{ ...r, items: [...r.items, item] }, item]
+}
+
+/** The tool that opens a page elsewhere in the app, made the first time it's picked. */
+export function linkTool(r: Redesign, name: string, link: AppLink, group = IN_APP): [Redesign, Item] {
+  const have = r.items.find((x) => x.kind === 'tool' && sameLink(x.link, link))
+  if (have) return [r, have]
+  const item: Item = { id: newId(), kind: 'tool', name: name.trim(), group, sub: 'app', link }
   return [{ ...r, items: [...r.items, item] }, item]
 }
 

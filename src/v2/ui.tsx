@@ -41,7 +41,7 @@ export function Page({ section, title, onBack, footer, children, sub }: {
           {onBack ? <button class="pg-back" onClick={onBack} aria-label="Back">‹</button> : <span />}
           <SoundButton />
         </div>
-        <h1 class="pg-title">{title ?? SECTIONS[section].name}</h1>
+        <h1 class="pg-title"><Hold text={title ?? SECTIONS[section].name} class="title-hold" /></h1>
         {sub}
         {children}
         {footer && <footer class="pg-foot">{footer}</footer>}

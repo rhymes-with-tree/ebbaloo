@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { STIMS, type Opts, type Stim } from './stims'
 import { Page } from './ui'
@@ -66,8 +67,10 @@ export function StimHome({ saved, open, openSound, back }: { saved?: Record<stri
 }
 
 /** One stim filling the screen. Swipe (Watch) or ‹ › to go to the next one; Options opens and closes its settings. */
-export function StimFull({ id, saved, setOpts, go, close }: {
+export function StimFull({ id, saved, setOpts, go, close, extra }: {
   id: string; saved?: Record<string, Opts>; setOpts: (id: string, o: Opts) => void; go: (id: string) => void; close: () => void
+  /** Shown at the end of the Options panel (which patterns this stim is a tool for). */
+  extra?: (stim: Stim) => ComponentChildren
 }) {
   const i = Math.max(0, STIMS.findIndex((s) => s.id === id))
   const stim = STIMS[i]
@@ -138,6 +141,7 @@ export function StimFull({ id, saved, setOpts, go, close }: {
               </div>
             )
           })}
+          {extra?.(stim)}
           <button class="sp-reset" onClick={() => setOpts(stim.id, { ...stim.defaults })}>Reset</button>
         </div>
       )}

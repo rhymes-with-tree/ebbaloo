@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Backup } from '../app'
-import { FavList, FavShelf, SensoryPage } from './senses'
+import { FavList, FavShelf, SensoryPage, sensoryOf } from './senses'
 import { Bullseye, ExercisePage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
 import { StimFull, StimHome } from './stim'
 import { WordHelp } from './words'
 import { SoundPage } from './sounds'
+import { SOUNDS } from './sound'
 import { TimerPage } from './timerPage'
 import { Meals, RoutinePage, Routines, Sleep } from './daily'
 import { backedUp, type Data } from '../model'
 import { load, save } from '../store'
 import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
-import { EventLog, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
+import { EventLog, ForPats, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
 import './v2.css'
 
 /** How many pages to keep on the next back step, when jumping back several at once. */
@@ -63,7 +64,7 @@ export function App() {
     history.replaceState(null, '')
     setStack([...stack.slice(0, -1), { name: 'events' }])
   }
-  const ctx: Ctx = { r: data.redesign, set: setR, go, back }
+  const ctx: Ctx = { r: data.redesign, set: setR, go, back, app: { favs: data.favorites, sensory: sensoryOf(data.redesign, data) } }
   const screen = stack[stack.length - 1]
   const undoable = (d: Data, text: string) => { update(d); setUndo({ text, before: data, at: Date.now() }) }
 
@@ -82,22 +83,25 @@ export function App() {
           onSave={(e) => { setR(saveEvent(data.redesign, e), screen.isNew ? 'Saved' : undefined); toEvents() }}
           onDelete={(e) => { setR(removeEvent(data.redesign, e.id), 'Event deleted'); toEvents() }} />
       case 'soon': return <Soon section={screen.section} back={back} />
-      case 'words': return <WordHelp data={data} update={update} undoable={undoable} back={back} openWheel={() => go({ name: 'feelings' })} />
+      case 'words': return <WordHelp data={data} update={update} undoable={undoable} back={back} go={go} />
       case 'stim': return <StimHome saved={data.redesign.stim} back={back} open={(id) => go({ name: 'stimFull', id })} openSound={(id) => go({ name: 'sound', id })} />
       case 'timer': return <TimerPage ctx={ctx} />
       case 'routines': return <Routines ctx={ctx} />
       case 'routine': return <RoutinePage key={screen.id} ctx={ctx} id={screen.id} />
       case 'meals': return <Meals ctx={ctx} />
       case 'sleep': return <Sleep ctx={ctx} />
-      case 'sound': return <SoundPage id={screen.id} back={back} />
+      case 'sound': return <SoundPage id={screen.id} back={back}
+        extra={<ForPats ctx={ctx} thing={{ name: SOUNDS.find((x) => x.id === screen.id)?.name ?? screen.id, link: { name: 'sound', id: screen.id } }} />} />
       case 'stimFull':
         return <StimFull id={screen.id} saved={data.redesign.stim} close={back}
+          extra={(st) => <ForPats key={st.id} compact ctx={ctx} thing={{ name: st.name, link: { name: 'stimFull', id: st.id } }} />}
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
           go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
       case 'senses': return <SensoryPage ctx={ctx} data={data} />
       case 'sense': return <SensoryPage ctx={ctx} data={data} />
       case 'favorites': return <FavShelf data={data} update={update} undoable={undoable} back={back} open={(id) => go({ name: 'favorite', id })} />
-      case 'favorite': return <FavList key={screen.id} id={screen.id} data={data} update={update} undoable={undoable} back={back} />
+      case 'favorite': return <FavList key={screen.id} id={screen.id} data={data} update={update} undoable={undoable} back={back}
+        extra={<ForPats ctx={ctx} thing={{ name: data.favorites.find((x) => x.id === screen.id)?.name ?? '', link: { name: 'favorite', id: screen.id } }} />} />
       case 'values': return <ValuesPage ctx={ctx} />
       case 'valueSort': return <ValueSort ctx={ctx} />
       case 'bullseye': return <Bullseye ctx={ctx} />
@@ -116,6 +120,7 @@ export function App() {
         <div class="undo-bar" role="status" key={undo.at}>
           <span>{undo.text}</span>
           <button onClick={() => { setData(undo.before); save(undo.before); setUndo(null) }}>Undo</button>
+          <button class="undo-x" aria-label="Dismiss" onClick={() => setUndo(null)}>✕</button>
         </div>
       )}
     </>

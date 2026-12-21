@@ -1,7 +1,9 @@
 import { Fragment } from 'preact'
-import { useContext, useState } from 'preact/hooks'
+import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { addWord, addWordCategory, editWord, moveWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, type Data, type Word } from '../model'
-import { AddPanel, Bar, BigWord, FootBtn, Page } from './ui'
+import { AddPanel, Bar, BigWord, FootBtn, Page, Panel } from './ui'
+import type { Screen } from './pages'
+import { SECTIONS } from './theme'
 
 const isNum = (w: Word) => /^\d+$/.test(w.text.trim())
 
@@ -25,13 +27,32 @@ function NumberRow({ ws }: { ws: Word[] }) {
   )
 }
 
+/** Type anything and show it filling the screen. */
+function TypePanel({ onClose }: { onClose: () => void }) {
+  const show = useContext(BigWord)
+  const [text, setText] = useState('')
+  const box = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => { box.current?.focus() }, [])
+  return (
+    <Panel title="Type" onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { show(text.trim()); onClose() } }}>
+        <textarea ref={box} class="field type-box" rows={3} value={text} autoFocus aria-label="What to show"
+          onInput={(e) => setText(e.currentTarget.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (text.trim()) { show(text.trim()); onClose() } } }} />
+        <button class="btn-solid wide" disabled={!text.trim()}>Show big</button>
+      </form>
+    </Panel>
+  )
+}
+
 const CLOSED = 'tracker-words-closed'
 const readClosed = (): string[] => { try { return JSON.parse(localStorage.getItem(CLOSED) ?? '[]') } catch { return [] } }
 
-export function WordHelp({ data, update, undoable, back, openWheel }: { data: Data; update: (d: Data) => void; undoable: (d: Data, t: string) => void; back: () => void; openWheel: () => void }) {
+export function WordHelp({ data, update, undoable, back, go }: { data: Data; update: (d: Data) => void; undoable: (d: Data, t: string) => void; back: () => void; go: (s: Screen) => void }) {
   const cats = data.words ?? []
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [typing, setTyping] = useState(false)
   const [closed, setClosed] = useState(readClosed)
   const [newGroup, setNewGroup] = useState('')
   const flip = (id: string) => {
@@ -46,7 +67,7 @@ export function WordHelp({ data, update, undoable, back, openWheel }: { data: Da
     setNewGroup('')
   }
   const footer = editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
-    : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>
+    : <><FootBtn onClick={() => setTyping(true)}>Type</FootBtn><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>
   return (
     <Page section="words" onBack={back} footer={footer}>
       {cats.map((c, ci) => {
@@ -76,7 +97,7 @@ export function WordHelp({ data, update, undoable, back, openWheel }: { data: Da
                 {nums.length > 0 && <NumberRow ws={nums} />}
                 {rest.length > 0 && <div class="big-btns">{rest.map((w) => <WordBtn key={w.id} w={w} />)}</div>}
               </>}
-            {wheelHere && <button class="wheel-link" onClick={openWheel}>Feelings Wheel ›</button>}
+            {wheelHere && <button class="wheel-link" onClick={() => go({ name: 'feelings' })}>Feelings Wheel ›</button>}
           </Fragment>
         )
       })}
@@ -84,6 +105,11 @@ export function WordHelp({ data, update, undoable, back, openWheel }: { data: Da
         <input class="bar-input" value={newGroup} placeholder="NEW GROUP" aria-label="New group name" onInput={(e) => setNewGroup(e.currentTarget.value)} />
         <button class="bar-link" disabled={!newGroup.trim()} aria-label="Add group">+ Add</button>
       </form>}
+      {!editing && <div class="word-links">
+        <button style={`background:${SECTIONS.triggers.color}`} onClick={() => go({ name: 'list', kind: 'trigger' })}>Triggers ›</button>
+        <button style={`background:${SECTIONS.tools.color}`} onClick={() => go({ name: 'tools' })}>Tools ›</button>
+      </div>}
+      {typing && <TypePanel onClose={() => setTyping(false)} />}
       {adding && <AddPanel title="Add a word" groups={cats.map((c) => c.name.toUpperCase())} onClose={() => setAdding(false)}
         onAdd={(text, group) => {
           let d = data
