@@ -573,7 +573,10 @@ export function Tools({ ctx }: { ctx: Ctx }) {
   )
 }
 
-/** Big outlined buttons, grouped under bars by what they do. With a pattern: only its tools. */
+/** Two to a stripe, so the stripes alternate row by row. */
+const pairs = <T,>(xs: T[]) => xs.reduce<T[][]>((out, x, i) => (i % 2 ? out[out.length - 1].push(x) : out.push([x]), out), [])
+
+/** Tools in two striped columns, grouped under bars by what they do. With a pattern: only its tools. */
 export function ToolsFor({ ctx, pat }: { ctx: Ctx; pat?: string }) {
   const { r, set, go, back } = ctx
   const p = pat ? r.pats.find((x) => x.id === pat) : undefined
@@ -595,7 +598,12 @@ export function ToolsFor({ ctx, pat }: { ctx: Ctx; pat?: string }) {
           <Bar>{g}</Bar>
           {mode === 'edit'
             ? <div class="plain">{xs.map((x) => <EditRow key={x.id} item={x} groups={order} ctx={ctx} />)}</div>
-            : <div class="big-btns">{xs.map((x) => <Hold key={x.id} text={x.name} class="big-btn" onTap={() => openItem(ctx, x)} />)}</div>}
+            // A striped two-column list, like Scan, so every tool fits on one screen.
+            : <Stripes blocks={pairs(xs).map((b) => b.map((x) => (
+                <div class="row" key={x.id}>
+                  <Hold text={x.name} onTap={() => openItem(ctx, x)} class="row-main"><span class="row-name">{x.name}</span></Hold>
+                </div>
+              )))} />}
         </Fragment>
       ))}
       {p && !tools.length && <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}

@@ -1,5 +1,5 @@
 // Offline support: serve from network when possible, fall back to the last cached copy.
-const CACHE = 'tracker-v26'
+const CACHE = 'tracker-v28'
 self.addEventListener('install', () => self.skipWaiting())
 // A new cache name drops the old copies, so phones load the latest version.
 self.addEventListener('activate', (e) => e.waitUntil(
