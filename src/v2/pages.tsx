@@ -50,12 +50,14 @@ export const MOTTO = 'We’ve got this.'
 function Motto({ r, set }: { r: Redesign; set: Ctx['set'] }) {
   const [edit, setEdit] = useState<string | null>(null)
   const text = r.motto ?? MOTTO
-  const done = () => { if (edit !== null) set({ ...r, motto: edit.trim() }); setEdit(null) }
+  const done = () => { if (edit !== null) set({ ...r, motto: edit.replace(/\s+$/, '').replace(/^\s*\n/, '') }); setEdit(null) }
   return edit === null
     ? <button class="motto" onClick={() => setEdit(text)} aria-label={`${text || 'Words at the top'}. Tap to change`}>{text}</button>
-    : <form class="motto-form" onSubmit={(e) => { e.preventDefault(); done() }}>
-      <input class="motto motto-in" value={edit} autoFocus aria-label="Words at the top" onInput={(e) => setEdit(e.currentTarget.value)} onBlur={done} />
-    </form>
+    : <div class="motto-form">
+      <textarea class="motto motto-in" value={edit} rows={Math.max(2, edit.split('\n').length + 1)} autoFocus aria-label="Words at the top"
+        onInput={(e) => setEdit(e.currentTarget.value)} onBlur={done} />
+      <button class="motto-done" onMouseDown={(e) => e.preventDefault()} onClick={done}>Done</button>
+    </div>
 }
 
 export function Home({ go, r, set }: { go: (s: Screen) => void; r: Redesign; set: Ctx['set'] }) {
