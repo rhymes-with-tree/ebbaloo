@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
-import { Backup, FavoriteScreen, FavoritesScreen, SenseScreen, SensesScreen } from '../app'
+import { Backup } from '../app'
+import { FavList, FavShelf, SensoryPage } from './senses'
+import { Bullseye, ExercisePage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
 import { StimFull, StimHome } from './stim'
 import { WordHelp } from './words'
 import { SoundPage } from './sounds'
@@ -92,10 +94,17 @@ export function App() {
         return <StimFull id={screen.id} saved={data.redesign.stim} close={back}
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
           go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
-      case 'senses': return <div class="app"><SensesScreen data={data} update={update} onBack={back} onOpen={(id) => go({ name: 'sense', id })} /></div>
-      case 'sense': return <div class="app"><SenseScreen data={data} id={screen.id} update={update} onBack={back} /></div>
-      case 'favorites': return <div class="app"><FavoritesScreen data={data} update={update} undoable={undoable} onBack={back} onOpen={(id) => go({ name: 'favorite', id })} /></div>
-      case 'favorite': return <div class="app"><FavoriteScreen data={data} id={screen.id} update={update} undoable={undoable} onBack={back} /></div>
+      case 'senses': return <SensoryPage ctx={ctx} data={data} />
+      case 'sense': return <SensoryPage ctx={ctx} data={data} />
+      case 'favorites': return <FavShelf data={data} update={update} undoable={undoable} back={back} open={(id) => go({ name: 'favorite', id })} />
+      case 'favorite': return <FavList key={screen.id} id={screen.id} data={data} update={update} undoable={undoable} back={back} />
+      case 'values': return <ValuesPage ctx={ctx} />
+      case 'valueSort': return <ValueSort ctx={ctx} />
+      case 'bullseye': return <Bullseye ctx={ctx} />
+      case 'practice': return <PracticePage ctx={ctx} />
+      case 'practiceToday': return <PracticeToday ctx={ctx} />
+      case 'exercise': return <ExercisePage key={screen.id} ctx={ctx} id={screen.id} />
+      case 'feelings': return <FeelingsPage ctx={ctx} />
       case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); back() }} /></div>
     }
   })()

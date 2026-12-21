@@ -16,6 +16,7 @@ export const SECTIONS = {
   values: { name: 'Values', color: '#6A5B8C', tint: '#E9E5F0' },
   favorites: { name: 'Favorites', color: '#BB955C', tint: '#F3ECDF' },
   practice: { name: 'Practice Exercises', color: '#8A8A5C', tint: '#EEEEE2' },
+  feelings: { name: 'Feelings Wheel', color: '#8C5A4A', tint: '#F1E9E4' },
 } as const
 
 export type SectionId = keyof typeof SECTIONS

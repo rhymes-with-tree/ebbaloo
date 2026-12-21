@@ -23,6 +23,8 @@ export type Screen =
   | { name: 'stim' } | { name: 'stimFull'; id: string } | { name: 'sound'; id: SoundId }
   | { name: 'timer' } | { name: 'routines' } | { name: 'routine'; id: string } | { name: 'meals' } | { name: 'sleep' }
   | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string } | { name: 'backup' }
+  | { name: 'values' } | { name: 'valueSort' } | { name: 'bullseye' }
+  | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' }
   | { name: 'soon'; section: SectionId }
 
 export interface Ctx {
@@ -48,7 +50,6 @@ export function Home({ go }: { go: (s: Screen) => void }) {
       {two ? SECTIONS[id].name.split(' ').map((w, i) => <span key={i}>{w}</span>) : SECTIONS[id].name}
     </button>
   )
-  const soon = (id: SectionId): Screen => ({ name: 'soon', section: id })
   return (
     <main class="home">
       <div class="home-top"><SoundButton /></div>
@@ -79,11 +80,14 @@ export function Home({ go }: { go: (s: Screen) => void }) {
         </div>
       </div>
       <div class="cluster">
-        <div class="row2">
+        <div class="row3">
           {tile({ id: 'sensory', go: { name: 'senses' } }, 'tiny')}
-          {tile({ id: 'values', go: soon('values') }, 'tiny')}
+          {tile({ id: 'values', go: { name: 'values' } }, 'tiny')}
           {tile({ id: 'favorites', go: { name: 'favorites' } }, 'tiny')}
-          {tile({ id: 'practice', go: soon('practice'), two: true }, 'tiny')}
+        </div>
+        <div class="row2">
+          {tile({ id: 'practice', go: { name: 'practice' } }, 'tiny')}
+          {tile({ id: 'feelings', go: { name: 'feelings' } }, 'tiny')}
         </div>
       </div>
       <button class="home-backup" onClick={() => go({ name: 'backup' })}>Backup</button>
@@ -119,7 +123,7 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
       <div class="row" key={x.id}>
         <Hold text={x.name} onTap={() => go({ name: 'item', id: x.id })} class="row-main">
           <span class="row-name">{x.name}</span>
-          {kind !== 'scan' && <span class="row-small">{pats(x)}</span>}
+          {kind !== 'scan' && <span class="row-small">{pats(x) || (x.sub === 'sensory' ? 'from Sensory' : '')}</span>}
           <span class="row-go" aria-hidden="true">›</span>
         </Hold>
       </div>

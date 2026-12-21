@@ -43,3 +43,75 @@ export const QUALITY: { value: Quality; label: string }[] = [{ value: 'well', la
 
 /** Today's date on this device, for routine steps that fade until tomorrow. */
 export const today = () => new Date().toLocaleDateString('en-CA')
+
+// ---------- Sensory ----------
+
+export const SENSE_NAMES = ['Sound', 'Light', 'Touch', 'Smell', 'Taste', 'Motion', 'Body', 'Inside'] as const
+export type SenseName = (typeof SENSE_NAMES)[number]
+export type Side = 'seek' | 'avoid'
+/** One thing a sense seeks or avoids. An avoided one marked as a trigger names that trigger's item. */
+export interface SenseEntry { id: string; sense: SenseName; side: Side; name: string; trigger?: string }
+/** levels: how sensitive each sense is, 0 (not at all) to 4 (very). */
+export interface Sensory { levels: Record<SenseName, number>; items: SenseEntry[] }
+
+const OLD_SENSE: Record<string, SenseName> = { sight: 'Light', sound: 'Sound', touch: 'Touch', taste: 'Taste', smell: 'Smell', balance: 'Motion', body: 'Body', inside: 'Inside' }
+const tidy = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/\bi\b/g, 'I')
+
+/** Likes become Seek and dislikes Avoid, from the older My Senses page. */
+export function sensoryFrom(old: { sense: string; name: string; pref?: 'like' | 'dislike'; hidden?: boolean }[]): Sensory {
+  const levels = Object.fromEntries(SENSE_NAMES.map((s) => [s, 2])) as Record<SenseName, number>
+  const items: SenseEntry[] = []
+  for (const x of old) {
+    const sense = OLD_SENSE[x.sense]
+    if (!sense || !x.pref || x.hidden) continue
+    items.push({ id: newId(), sense, side: x.pref === 'like' ? 'seek' : 'avoid', name: tidy(x.name) })
+  }
+  return { levels, items }
+}
+
+// ---------- Values ----------
+
+export const VALUE_CARDS: [string, string][] = [
+  ['Curiosity', 'Learning, exploring'], ['Kindness', 'Toward others and myself'], ['Creativity', 'Making things'],
+  ['Connection', 'Being close to people'], ['Rest', 'Recovery without guilt'], ['Honesty', 'Being true'],
+  ['Adventure', 'New experiences'], ['Order', 'Calm, tidy spaces'], ['Independence', 'Doing things my way'],
+  ['Fairness', 'Everyone treated right'], ['Fun', 'Play and joy'], ['Health', 'Caring for my body'],
+  ['Nature', 'Being outside'], ['Belonging', 'Being part of something'], ['Courage', 'Doing hard things'],
+  ['Growth', 'Getting better at things'], ['Peace', 'Quiet and calm'], ['Beauty', 'Noticing lovely things'],
+  ['Justice', 'Standing up for what is right'], ['Loyalty', 'Sticking with my people'], ['Humor', 'Laughing'],
+  ['Self-respect', 'Treating myself well'], ['Contribution', 'Helping out'], ['Authenticity', 'Being myself'],
+]
+export type Sort = 'very' | 'some' | 'not'
+/** x and y place the value's dot on the bullseye, from -1 to 1 (0, 0 is the center). */
+export interface MyValue { name: string; looks?: string; step?: string; x?: number; y?: number }
+export interface Values { sort: Record<string, Sort>; mine: MyValue[] }
+
+// ---------- Practice Exercises ----------
+
+/** days: which days it's due, 0 = Monday to 6 = Sunday. */
+export interface Exercise { id: string; name: string; group: string; summary?: string; how: string[]; reps?: number; notes?: string; days: number[] }
+export interface Practice { exs: Exercise[]; done: Record<string, string[]> }
+export const PRACTICE_GROUPS = ['PHYSICAL THERAPY', 'THERAPY']
+export const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+/** Monday-first weekday of a date. */
+export const weekday = (d = new Date()) => (d.getDay() + 6) % 7
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+/** This week's dates, Monday to Sunday. */
+export function thisWeek(now = new Date()): string[] {
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekday(now))
+  return Array.from({ length: 7 }, (_, i) => ymd(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i)))
+}
+
+// ---------- Feelings Wheel ----------
+
+export const WHEEL: { core: string; color: string; words: string[] }[] = [
+  { core: 'Happy', color: '#D4A957', words: ['Proud', 'Playful', 'Content', 'Hopeful', 'Excited', 'Grateful'] },
+  { core: 'Sad', color: '#6C7FA0', words: ['Lonely', 'Hurt', 'Tired', 'Empty', 'Disappointed', 'Grieving'] },
+  { core: 'Scared', color: '#8A6A9C', words: ['Anxious', 'Unsafe', 'Overloaded', 'Worried', 'Nervous', 'Panicky'] },
+  { core: 'Angry', color: '#B5523F', words: ['Frustrated', 'Annoyed', 'Jealous', 'Furious', 'Resentful', 'Irritated'] },
+  { core: 'Calm', color: '#7FA47A', words: ['Peaceful', 'Safe', 'Rested', 'Settled', 'Relaxed', 'Cozy'] },
+  { core: 'Surprised', color: '#C97F45', words: ['Confused', 'Amazed', 'Startled', 'Shocked', 'Curious', 'Stunned'] },
+]
+export interface FeelingLog { id: string; at: string; word: string; core: string }
+export const dayOf = (iso: string) => ymd(new Date(iso))
