@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
-import { Backup, FavoriteScreen, FavoritesScreen, SenseScreen, SensesScreen, WordsScreen } from '../app'
+import { Backup, FavoriteScreen, FavoritesScreen, SenseScreen, SensesScreen } from '../app'
+import { StimFull, StimHome } from './stim'
+import { WordHelp } from './words'
+import { SoundPage } from './sounds'
 import { backedUp, type Data } from '../model'
 import { load, save } from '../store'
 import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
@@ -75,7 +78,13 @@ export function App() {
           onSave={(e) => { setR(saveEvent(data.redesign, e), screen.isNew ? 'Saved' : undefined); toEvents() }}
           onDelete={(e) => { setR(removeEvent(data.redesign, e.id), 'Event deleted'); toEvents() }} />
       case 'soon': return <Soon section={screen.section} back={back} />
-      case 'words': return <div class="app"><WordsScreen data={data} update={update} undoable={undoable} onBack={back} /></div>
+      case 'words': return <WordHelp data={data} update={update} undoable={undoable} back={back} />
+      case 'stim': return <StimHome saved={data.redesign.stim} back={back} open={(id) => go({ name: 'stimFull', id })} openSound={(id) => go({ name: 'sound', id })} />
+      case 'sound': return <SoundPage id={screen.id} back={back} />
+      case 'stimFull':
+        return <StimFull id={screen.id} saved={data.redesign.stim} close={back}
+          setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
+          go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
       case 'senses': return <div class="app"><SensesScreen data={data} update={update} onBack={back} onOpen={(id) => go({ name: 'sense', id })} /></div>
       case 'sense': return <div class="app"><SenseScreen data={data} id={screen.id} update={update} onBack={back} /></div>
       case 'favorites': return <div class="app"><FavoritesScreen data={data} update={update} undoable={undoable} onBack={back} onOpen={(id) => go({ name: 'favorite', id })} /></div>

@@ -1,0 +1,148 @@
+import { useEffect, useState } from 'preact/hooks'
+import {
+  SOUNDS, getSettings, heartState, isPlaying, nameOf, noiseName, setHeart, setNoise, setVolume, stopAll, toggle, useSound, volOf, type SoundId,
+} from './sound'
+import { Bar, Page, Panel, Stripes } from './ui'
+
+/** ♪ on every page. While something plays it becomes a small "now playing" pill. Tap to open the sounds. */
+export function SoundButton({ dark }: { dark?: boolean }) {
+  const { playing } = useSound()
+  const [open, setOpen] = useState(false)
+  const label = playing.length === 0 ? '' : playing.length === 1 ? nameOf(playing[0]) : `${playing.length} sounds`
+  return (
+    <>
+      <button class={`snd-btn${label ? ' on' : ''}${dark ? ' dark' : ''}`} onClick={() => setOpen(true)} aria-label={label ? `Sounds: ${label} playing` : 'Sounds'}>
+        <span aria-hidden="true">♪</span>{label && <span class="snd-now">{label}</span>}
+      </button>
+      {open && <SoundPanel onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+function PlayDot({ id, big }: { id: SoundId; big?: boolean }) {
+  const on = isPlaying(id)
+  return <button class={`play-dot${on ? ' on' : ''}${big ? ' big' : ''}`} onClick={() => toggle(id)} aria-label={`${on ? 'Stop' : 'Play'} ${nameOf(id)}`}>{on ? '■' : '▶'}</button>
+}
+
+function Volume({ id }: { id: SoundId }) {
+  return <input type="range" class="snd-range" min={0} max={100} value={Math.round(volOf(id) * 100)} aria-label={`${nameOf(id)} volume`}
+    onInput={(e) => setVolume(id, Number(e.currentTarget.value) / 100)} />
+}
+
+function NoiseColor() {
+  const c = getSettings().noise.color
+  return (
+    <div class="noise-color">
+      <div class="noise-grad" />
+      <input type="range" class="snd-range" min={0} max={100} value={c} aria-label="Noise color" onInput={(e) => setNoise({ color: Number(e.currentTarget.value) })} />
+      <div class="noise-ends"><span>White</span><span>Pink</span><span>Brown</span><span>Deep</span></div>
+    </div>
+  )
+}
+
+/** Play, stop and mix the sounds without leaving the page. */
+export function SoundPanel({ onClose }: { onClose: () => void }) {
+  const { playing } = useSound()
+  return (
+    <Panel title="Sounds" onClose={onClose}>
+      <div class="snd-list" style="--c:#4E7A80">
+        {SOUNDS.map((s) => (
+          <div key={s.id} class="snd-row">
+            <div class="snd-top"><PlayDot id={s.id} /><span class="snd-name">{nameOf(s.id)}</span><Volume id={s.id} /></div>
+            {s.id === 'noise' && <NoiseColor />}
+          </div>
+        ))}
+      </div>
+      {playing.length > 0 && <button class="btn-solid wide" style="--c:#4E7A80;margin-top:10px" onClick={stopAll}>Stop all</button>}
+    </Panel>
+  )
+}
+
+/** The Hear list on Stim Support: play right here, or › for that sound's own page. */
+export function HearList({ open }: { open: (id: SoundId) => void }) {
+  useSound()
+  return (
+    <>
+      <Bar>HEAR</Bar>
+      <Stripes cols={1} blocks={SOUNDS.map((s) => [
+        <div class="row" key={s.id}>
+          <PlayDot id={s.id} />
+          <button class="row-main" onClick={() => open(s.id)}><span class="row-name">{nameOf(s.id)}</span><span class="row-go" aria-hidden="true">›</span></button>
+        </div>,
+      ])} />
+    </>
+  )
+}
+
+/** One sound's page: big play button and volume; Noise adds color and options, Heartbeat its rate and ease-down. */
+export function SoundPage({ id, back }: { id: SoundId; back: () => void }) {
+  const { settings } = useSound()
+  const [opts, setOpts] = useState(false)
+  return (
+    <Page section="stim" title={id === 'noise' ? 'Noise' : nameOf(id)} onBack={back}>
+      {id === 'heartbeat' ? <Heart /> : <div class="snd-center"><PlayDot id={id} big />{id === 'noise' && <div class="snd-big-name">{noiseName(settings.noise.color)}</div>}</div>}
+      <div class="snd-body">
+        {id === 'noise' && <NoiseColor />}
+        <Slider label="Volume" value={Math.round(volOf(id) * 100)} min={0} max={100} onInput={(v) => setVolume(id, v / 100)} />
+        {id === 'noise' && <>
+          <button class="snd-opts" onClick={() => setOpts(!opts)}>{opts ? 'Close' : 'Options'}</button>
+          {opts && <>
+            <Slider label="Cutoff" value={settings.noise.cutoff} min={0} max={100} onInput={(v) => setNoise({ cutoff: v })} />
+            <Slider label="Swell" value={settings.noise.swell} min={0} max={100} onInput={(v) => setNoise({ swell: v })} />
+          </>}
+        </>}
+        {id === 'heartbeat' && <>
+          <Slider label="Speed" value={settings.heart.speed} min={40} max={120} unit=" bpm" onInput={(v) => setHeart({ speed: v })} />
+          <Slider label="Depth" value={settings.heart.depth} min={30} max={120} unit=" Hz" onInput={(v) => setHeart({ depth: v })} />
+          <Slider label="Softness" value={settings.heart.softness} min={5} max={100} onInput={(v) => setHeart({ softness: v })} />
+          <Slider label="Gap" value={settings.heart.gap} min={15} max={50} onInput={(v) => setHeart({ gap: v })} />
+          <label class="snd-check">
+            <input type="checkbox" checked={settings.heart.ease} onChange={(e) => setHeart({ ease: e.currentTarget.checked })} />
+            Slowly ease down to
+            <input type="number" class="snd-num" min={40} max={100} value={settings.heart.target} aria-label="Target bpm"
+              onChange={(e) => setHeart({ target: Math.max(40, Math.min(100, Number(e.currentTarget.value) || 55)) })} /> bpm
+          </label>
+        </>}
+      </div>
+    </Page>
+  )
+}
+
+function Slider({ label, value, min, max, unit, onInput }: { label: string; value: number; min: number; max: number; unit?: string; onInput: (v: number) => void }) {
+  return (
+    <label class="snd-slider"><span>{label}</span>
+      <input type="range" class="snd-range" min={min} max={max} value={value} onInput={(e) => onInput(Number(e.currentTarget.value))} />
+      {unit !== undefined && <span class="snd-val">{value}{unit}</span>}
+    </label>
+  )
+}
+
+/** The pulsing dot with the current rate; while easing down, a line fills from the start rate to the target. Reaching it turns the dot green. */
+function Heart() {
+  const { settings } = useSound()
+  const [pulse, setPulse] = useState(false)
+  const on = isPlaying('heartbeat')
+  useEffect(() => {
+    if (!heartState.beat) return
+    setPulse(true)
+    const t = setTimeout(() => setPulse(false), 120)
+    return () => clearTimeout(t)
+  }, [heartState.beat])
+  const h = settings.heart
+  const bpm = on ? Math.round(heartState.bpm) : h.speed
+  const start = heartState.start, k = on && h.ease && start > h.target ? (start - heartState.bpm) / (start - h.target) : 0
+  return (
+    <div class="snd-center">
+      <div class={`heart-dot${pulse ? ' pulse' : ''}${on && h.ease && heartState.reached ? ' reached' : ''}`}>
+        <span>{bpm}</span><small>bpm</small>
+      </div>
+      {on && h.ease && start > h.target && (
+        <div class="heart-line">
+          <div class="heart-track"><div class="heart-fill" style={`width:${Math.min(100, k * 100)}%`} /></div>
+          <div class="heart-ends"><span>{start}</span><span>{h.target}</span></div>
+        </div>
+      )}
+      <PlayDot id="heartbeat" />
+    </div>
+  )
+}

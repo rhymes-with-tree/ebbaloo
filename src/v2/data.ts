@@ -1,5 +1,6 @@
 import type { Data, Effect, Severity } from '../model'
 import { newId } from '../model'
+import type { Opts } from './stims'
 
 /** The four lists that link to patterns: what you notice (Scan), what sets things off, what you feel, what you try. */
 export type Kind = 'scan' | 'trigger' | 'symptom' | 'tool'
@@ -26,7 +27,11 @@ export interface Ev {
 }
 
 /** The redesigned app keeps its lists here, alongside the older fields (which stay in place, untouched). */
-export interface Redesign { items: Item[]; pats: Pat[]; events: Ev[] }
+export interface Redesign {
+  items: Item[]; pats: Pat[]; events: Ev[]
+  /** Each stim's settings (colors, speed, breath counts), by stim id. */
+  stim?: Record<string, Opts>
+}
 
 export type Data2 = Data & { redesign?: Redesign }
 
@@ -126,6 +131,7 @@ export function removeItem(r: Redesign, id: string): Redesign {
   const gone = r.items.find((x) => x.id === id)
   if (!gone) return r
   return {
+    ...r,
     items: r.items.filter((x) => x.id !== id),
     pats: r.pats.map((p) => ({ ...p, triggers: p.triggers.filter((x) => x !== id), symptoms: p.symptoms.filter((x) => x !== id), tools: p.tools.filter((x) => x !== id) })),
     events: r.events,

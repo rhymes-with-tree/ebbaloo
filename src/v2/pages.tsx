@@ -5,6 +5,8 @@ import {
   addItem, addPat, byGroup, countThisMonth, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
   renamePat, setLink, stripes, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
 } from './data'
+import type { SoundId } from './sound'
+import { SoundButton } from './sounds'
 import { KIND_SECTION, SECTIONS, type SectionId } from './theme'
 import { AddPanel, Bar, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtTime } from './ui'
 
@@ -18,6 +20,7 @@ export type Screen =
   | { name: 'toolsFor'; pat?: string }
   | { name: 'events' }
   | { name: 'log'; ev: Ev; isNew: boolean }
+  | { name: 'stim' } | { name: 'stimFull'; id: string } | { name: 'sound'; id: SoundId }
   | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string } | { name: 'backup' }
   | { name: 'soon'; section: SectionId }
 
@@ -47,6 +50,7 @@ export function Home({ go }: { go: (s: Screen) => void }) {
   const soon = (id: SectionId): Screen => ({ name: 'soon', section: id })
   return (
     <main class="home">
+      <div class="home-top"><SoundButton /></div>
       <div class="cluster">
         <div class="row3">
           {tile({ id: 'scan', go: { name: 'list', kind: 'scan' } }, 'mid')}
@@ -62,7 +66,7 @@ export function Home({ go }: { go: (s: Screen) => void }) {
       <div class="cluster">
         <div class="row3">
           {tile({ id: 'words', go: { name: 'words' }, two: true }, 'mid')}
-          {tile({ id: 'stim', go: soon('stim'), two: true }, 'mid')}
+          {tile({ id: 'stim', go: { name: 'stim' }, two: true }, 'mid')}
           {tile({ id: 'timer', go: soon('timer'), two: true }, 'mid')}
         </div>
       </div>
