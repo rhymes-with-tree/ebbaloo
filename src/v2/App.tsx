@@ -1,0 +1,98 @@
+import { useEffect, useState } from 'preact/hooks'
+import { Backup, FavoriteScreen, FavoritesScreen, SenseScreen, SensesScreen, WordsScreen } from '../app'
+import { backedUp, type Data } from '../model'
+import { load, save } from '../store'
+import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
+import { EventLog, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
+import './v2.css'
+
+/** How many pages to keep on the next back step, when jumping back several at once. */
+let popTo: number | null = null
+
+type Full = Data2 & { redesign: Redesign }
+
+export function App() {
+  const [data, setData] = useState<Full | null>(null)
+  const [stack, setStack] = useState<Screen[]>([{ name: 'home' }])
+  const [undo, setUndo] = useState<{ text: string; before: Full; at: number } | null>(null)
+
+  useEffect(() => {
+    load().then((d) => {
+      const full = withRedesign(d)
+      if (full !== d) save(full)
+      setData(full)
+    })
+  }, [])
+  useEffect(() => {
+    if (!undo) return
+    const t = setTimeout(() => setUndo(null), 15000)
+    return () => clearTimeout(t)
+  }, [undo])
+  // The phone's back gesture steps back through pages instead of leaving the app.
+  useEffect(() => {
+    const onPop = () => setStack((s) => {
+      const keep = popTo ?? s.length - 1
+      popTo = null
+      return keep >= 1 ? s.slice(0, keep) : s
+    })
+    addEventListener('popstate', onPop)
+    return () => removeEventListener('popstate', onPop)
+  }, [])
+  if (!data) return <main class="pg" aria-busy="true" />
+
+  const update = (d: Data) => { const full = withRedesign(d); setData(full); save(full); setUndo(null) }
+  const setR = (r: Redesign, text?: string) => {
+    const next = { ...data, redesign: r }
+    setData(next)
+    save(next)
+    setUndo(text ? { text, before: data, at: Date.now() } : null)
+  }
+  const go = (s: Screen) => { history.pushState(null, ''); setStack([...stack, s]); setUndo(null) }
+  const back = () => { setUndo(null); if (stack.length > 1) history.back() }
+  /** Leaves the log and anything it was started from that no longer applies, landing on the Event Log. */
+  const toEvents = () => {
+    const at = stack.findIndex((s) => s.name === 'events')
+    if (at >= 0) { popTo = at + 1; history.go(at - (stack.length - 1)); return }
+    history.replaceState(null, '')
+    setStack([...stack.slice(0, -1), { name: 'events' }])
+  }
+  const ctx: Ctx = { r: data.redesign, set: setR, go, back }
+  const screen = stack[stack.length - 1]
+  const undoable = (d: Data, text: string) => { update(d); setUndo({ text, before: data, at: Date.now() }) }
+
+  const view = (() => {
+    switch (screen.name) {
+      case 'home': return <Home go={go} />
+      case 'list': return <ItemList key={screen.kind} ctx={ctx} kind={screen.kind} />
+      case 'item': return <ItemPage key={screen.id} ctx={ctx} id={screen.id} />
+      case 'patterns': return <Patterns ctx={ctx} />
+      case 'pat': return <PatPage key={screen.id} ctx={ctx} id={screen.id} />
+      case 'tools': return <Tools ctx={ctx} />
+      case 'toolsFor': return <ToolsFor key={screen.pat ?? 'all'} ctx={ctx} pat={screen.pat} />
+      case 'events': return <EventLog ctx={ctx} />
+      case 'log':
+        return <LogScreen key={screen.ev.id} ctx={ctx} start={screen.ev} isNew={screen.isNew}
+          onSave={(e) => { setR(saveEvent(data.redesign, e), screen.isNew ? 'Saved' : undefined); toEvents() }}
+          onDelete={(e) => { setR(removeEvent(data.redesign, e.id), 'Event deleted'); toEvents() }} />
+      case 'soon': return <Soon section={screen.section} back={back} />
+      case 'words': return <div class="app"><WordsScreen data={data} update={update} undoable={undoable} onBack={back} /></div>
+      case 'senses': return <div class="app"><SensesScreen data={data} update={update} onBack={back} onOpen={(id) => go({ name: 'sense', id })} /></div>
+      case 'sense': return <div class="app"><SenseScreen data={data} id={screen.id} update={update} onBack={back} /></div>
+      case 'favorites': return <div class="app"><FavoritesScreen data={data} update={update} undoable={undoable} onBack={back} onOpen={(id) => go({ name: 'favorite', id })} /></div>
+      case 'favorite': return <div class="app"><FavoriteScreen data={data} id={screen.id} update={update} undoable={undoable} onBack={back} /></div>
+      case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); back() }} /></div>
+    }
+  })()
+
+  return (
+    <>
+      {view}
+      {undo && (
+        <div class="undo-bar" role="status" key={undo.at}>
+          <span>{undo.text}</span>
+          <button onClick={() => { setData(undo.before); save(undo.before); setUndo(null) }}>Undo</button>
+        </div>
+      )}
+    </>
+  )
+}

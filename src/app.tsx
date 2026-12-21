@@ -856,7 +856,7 @@ function Events({ data, only, onEdit, onClear, onBack, onPick, go, update, undoa
   )
 }
 
-function SensesScreen({ data, update, onBack, onOpen }: { data: Data; update: (d: Data) => void; onBack: () => void; onOpen: (id: string) => void }) {
+export function SensesScreen({ data, update, onBack, onOpen }: { data: Data; update: (d: Data) => void; onBack: () => void; onOpen: (id: string) => void }) {
   const hide = !!data.hideDislikes
   return (
     <main class="app senses-page">
@@ -880,7 +880,7 @@ function SensesScreen({ data, update, onBack, onOpen }: { data: Data; update: (d
   )
 }
 
-function SenseScreen({ data, id, update, onBack }: { data: Data; id: string; update: (d: Data) => void; onBack: () => void }) {
+export function SenseScreen({ data, id, update, onBack }: { data: Data; id: string; update: (d: Data) => void; onBack: () => void }) {
   const [editing, setEditing] = useState(false)
   const sense = SENSES.find((s) => s.id === id)
   if (!sense) return null
@@ -915,7 +915,7 @@ function SenseScreen({ data, id, update, onBack }: { data: Data; id: string; upd
   )
 }
 
-function FavoritesScreen({ data, update, undoable, onBack, onOpen }: {
+export function FavoritesScreen({ data, update, undoable, onBack, onOpen }: {
   data: Data; update: (d: Data) => void; undoable: Undoable; onBack: () => void; onOpen: (id: string) => void
 }) {
   const [editing, setEditing] = useState(false)
@@ -991,7 +991,7 @@ function GroupName({ name, onRename }: { name: string; onRename: (name: string) 
   )
 }
 
-function FavoriteScreen({ data, id, update, undoable, onBack }: { data: Data; id: string; update: (d: Data) => void; undoable: Undoable; onBack: () => void }) {
+export function FavoriteScreen({ data, id, update, undoable, onBack }: { data: Data; id: string; update: (d: Data) => void; undoable: Undoable; onBack: () => void }) {
   const [editing, setEditing] = useState(false)
   const list = data.favorites.find((l) => l.id === id)
   if (!list) return null
@@ -1522,7 +1522,7 @@ function AddTracker({ onSave, onBack }: { onSave: (t: Tracker) => void; onBack: 
   )
 }
 
-function Backup({ data, onImport, onBack, onSaved }: { data: Data; onImport: (d: Data) => void; onBack: () => void; onSaved: () => void }) {
+export function Backup({ data, onImport, onBack, onSaved }: { data: Data; onImport: (d: Data) => void; onBack: () => void; onSaved: () => void }) {
   const [err, setErr] = useState('')
   return (
     <main class="app">
@@ -1648,7 +1648,7 @@ const wordStyle = (c: WordCategory, w: Word) =>
   [w.color && tint(c, w), WORD_SIZES[w.size ?? ''] && `--fs:${WORD_SIZES[w.size!]}`].filter(Boolean).join(';') || undefined
 const SIZE_NAMES: [string, string][] = [['small', 'Small'], ['', 'Normal'], ['big', 'Big'], ['bigger', 'Bigger']]
 
-function WordsScreen({ data, update, undoable, onBack }: { data: Data; update: (d: Data) => void; undoable: Undoable; onBack: () => void }) {
+export function WordsScreen({ data, update, undoable, onBack }: { data: Data; update: (d: Data) => void; undoable: Undoable; onBack: () => void }) {
   const cats = data.words ?? []
   const [editing, setEditing] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
