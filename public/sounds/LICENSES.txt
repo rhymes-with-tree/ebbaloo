@@ -7,13 +7,12 @@ re-encoded as 96 kbps AAC); none of them needed trimming, as all are under
 90 s. That edit has to be credited as a change ("adapted") under CC BY / BY-SA.
 
 rain.m4a
-  Title:   Calm rain
-  Author:  Zuvji (Wikimedia Commons user), 2021
-  License: CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/
-  Source:  https://commons.wikimedia.org/wiki/File:Calm_rain.wav
-  Adapted: the 5:00-6:30 stretch, level raised, ends crossfaded into a loop.
-  rain.m4a is shared under CC BY-SA 4.0.
-  (Replaces "Rain on leaves" by Gravity Sound, which had creaks and footsteps.)
+  Title:   Falling Rain SFX 1 2016-11-19
+  Author:  valvalion
+  License: CC BY 3.0 — https://creativecommons.org/licenses/by/3.0/
+  Source:  https://commons.wikimedia.org/wiki/File:Falling_Rain_SFX_1_2016-11-19.oga
+  Adapted: the 6:50-8:20 stretch, level raised, ends crossfaded into a loop.
+  (Replaces "Rain on leaves" (creaks, footsteps) and "Calm rain" (squeaks).)
 
 fire.m4a  (from originals/Campfire_sound_ambience.ogg)
   Title:   Campfire sound ambience
