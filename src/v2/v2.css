@@ -340,3 +340,6 @@
 .home .motto { background: none; border: 0; padding: 4px 6px; min-height: 52px; text-align: left; font-family: inherit; font-weight: 800; font-size: 28px; line-height: 1.1; color: #5E5D62; cursor: text; overflow-wrap: anywhere; }
 .home .motto-in { width: 100%; box-sizing: border-box; border: 2px solid #C9C6BE; border-radius: 12px; background: #fff; }
 .stim-tiles.first { margin-top: 4px; }
+.panel .snd-more { display: block; margin: 2px 0 0 auto; background: none; border: 0; color: var(--c); font-size: 15px; font-weight: 700; text-decoration: underline; cursor: pointer; min-height: 36px; padding: 0 4px; }
+.snd-more-body { padding: 4px 0 6px; }
+.snd-more-body .snd-slider { font-size: 16px; }

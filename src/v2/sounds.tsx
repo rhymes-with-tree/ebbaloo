@@ -43,6 +43,7 @@ function NoiseColor() {
 /** Play, stop and mix the sounds without leaving the page. */
 export function SoundPanel({ onClose }: { onClose: () => void }) {
   const { playing } = useSound()
+  const [more, setMore] = useState<SoundId | null>(null)
   return (
     <Panel title="Sounds" onClose={onClose}>
       <div class="snd-list" style="--c:#4E7A80">
@@ -50,6 +51,10 @@ export function SoundPanel({ onClose }: { onClose: () => void }) {
           <div key={s.id} class="snd-row">
             <div class="snd-top"><PlayDot id={s.id} /><span class="snd-name">{nameOf(s.id)}</span><Volume id={s.id} /></div>
             {s.id === 'noise' && <NoiseColor />}
+            {(s.id === 'noise' || s.id === 'heartbeat') && <>
+              <button class="snd-more" aria-expanded={more === s.id} onClick={() => setMore(more === s.id ? null : s.id)}>{more === s.id ? 'Fewer options' : 'Options'}</button>
+              {more === s.id && <div class="snd-more-body">{s.id === 'noise' ? <NoiseOptions /> : <HeartOptions />}</div>}
+            </>}
           </div>
         ))}
       </div>
@@ -86,26 +91,36 @@ export function SoundPage({ id, back }: { id: SoundId; back: () => void }) {
         <Slider label="Volume" value={Math.round(volOf(id) * 100)} min={0} max={100} onInput={(v) => setVolume(id, v / 100)} />
         {id === 'noise' && <>
           <button class="snd-opts" onClick={() => setOpts(!opts)}>{opts ? 'Close' : 'Options'}</button>
-          {opts && <>
-            <Slider label="Cutoff" value={settings.noise.cutoff} min={0} max={100} onInput={(v) => setNoise({ cutoff: v })} />
-            <Slider label="Swell" value={settings.noise.swell} min={0} max={100} onInput={(v) => setNoise({ swell: v })} />
-          </>}
+          {opts && <NoiseOptions />}
         </>}
-        {id === 'heartbeat' && <>
-          <Slider label="Speed" value={settings.heart.speed} min={40} max={120} unit=" bpm" onInput={(v) => setHeart({ speed: v })} />
-          <Slider label="Depth" value={settings.heart.depth} min={30} max={120} unit=" Hz" onInput={(v) => setHeart({ depth: v })} />
-          <Slider label="Softness" value={settings.heart.softness} min={5} max={100} onInput={(v) => setHeart({ softness: v })} />
-          <Slider label="Gap" value={settings.heart.gap} min={15} max={50} onInput={(v) => setHeart({ gap: v })} />
-          <label class="snd-check">
-            <input type="checkbox" checked={settings.heart.ease} onChange={(e) => setHeart({ ease: e.currentTarget.checked })} />
-            Slowly ease down to
-            <input type="number" class="snd-num" min={40} max={100} value={settings.heart.target} aria-label="Target bpm"
-              onChange={(e) => setHeart({ target: Math.max(40, Math.min(100, Number(e.currentTarget.value) || 55)) })} /> bpm
-          </label>
-        </>}
+        {id === 'heartbeat' && <HeartOptions />}
       </div>
     </Page>
   )
+}
+
+function NoiseOptions() {
+  const { settings } = useSound()
+  return <>
+    <Slider label="Cutoff" value={settings.noise.cutoff} min={0} max={100} onInput={(v) => setNoise({ cutoff: v })} />
+    <Slider label="Swell" value={settings.noise.swell} min={0} max={100} onInput={(v) => setNoise({ swell: v })} />
+  </>
+}
+
+function HeartOptions() {
+  const { settings } = useSound()
+  return <>
+    <Slider label="Speed" value={settings.heart.speed} min={40} max={120} unit=" bpm" onInput={(v) => setHeart({ speed: v })} />
+    <Slider label="Depth" value={settings.heart.depth} min={30} max={120} unit=" Hz" onInput={(v) => setHeart({ depth: v })} />
+    <Slider label="Softness" value={settings.heart.softness} min={5} max={100} onInput={(v) => setHeart({ softness: v })} />
+    <Slider label="Gap" value={settings.heart.gap} min={15} max={50} onInput={(v) => setHeart({ gap: v })} />
+    <label class="snd-check">
+      <input type="checkbox" checked={settings.heart.ease} onChange={(e) => setHeart({ ease: e.currentTarget.checked })} />
+      Slowly ease down to
+      <input type="number" class="snd-num" min={40} max={100} value={settings.heart.target} aria-label="Target bpm"
+        onChange={(e) => setHeart({ target: Math.max(40, Math.min(100, Number(e.currentTarget.value) || 55)) })} /> bpm
+    </label>
+  </>
 }
 
 function Slider({ label, value, min, max, unit, onInput }: { label: string; value: number; min: number; max: number; unit?: string; onInput: (v: number) => void }) {
