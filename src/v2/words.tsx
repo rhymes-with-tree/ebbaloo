@@ -12,17 +12,26 @@ function WordBtn({ w }: { w: Word }) {
 }
 
 /** 0 to 10 in one row, shaded from light to dark plum. */
-function NumberRow({ ws }: { ws: Word[] }) {
+function NumberRow({ ws, all = ws }: { ws: Word[]; all?: Word[] }) {
   const show = useContext(BigWord)
   return (
     <div class="num-row" style={`grid-template-columns:repeat(${ws.length},1fr)`}>
-      {ws.map((w, i) => {
-        const k = ws.length > 1 ? i / (ws.length - 1) : 1
+      {ws.map((w) => {
+        const at = all.indexOf(w), k = all.length > 1 ? at / (all.length - 1) : 1
         return <button key={w.id} class="num" onClick={() => show(w.text)}
           style={`background:color-mix(in srgb, var(--c) ${Math.round(12 + k * 88)}%, #fff);color:${k > 0.45 ? '#fff' : 'var(--ink)'}`}>{w.text}</button>
       })}
     </div>
   )
+}
+
+/** A group's words split into its smaller clusters: a word marked as starting a new group or row begins the next one. */
+function clusters(ws: Word[]): Word[][] {
+  const out: Word[][] = []
+  for (const w of ws) {
+    if (!out.length || w.group || w.space) out.push([w]); else out[out.length - 1].push(w)
+  }
+  return out
 }
 
 const CLOSED = 'tracker-words-closed'
@@ -51,7 +60,6 @@ export function WordHelp({ data, update, undoable, back, openWheel }: { data: Da
     <Page section="words" onBack={back} footer={footer}>
       {cats.map((c, ci) => {
         const wheelHere = !editing && (/feel/i.test(c.name) ? cats.findIndex((x) => /feel/i.test(x.name)) === ci : ci === cats.length - 1 && !cats.some((x) => /feel/i.test(x.name)))
-        const nums = c.words.filter(isNum), rest = c.words.filter((w) => !isNum(w))
         return (
           <Fragment key={c.id}>
             {editing
@@ -72,10 +80,15 @@ export function WordHelp({ data, update, undoable, back, openWheel }: { data: Da
                   <button class="x" onClick={() => undoable(removeWord(data, c.id, w.id), `${w.text} deleted`)} aria-label={`Delete ${w.text}`}>✕</button>
                 </div>
               ))}</div>
-              : !closed.includes(c.id) && <>
-                {nums.length > 0 && <NumberRow ws={nums} />}
-                {rest.length > 0 && <div class="big-btns">{rest.map((w) => <WordBtn key={w.id} w={w} />)}</div>}
-              </>}
+              : !closed.includes(c.id) && clusters(c.words).map((ws, k) => {
+                const n = ws.filter(isNum), o = ws.filter((w) => !isNum(w))
+                return (
+                  <div class={`word-cluster${k ? ' next' : ''}`} key={ws[0].id}>
+                    {n.length > 0 && <NumberRow ws={n} all={c.words.filter(isNum)} />}
+                    {o.length > 0 && <div class="big-btns">{o.map((w) => <WordBtn key={w.id} w={w} />)}</div>}
+                  </div>
+                )
+              })}
             {wheelHere && <button class="wheel-link" onClick={openWheel}>Feelings Wheel ›</button>}
           </Fragment>
         )

@@ -348,3 +348,4 @@
 .home .motto { white-space: pre-line; }
 .home textarea.motto-in { white-space: pre-wrap; resize: none; font-size: 24px; display: block; }
 .pg .motto-done, .home .motto-done { display: block; margin: 6px 0 0 auto; background: #5E5D62; color: #fff; border: 0; border-radius: 10px; min-height: 40px; padding: 0 18px; font-family: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
+.word-cluster.next { margin-top: 14px; }
