@@ -475,12 +475,12 @@ function EventRows({ ctx, evs, editing }: { ctx: Ctx; evs: Ev[]; editing?: boole
       const title = `${pat ?? 'Not sure yet'}`
       return [
         <div class="row ev" key={e.id}>
-          <button class="ev-main" onClick={() => go({ name: 'log', isNew: false, ev: structuredClone(e) })}>
+          <Hold text={title} class="ev-main" onTap={() => go({ name: 'log', isNew: false, ev: structuredClone(e) })}>
             <span class="ev-top"><span class="row-name">{title}</span><span class="row-small">{fmtTime(e.at)}</span>{!editing && <span class="row-go" aria-hidden="true">›</span>}</span>
             {noticed && <span class="ev-line">Noticed: {noticed}</span>}
             {after && <span class="ev-line">After: {after}</span>}
             {help && <span class="ev-line">Helped: {help}</span>}
-          </button>
+          </Hold>
           {editing && <button class="x" aria-label="Delete event" onClick={() => set({ ...r, events: r.events.filter((x) => x.id !== e.id) }, 'Event deleted')}>✕</button>}
         </div>,
       ]

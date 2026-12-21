@@ -82,7 +82,7 @@ export function App() {
           onSave={(e) => { setR(saveEvent(data.redesign, e), screen.isNew ? 'Saved' : undefined); toEvents() }}
           onDelete={(e) => { setR(removeEvent(data.redesign, e.id), 'Event deleted'); toEvents() }} />
       case 'soon': return <Soon section={screen.section} back={back} />
-      case 'words': return <WordHelp data={data} update={update} undoable={undoable} back={back} openWheel={() => go({ name: 'feelings' })} />
+      case 'words': return <WordHelp data={data} update={update} undoable={undoable} back={back} go={go} />
       case 'stim': return <StimHome saved={data.redesign.stim} back={back} open={(id) => go({ name: 'stimFull', id })} openSound={(id) => go({ name: 'sound', id })} />
       case 'timer': return <TimerPage ctx={ctx} />
       case 'routines': return <Routines ctx={ctx} />
@@ -116,6 +116,7 @@ export function App() {
         <div class="undo-bar" role="status" key={undo.at}>
           <span>{undo.text}</span>
           <button onClick={() => { setData(undo.before); save(undo.before); setUndo(null) }}>Undo</button>
+          <button class="undo-x" aria-label="Dismiss" onClick={() => setUndo(null)}>✕</button>
         </div>
       )}
     </>
