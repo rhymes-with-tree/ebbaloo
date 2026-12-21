@@ -3,6 +3,8 @@ import { Backup, FavoriteScreen, FavoritesScreen, SenseScreen, SensesScreen } fr
 import { StimFull, StimHome } from './stim'
 import { WordHelp } from './words'
 import { SoundPage } from './sounds'
+import { TimerPage } from './timerPage'
+import { Meals, RoutinePage, Routines, Sleep } from './daily'
 import { backedUp, type Data } from '../model'
 import { load, save } from '../store'
 import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
@@ -80,6 +82,11 @@ export function App() {
       case 'soon': return <Soon section={screen.section} back={back} />
       case 'words': return <WordHelp data={data} update={update} undoable={undoable} back={back} />
       case 'stim': return <StimHome saved={data.redesign.stim} back={back} open={(id) => go({ name: 'stimFull', id })} openSound={(id) => go({ name: 'sound', id })} />
+      case 'timer': return <TimerPage ctx={ctx} />
+      case 'routines': return <Routines ctx={ctx} />
+      case 'routine': return <RoutinePage key={screen.id} ctx={ctx} id={screen.id} />
+      case 'meals': return <Meals ctx={ctx} />
+      case 'sleep': return <Sleep ctx={ctx} />
       case 'sound': return <SoundPage id={screen.id} back={back} />
       case 'stimFull':
         return <StimFull id={screen.id} saved={data.redesign.stim} close={back}

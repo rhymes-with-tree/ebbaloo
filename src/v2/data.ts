@@ -1,6 +1,7 @@
 import type { Data, Effect, Severity } from '../model'
 import { newId } from '../model'
 import type { Opts } from './stims'
+import type { Meal, Night, Routine, SleepLists, TimerPrefs } from './extras'
 
 /** The four lists that link to patterns: what you notice (Scan), what sets things off, what you feel, what you try. */
 export type Kind = 'scan' | 'trigger' | 'symptom' | 'tool'
@@ -31,6 +32,13 @@ export interface Redesign {
   items: Item[]; pats: Pat[]; events: Ev[]
   /** Each stim's settings (colors, speed, breath counts), by stim id. */
   stim?: Record<string, Opts>
+  timer?: TimerPrefs
+  routines?: Routine[]
+  /** Routine steps tapped as done today; they fade until the day changes. */
+  routineDone?: { day: string; ids: string[] }
+  meals?: Meal[]
+  sleep?: SleepLists
+  nights?: Night[]
 }
 
 export type Data2 = Data & { redesign?: Redesign }

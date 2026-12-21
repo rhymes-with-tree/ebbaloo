@@ -204,3 +204,29 @@ export function useSound() {
   }, [])
   return { playing: playing(), settings }
 }
+
+/** Call inside a tap so iPhone allows the timer's chime later. */
+export function unlockAudio() {
+  const a = ctx()
+  const b = a.createBuffer(1, 1, 22050), s = a.createBufferSource()
+  s.buffer = b; s.connect(a.destination); s.start(0)
+}
+
+/** Soft rising chime: two notes between steps, four at the end. */
+export function chime(notes: number[], vol = 0.5) {
+  if (!ac) return
+  const a = ac
+  notes.forEach((f, i) => {
+    const o = a.createOscillator(), g = a.createGain()
+    o.frequency.value = f
+    const t = a.currentTime + 0.05 + i * 0.3
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 1.6)
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + 1.7)
+  })
+  navigator.vibrate?.(notes.length > 2 ? [200, 100, 200] : 200)
+}
+export const CHIME_END = [523, 659, 784, 1047]
+export const CHIME_STEP = [659, 784]
+
+/** Sets the noise to Deep brown and plays it (the Sleep page's shortcut). */
+export function playDeepBrown() { setNoise({ color: 92 }); play('noise') }

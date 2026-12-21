@@ -199,3 +199,39 @@
 .heart-track { height: 10px; background: var(--stripe); border-radius: 5px; overflow: hidden; }
 .heart-fill { height: 100%; background: var(--c); transition: width .5s; }
 .heart-ends { display: flex; justify-content: space-between; font-size: 15px; color: var(--c); }
+
+/* Visual Timer */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin: 6px 16px; font-size: 17px; color: var(--c); }
+.timer-cv { display: block; width: min(78vw, 320px); height: min(78vw, 320px); margin: 8px auto 0; }
+.timer-time { text-align: center; font-size: 44px; line-height: 1.1; }
+.timer-step { text-align: center; font-size: 26px; min-height: 34px; }
+.timer-sub { text-align: center; font-size: 15px; color: var(--c); }
+.timer-opts { margin-top: 6px; }
+.num-in { width: 72px; font-size: 22px; text-align: center; border: 2px solid var(--c); border-radius: 12px; color: var(--c) !important; background: #fff; padding: 4px; }
+.num-in.small { width: 56px; font-size: 16px; padding: 2px; border-width: 2px; }
+.set-steps { margin: 0 16px; }
+.set-step { display: flex; gap: 6px; align-items: center; padding: 6px; border-radius: 10px; }
+.set-step.on { background: var(--stripe); }
+.field.slim { padding: 6px 8px; font-size: 16px; flex: 1; min-width: 0; }
+.sp-step b { min-width: 32px; text-align: center; }
+.pg .sp-step button { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--c); background: #fff; color: var(--c); font-size: 20px; cursor: pointer; padding: 0; }
+
+/* Routines */
+.row.faded .row-main { opacity: .32; text-decoration: line-through; }
+.row.faded { transition: opacity .4s; }
+.routine-time { text-align: center; font-size: 36px; color: var(--c); min-height: 48px; }
+.stones { position: relative; margin: 0 16px; }
+.stones-path { position: absolute; inset: 0; }
+.stones-path line { stroke: color-mix(in srgb, var(--c) 45%, var(--t)); stroke-width: 6; stroke-dasharray: 2 12; stroke-linecap: round; }
+.stone { position: absolute; width: 42%; min-height: 48px; padding: 8px 6px; border-radius: 40px; background: #fff; border: 2.5px solid var(--c); color: var(--c); font-size: 17px; line-height: 1.1; cursor: pointer; transition: all .3s; }
+.stone.done { background: var(--c); color: #fff; }
+.stone.cur { box-shadow: 0 0 0 5px #F2C46D; }
+
+/* Sleep */
+.ready-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 16px 0; }
+.ready-tile { background: var(--c); color: #fff !important; border: 0; border-radius: 14px; min-height: 72px; font-size: 17px; line-height: 1.1; padding: 6px; cursor: pointer; }
+.ready-tile.on { box-shadow: 0 0 0 4px #F2C46D; }
+.need { margin: 0 0 4px; }
+.need-label { margin: 2px 26px 0; color: var(--c); font-size: 16px; }
+.sleep-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 18px; color: var(--ink); }
+.sleep-field .field { width: 60%; }

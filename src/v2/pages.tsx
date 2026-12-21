@@ -21,6 +21,7 @@ export type Screen =
   | { name: 'events' }
   | { name: 'log'; ev: Ev; isNew: boolean }
   | { name: 'stim' } | { name: 'stimFull'; id: string } | { name: 'sound'; id: SoundId }
+  | { name: 'timer' } | { name: 'routines' } | { name: 'routine'; id: string } | { name: 'meals' } | { name: 'sleep' }
   | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string } | { name: 'backup' }
   | { name: 'soon'; section: SectionId }
 
@@ -67,14 +68,14 @@ export function Home({ go }: { go: (s: Screen) => void }) {
         <div class="row3">
           {tile({ id: 'words', go: { name: 'words' }, two: true }, 'mid')}
           {tile({ id: 'stim', go: { name: 'stim' }, two: true }, 'mid')}
-          {tile({ id: 'timer', go: soon('timer'), two: true }, 'mid')}
+          {tile({ id: 'timer', go: { name: 'timer' }, two: true }, 'mid')}
         </div>
       </div>
       <div class="cluster">
         <div class="row3">
-          {tile({ id: 'routines', go: soon('routines') }, 'small')}
-          {tile({ id: 'meals', go: soon('meals'), two: true }, 'small')}
-          {tile({ id: 'sleep', go: soon('sleep') }, 'small')}
+          {tile({ id: 'routines', go: { name: 'routines' } }, 'small')}
+          {tile({ id: 'meals', go: { name: 'meals' }, two: true }, 'small')}
+          {tile({ id: 'sleep', go: { name: 'sleep' } }, 'small')}
         </div>
       </div>
       <div class="cluster">
