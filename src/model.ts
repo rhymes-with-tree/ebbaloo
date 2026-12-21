@@ -313,7 +313,7 @@ export const defaultData = (): Data => ({
   patterns: [],
   senses: [],
   favorites: defaultFavorites(),
-  words: defaultWords(),
+  words: helpWords(),
   helpFirst: true,
   tools: [],
   triggers: [],
@@ -426,7 +426,7 @@ export function upgrade(d: Data): Data {
     out = { ...out, plans: [...(out.plans ?? []), ...moved], trackers: out.trackers.map(({ plan: _, ...t }) => t) }
   }
   if (!Array.isArray(out.favorites)) out = { ...out, favorites: defaultFavorites() }
-  if (!Array.isArray(out.words)) out = { ...out, words: defaultWords() }
+  if (!Array.isArray(out.words)) out = { ...out, words: helpWords() }
   if (!out.helpFirst) {
     const ws = out.words ?? []
     const help = ws.filter((c) => c.id === 'help')
@@ -493,6 +493,14 @@ export const defaultWords = (): WordCategory[] => [
   { id: 'sensations', name: 'Body Sensations', color: 'peach', words: W("Tight~compress|Heavy~weight|Hurts~healing|Numb~ac_unit|Tingly~bolt|Shaky~vibration|Dizzy/Spinning~cyclone|Sick/Nauseous~sick|Can't breathe~pulmonology|Bracing myself~shield") },
   { id: 'locations', name: 'Body Locations', color: 'amber', words: W('Head~face|Throat~record_voice_over|Chest~cardiology|Stomach~gastroenterology|Hands~front_hand|Legs~directions_walk|All over~accessibility') },
   { id: 'dissociation', name: 'Dissociation', color: 'lime', words: W('Foggy~foggy|Floating~cloud') },
+]
+
+/** Word Help's starting board (2026-12 redesign): Quick, 0 to 10, I need, I feel. */
+export const helpWords = (): WordCategory[] => [
+  { id: 'quick', name: 'Quick', color: 'plum', words: W("Yes|No|I don't know|Wait|Stop|Help") },
+  { id: 'numbers', name: '0 to 10', color: 'plum', words: W('0|1|2|3|4|5|6|7|8|9|10') },
+  { id: 'need', name: 'I need', color: 'plum', words: W('Quiet|Space|Time|Water|A break|To leave') },
+  { id: 'feel', name: 'I feel', color: 'plum', words: W('Overwhelmed|Anxious|Tired|Sad|Angry|OK') },
 ]
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addToList, groupsIn, leaveCat, unnoteOnEvent, onEvent, openEvent, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
+import { addToList, groupsIn, leaveCat, unnoteOnEvent, onEvent, openEvent, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, defaultWords, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
 
 const entry = (p: Partial<Entry>): Entry => ({
   id: Math.random().toString(), trackerId: 'arthritis', at: '2026-09-24T10:00:00Z', triggers: [], symptoms: [], tried: [], ...p,
@@ -234,17 +234,19 @@ describe('renaming subtitles and moving items between them', () => {
   })
 })
 
+const oldBoard = (): Data => ({ ...defaultData(), words: defaultWords() })
+
 describe('word support', () => {
   it('starts with the starter board, and older saves get it too', async () => {
-    const { defaultWords } = await import('./model')
-    expect(defaultData().words?.map((c) => c.name)).toEqual(defaultWords().map((c) => c.name))
-    const { words: _, ...old } = defaultData()
-    expect(upgrade(old as Data).words?.[0].name).toBe('Help')
+    const { helpWords } = await import('./model')
+    expect(defaultData().words?.map((c) => c.name)).toEqual(helpWords().map((c) => c.name))
+    const { words: _, ...old } = oldBoard()
+    expect(upgrade(old as Data).words?.[0].name).toBe('Quick')
   })
 
   it('moves Help to the top once, then keeps the person\'s order', async () => {
     const { moveWordCategory } = await import('./model')
-    const { helpFirst: _h, ...base } = defaultData()
+    const { helpFirst: _h, ...base } = oldBoard()
     const old = { ...base, words: [...base.words!.slice(1, 2), base.words![0], ...base.words!.slice(2)] }
     expect(old.words[1].id).toBe('help')
     const up = upgrade(old as Data)
@@ -255,7 +257,7 @@ describe('word support', () => {
 
   it('adds, edits, orders, moves and removes words, skipping repeats', async () => {
     const { addWord, editWord, moveWord, moveWordTo, removeWord } = await import('./model')
-    let d = addWord(defaultData(), 'help', 'Break')
+    let d = addWord(oldBoard(), 'help', 'Break')
     d = addWord(d, 'help', 'break')
     const help = () => d.words!.find((c) => c.id === 'help')!
     expect(help().words.map((w) => w.text)).toEqual(['Help', 'Break'])
@@ -276,7 +278,7 @@ describe('word support', () => {
   it('gives a word its own color, a new group or a space, and groups the words', async () => {
     const { styleWord, wordGroups } = await import('./model')
     const ans = (d: ReturnType<typeof defaultData>) => d.words!.find((c) => c.id === 'answers')!
-    let d = defaultData()
+    let d = oldBoard()
     const [yes, no, idk] = ans(d).words
     d = styleWord(d, 'answers', no.id, { color: 'plum' })
     d = styleWord(d, 'answers', idk.id, { group: true, space: true })
@@ -302,7 +304,7 @@ describe('word support', () => {
 
   it('adds, renames, recolors, orders and removes categories', async () => {
     const { addWordCategory, renameWordCategory, recolorWordCategory, moveWordCategory, removeWordCategory } = await import('./model')
-    let d = addWordCategory(defaultData(), 'Places')
+    let d = addWordCategory(oldBoard(), 'Places')
     d = addWordCategory(d, 'places')
     const last = () => d.words!.at(-1)!
     expect(d.words!.filter((c) => c.name.toLowerCase() === 'places')).toHaveLength(1)

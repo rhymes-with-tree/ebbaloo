@@ -5,6 +5,28 @@ import { SECTIONS, themeOf, type SectionId } from './theme'
 /** Shows a word filling the screen in the page's color (Word Help everywhere). */
 export const BigWord = createContext<(text: string) => void>(() => {})
 
+/** As big as fits: the longest word stays on one line, and all the lines fit the screen's height. */
+export function bigSize(text: string) {
+  const W = Math.min(innerWidth, 900) - 56, H = innerHeight - 56
+  const words = text.split(/\s+/).filter(Boolean)
+  const longest = Math.max(1, ...words.map((w) => w.length))
+  let size = Math.min(140, W / (longest * 0.62))
+  // shrink until the words wrap into lines that fit the height
+  for (; size > 24; size -= 4) {
+    const perLine = Math.max(1, Math.floor(W / (size * 0.62)))
+    let lines = 0
+    for (const para of text.split('\n')) {
+      let cur = 0
+      lines++
+      for (const w of para.split(/\s+/).filter(Boolean)) {
+        if (cur && cur + 1 + w.length > perLine) { lines++; cur = w.length } else cur += (cur ? 1 : 0) + w.length
+      }
+    }
+    if (lines * size * 1.1 <= H) break
+  }
+  return Math.round(size)
+}
+
 /** A tinted page in one section's color, with its title on top and a footer fixed at the bottom. */
 export function Page({ section, title, onBack, footer, children, sub }: {
   section: SectionId; title?: string; onBack?: () => void; footer?: ComponentChildren; children?: ComponentChildren; sub?: ComponentChildren
@@ -21,7 +43,7 @@ export function Page({ section, title, onBack, footer, children, sub }: {
         {sub}
         {children}
         {footer && <footer class="pg-foot">{footer}</footer>}
-        {big !== null && <button class="big-word" onClick={() => setBig(null)}><span>{big}</span></button>}
+        {big !== null && <button class="big-word" style={`font-size:${bigSize(big)}px`} onClick={() => setBig(null)}><span>{big}</span></button>}
       </main>
     </BigWord.Provider>
   )

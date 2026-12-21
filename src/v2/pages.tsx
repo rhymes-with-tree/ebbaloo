@@ -18,6 +18,7 @@ export type Screen =
   | { name: 'toolsFor'; pat?: string }
   | { name: 'events' }
   | { name: 'log'; ev: Ev; isNew: boolean }
+  | { name: 'stim' } | { name: 'stimFull'; id: string }
   | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string } | { name: 'backup' }
   | { name: 'soon'; section: SectionId }
 
@@ -62,7 +63,7 @@ export function Home({ go }: { go: (s: Screen) => void }) {
       <div class="cluster">
         <div class="row3">
           {tile({ id: 'words', go: { name: 'words' }, two: true }, 'mid')}
-          {tile({ id: 'stim', go: soon('stim'), two: true }, 'mid')}
+          {tile({ id: 'stim', go: { name: 'stim' }, two: true }, 'mid')}
           {tile({ id: 'timer', go: soon('timer'), two: true }, 'mid')}
         </div>
       </div>
