@@ -211,7 +211,7 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
 
 function ListEdit({ items, editing, onChange }: { items: string[]; editing: boolean; onChange: (xs: string[]) => void }) {
   const [text, setText] = useState('')
-  if (!editing) return <Stripes cols={1} blocks={items.map((x) => [<div class="row" key={x}><Hold text={x} class="row-main"><span class="row-name">{x}</span></Hold></div>])} />
+  if (!editing) return <Stripes cols={1} blocks={[items.map((x) => <div class="row" key={x}><Hold text={x} class="row-main"><span class="row-name">{x}</span></Hold></div>)]} />
   return (
     <div class="plain">
       {items.map((x, i) => (

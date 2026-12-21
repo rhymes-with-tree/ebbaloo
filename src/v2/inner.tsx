@@ -447,18 +447,16 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
         {editing
           ? <textarea class="field fw-body" rows={4} value={body} autoFocus aria-label="Where I feel it" onInput={(e) => setBody(e.currentTarget.value)} />
           : lines.length
-            ? <Stripes cols={1} blocks={lines.map((x, i) => [<div class="row" key={i}><Hold text={x} class="row-main"><span class="row-name">{x}</span></Hold></div>])} />
+            ? <Stripes cols={1} blocks={[lines.map((x, i) => <div class="row" key={i}><Hold text={x} class="row-main"><span class="row-name">{x}</span></Hold></div>)]} />
             : <button class="plain-add" onClick={() => setEditing(true)}>+ Add</button>}
         {close.length > 0 && <>
           <Bar>CLOSE WORDS</Bar>
-          <Stripes cols={1} blocks={close.map((x) => [
-            <div class="row" key={x}><Hold text={x} class="row-main" onTap={() => go({ name: 'feeling', core, word: x })}><span class="row-name">{x}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>,
-          ])} />
+          <Stripes cols={1} blocks={[close.map((x) => <div class="row" key={x}><Hold text={x} class="row-main" onTap={() => go({ name: 'feeling', core, word: x })}><span class="row-name">{x}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>)]} />
         </>}
       </div>
       <Bar section="tools" right={<button class="bar-link" onClick={() => setPicking(true)}>Change</button>}>TOOLS THAT HELP</Bar>
       {tools.length
-        ? <Stripes cols={1} blocks={tools.map((x) => [<div class="row" key={x.id}><Hold text={x.name} class="row-main" onTap={() => openItem(ctx, x)}><span class="row-name">{x.name}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>])} />
+        ? <Stripes cols={1} blocks={[tools.map((x) => <div class="row" key={x.id}><Hold text={x.name} class="row-main" onTap={() => openItem(ctx, x)}><span class="row-name">{x.name}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>)]} />
         : <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}
       {picking && <PickItems ctx={ctx} kind="tool" title={`${word} · tools`} chosen={note.tools ?? []}
         onToggle={(item, on, r2) => {

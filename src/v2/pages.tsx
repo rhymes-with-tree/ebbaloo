@@ -95,6 +95,8 @@ function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
  * The patterns a page elsewhere in the app is a tool for, shown on that page, with Change to tick patterns
  * from there too (the same link as ticking it on the pattern). compact is one line, for the stim options panel.
  */
+const bySub = (xs: Item[]) => [...xs.reduce((m, x) => m.set(x.sub ?? 'mine', [...(m.get(x.sub ?? 'mine') ?? []), x]), new Map<string, Item[]>()).values()]
+
 export function ForPats({ ctx, thing, compact }: { ctx: Ctx; thing: AppThing; compact?: boolean }) {
   const { r, set } = ctx
   const [open, setOpen] = useState(false)
@@ -611,12 +613,12 @@ export function ToolsFor({ ctx, pat }: { ctx: Ctx; pat?: string }) {
           {mode === 'edit'
             ? <div class="plain">{xs.map((x) => <EditRow key={x.id} item={x} groups={order} ctx={ctx} />)}</div>
             // One column like Triggers; on All tools, the patterns each tool is for sit small on the right.
-            : <Stripes cols={1} blocks={xs.map((x) => [
+            : <Stripes cols={1} blocks={bySub(xs).map((b) => b.map((x) => (
                 <div class="row" key={x.id}>
                   <Hold text={x.name} onTap={() => openItem(ctx, x)} class="row-main"><span class="row-name">{x.name}</span>
                     {!p && <span class="row-small">{r.pats.filter((q) => q.tools.includes(x.id)).map((q) => q.name).join(', ')}</span>}</Hold>
-                </div>,
-              ])} />}
+                </div>
+              )))} />}
         </Fragment>
       ))}
       {p && !tools.length && <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}

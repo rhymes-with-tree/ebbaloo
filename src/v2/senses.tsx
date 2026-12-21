@@ -144,7 +144,7 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
         <Fragment key={k}>
           <Bar>{k.toUpperCase()}</Bar>
           {editing ? <div class="plain">{side(only, k).map(entry)}</div>
-            : <Stripes cols={1} blocks={side(only, k).map((x) => [entry(x)])} />}
+            : <Stripes cols={1} blocks={side(only, k).length ? [side(only, k).map(entry)] : []} />}
         </Fragment>
       ))}
       {adding && <AddSense sense={only} onClose={() => setAdding(false)} onAdd={(x) => { setItems([...s.items, x]); setAdding(false) }} />}
@@ -245,7 +245,7 @@ export function FavList({ data, update, undoable, back, id, extra }: FavProps & 
         }} />
         <button class="x" aria-label={`Delete ${x}`} onClick={() => undoable(removeFavorite(data, id, x, group), `${x} deleted`)}>✕</button>
       </div>))}</div>
-    : <Stripes cols={1} blocks={items.map((x) => [<div class="row" key={x}><Hold text={x} class="row-main"><span class="row-name">{x}</span></Hold></div>])} />
+    : <Stripes cols={1} blocks={[items.map((x) => <div class="row" key={x}><Hold text={x} class="row-main"><span class="row-name">{x}</span></Hold></div>)]} />
   return (
     <Page section="favorites" title={l.name} onBack={back}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
