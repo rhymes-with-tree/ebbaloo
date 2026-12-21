@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import {
-  SOUNDS, getSettings, heartState, isPlaying, nameOf, noiseName, setHeart, setNoise, setVolume, stopAll, toggle, useSound, volOf, type SoundId,
+  SOUNDS, getSettings, heartState, isPlaying, nameOf, noiseName, setBeats, setHeart, setNoise, setVolume, stopAll, toggle, useSound, volOf, type SoundId,
 } from './sound'
 import { Bar, Page, Panel, Stripes } from './ui'
 
@@ -52,9 +52,9 @@ export function SoundPanel({ onClose }: { onClose: () => void }) {
           <div key={s.id} class="snd-row">
             <div class="snd-top"><PlayDot id={s.id} /><span class="snd-name">{nameOf(s.id)}</span><Volume id={s.id} /></div>
             {s.id === 'noise' && <NoiseColor />}
-            {(s.id === 'noise' || s.id === 'heartbeat') && <>
+            {(s.id === 'noise' || s.id === 'heartbeat' || s.id === 'binaural') && <>
               <button class="snd-more" aria-expanded={more === s.id} onClick={() => setMore(more === s.id ? null : s.id)}>{more === s.id ? 'Fewer options' : 'Options'}</button>
-              {more === s.id && <div class="snd-more-body">{s.id === 'noise' ? <NoiseOptions /> : <HeartOptions />}</div>}
+              {more === s.id && <div class="snd-more-body">{s.id === 'noise' ? <NoiseOptions /> : s.id === 'heartbeat' ? <HeartOptions /> : <BeatOptions />}</div>}
             </>}
           </div>
         ))}
@@ -86,6 +86,7 @@ export function SoundPage({ id, back, extra }: { id: SoundId; back: () => void; 
   const [opts, setOpts] = useState(false)
   return (
     <Page section="stim" title={id === 'noise' ? 'Noise' : nameOf(id)} onBack={back}>
+      {id === 'binaural' && <div class="pg-sub">With headphones</div>}
       {id === 'heartbeat' ? <Heart /> : <div class="snd-center"><PlayDot id={id} big />{id === 'noise' && <div class="snd-big-name">{noiseName(settings.noise.color)}</div>}</div>}
       <div class="snd-body">
         {id === 'noise' && <NoiseColor />}
@@ -95,6 +96,7 @@ export function SoundPage({ id, back, extra }: { id: SoundId; back: () => void; 
           {opts && <NoiseOptions />}
         </>}
         {id === 'heartbeat' && <HeartOptions />}
+        {id === 'binaural' && <BeatOptions />}
       </div>
       {extra}
     </Page>
@@ -106,6 +108,14 @@ function NoiseOptions() {
   return <>
     <Slider label="Cutoff" value={settings.noise.cutoff} min={0} max={100} onInput={(v) => setNoise({ cutoff: v })} />
     <Slider label="Swell" value={settings.noise.swell} min={0} max={100} onInput={(v) => setNoise({ swell: v })} />
+  </>
+}
+
+function BeatOptions() {
+  const { settings } = useSound()
+  return <>
+    <Slider label="Speed" value={settings.beats.beat} min={1} max={30} unit=" a sec" onInput={(v) => setBeats({ beat: v })} />
+    <Slider label="Pitch" value={settings.beats.tone} min={100} max={400} unit=" Hz" onInput={(v) => setBeats({ tone: v })} />
   </>
 }
 

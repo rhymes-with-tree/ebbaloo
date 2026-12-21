@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'preact/hooks'
 
-export type SoundId = 'noise' | 'ocean' | 'fan' | 'heartbeat' | 'rain' | 'fire' | 'purr'
+export type SoundId = 'noise' | 'ocean' | 'fan' | 'heartbeat' | 'binaural' | 'rain' | 'fire' | 'purr'
 
 export interface SoundInfo { id: SoundId; name: string; file?: string }
 
@@ -15,23 +15,27 @@ export const SOUNDS: SoundInfo[] = [
   { id: 'ocean', name: 'Ocean' },
   { id: 'fan', name: 'Fan' },
   { id: 'heartbeat', name: 'Heartbeat' },
+  { id: 'binaural', name: 'Binaural beats' },
 ]
 
 export interface NoiseSet { color: number; cutoff: number; swell: number }
 export interface HeartSet { speed: number; depth: number; softness: number; gap: number; ease: boolean; target: number }
-export interface Settings { vol: Partial<Record<SoundId, number>>; noise: NoiseSet; heart: HeartSet }
+/** Binaural beats: a tone in each ear, beat apart. beat is beats a second; tone is the pitch they sit around, in Hz. */
+export interface BeatSet { beat: number; tone: number }
+export interface Settings { vol: Partial<Record<SoundId, number>>; noise: NoiseSet; heart: HeartSet; beats: BeatSet }
 
 const KEY = 'tracker-sound'
 const DEFAULTS: Settings = {
   vol: {},
   noise: { color: 85, cutoff: 100, swell: 0 },
   heart: { speed: 72, depth: 55, softness: 40, gap: 28, ease: false, target: 55 },
+  beats: { beat: 6, tone: 200 },
 }
 
 function loadSettings(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    return { ...DEFAULTS, ...s, noise: { ...DEFAULTS.noise, ...s.noise }, heart: { ...DEFAULTS.heart, ...s.heart } }
+    return { ...DEFAULTS, ...s, noise: { ...DEFAULTS.noise, ...s.noise }, heart: { ...DEFAULTS.heart, ...s.heart }, beats: { ...DEFAULTS.beats, ...s.beats } }
   } catch { return DEFAULTS }
 }
 
@@ -59,6 +63,7 @@ export function setVolume(id: SoundId, v: number) {
   save()
 }
 export function setNoise(n: Partial<NoiseSet>) { settings = { ...settings, noise: { ...settings.noise, ...n } }; live.get('noise')?.update?.(); save() }
+export function setBeats(b: Partial<BeatSet>) { settings = { ...settings, beats: { ...settings.beats, ...b } }; live.get('binaural')?.update?.(); save() }
 export function setHeart(h: Partial<HeartSet>) {
   settings = { ...settings, heart: { ...settings.heart, ...h } }
   if (h.speed !== undefined || h.ease !== undefined) { heartState.bpm = heartState.start = settings.heart.speed; heartState.reached = false }
@@ -129,6 +134,24 @@ function startFan(a: AudioContext, out: GainNode): Live {
   return { gain: out, stop: () => { n.s.stop(); o.stop() } }
 }
 
+/** One tone in the left ear and a slightly higher one in the right; the difference is heard as a slow beat. Needs headphones. */
+function startBinaural(a: AudioContext, out: GainNode): Live {
+  const soft = a.createGain(); soft.gain.value = 0.35; soft.connect(out)
+  const side = (pan: number) => {
+    const o = a.createOscillator(), p = a.createStereoPanner()
+    p.pan.value = pan; o.connect(p).connect(soft); o.start()
+    return o
+  }
+  const l = side(-1), r = side(1)
+  const update = () => {
+    const { beat, tone } = settings.beats
+    l.frequency.setTargetAtTime(tone - beat / 2, a.currentTime, 0.1)
+    r.frequency.setTargetAtTime(tone + beat / 2, a.currentTime, 0.1)
+  }
+  update()
+  return { gain: out, update, stop: () => { l.stop(); r.stop() } }
+}
+
 function startHeart(a: AudioContext, out: GainNode): Live {
   let on = true, timer = 0
   heartState.bpm = heartState.start = settings.heart.speed
@@ -164,7 +187,7 @@ export function play(id: SoundId) {
   const a = ctx()
   const out = a.createGain(); out.gain.value = volOf(id); out.connect(a.destination)
   const l = id === 'noise' ? startNoise(a, out) : id === 'ocean' ? startOcean(a, out) : id === 'fan' ? startFan(a, out)
-    : id === 'heartbeat' ? startHeart(a, out) : startFile(a, out, id)
+    : id === 'heartbeat' ? startHeart(a, out) : id === 'binaural' ? startBinaural(a, out) : startFile(a, out, id)
   live.set(id, l)
   emit()
 }
