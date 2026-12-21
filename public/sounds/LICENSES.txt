@@ -34,3 +34,5 @@ App copies (public/sounds/*.m4a): further adapted for looping. Ends trimmed,
 level evened out (light compression and gain), last 3 s crossfaded into the
 start so each loops without a gap, re-encoded as 96 kbps AAC. purr.m4a is
 shared under CC BY-SA 4.0.
+Update: fire.m4a now uses only the first 44 s (a stray sound near 47 s cut);
+purr.m4a loops the clean 9.6-18.4 s stretch (a dropout at 7 s cut).
