@@ -11,7 +11,7 @@ rain.m4a
   Author:  valvalion
   License: CC BY 3.0 — https://creativecommons.org/licenses/by/3.0/
   Source:  https://commons.wikimedia.org/wiki/File:Falling_Rain_SFX_1_2016-11-19.oga
-  Adapted: the 6:50-8:20 stretch, level raised, ends crossfaded into a loop.
+  Adapted: the 1:53-2:44 stretch (no knocks or rumble), level evened, ends crossfaded into a loop.
   (Replaces "Rain on leaves" (creaks, footsteps) and "Calm rain" (squeaks).)
 
 fire.m4a  (from originals/Campfire_sound_ambience.ogg)
@@ -37,3 +37,5 @@ start so each loops without a gap, re-encoded as 96 kbps AAC. purr.m4a is
 shared under CC BY-SA 4.0.
 Update: fire.m4a now uses only the first 44 s (a stray sound near 47 s cut);
 purr.m4a loops the clean 9.6-18.4 s stretch (a dropout at 7 s cut).
+Update 2: fire and purr levels evened out over time (slow gain riding) so the
+loop no longer swells and drops.
