@@ -13,7 +13,7 @@ export interface SoundInfo { id: SoundId; name: string; file?: string; credit?: 
 /** Recordings are listed only once their files are in public/sounds (see public/sounds/CREDITS.md). */
 export const SOUNDS: SoundInfo[] = [
   { id: 'noise', name: 'Noise' },
-  { id: 'rain', name: 'Rain', file: 'rain.m4a', credit: { title: 'Rain on leaves', by: 'Gravity Sound', lic: 'CC BY 4.0', url: 'https://commons.wikimedia.org/wiki/File:Rain_on_leaves_(Gravity_Sound).wav' } },
+  { id: 'rain', name: 'Rain', file: 'rain.m4a', credit: { title: 'Calm rain', by: 'Zuvji', lic: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:Calm_rain.wav' } },
   { id: 'ocean', name: 'Ocean' },
   { id: 'fan', name: 'Fan' },
   { id: 'heartbeat', name: 'Heartbeat' },
