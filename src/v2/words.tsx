@@ -25,10 +25,26 @@ function NumberRow({ ws }: { ws: Word[] }) {
   )
 }
 
+const CLOSED = 'tracker-words-closed'
+const readClosed = (): string[] => { try { return JSON.parse(localStorage.getItem(CLOSED) ?? '[]') } catch { return [] } }
+
 export function WordHelp({ data, update, undoable, back }: { data: Data; update: (d: Data) => void; undoable: (d: Data, t: string) => void; back: () => void }) {
   const cats = data.words ?? []
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [closed, setClosed] = useState(readClosed)
+  const [newGroup, setNewGroup] = useState('')
+  const flip = (id: string) => {
+    const next = closed.includes(id) ? closed.filter((x) => x !== id) : [...closed, id]
+    setClosed(next)
+    localStorage.setItem(CLOSED, JSON.stringify(next))
+  }
+  const addGroup = () => {
+    const n = newGroup.trim()
+    if (!n) return
+    update(addWordCategory(data, n.charAt(0).toUpperCase() + n.slice(1).toLowerCase()))
+    setNewGroup('')
+  }
   const footer = editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
     : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>
   return (
@@ -41,7 +57,7 @@ export function WordHelp({ data, update, undoable, back }: { data: Data; update:
               ? <div class="bar"><input class="bar-input" value={c.name.toUpperCase()} aria-label="Group name"
                   onChange={(e) => update(renameWordCategory(data, c.id, e.currentTarget.value))} />
                   <button class="bar-link" onClick={() => undoable(removeWordCategory(data, c.id), `${c.name} deleted`)} aria-label={`Delete ${c.name}`}>✕</button></div>
-              : <Bar>{c.name.toUpperCase()}</Bar>}
+              : <Bar onClick={() => flip(c.id)} right={<span class="bar-fold" aria-hidden="true">{closed.includes(c.id) ? '▸' : '▾'}</span>}>{c.name.toUpperCase()}</Bar>}
             {editing
               ? <div class="plain">{c.words.map((w, i) => (
                 <div class="row edit" key={w.id}>
@@ -54,13 +70,17 @@ export function WordHelp({ data, update, undoable, back }: { data: Data; update:
                   <button class="x" onClick={() => undoable(removeWord(data, c.id, w.id), `${w.text} deleted`)} aria-label={`Delete ${w.text}`}>✕</button>
                 </div>
               ))}</div>
-              : <>
+              : !closed.includes(c.id) && <>
                 {nums.length > 0 && <NumberRow ws={nums} />}
                 {rest.length > 0 && <div class="big-btns">{rest.map((w) => <WordBtn key={w.id} w={w} />)}</div>}
               </>}
           </Fragment>
         )
       })}
+      {editing && <form class="bar new-group" onSubmit={(e) => { e.preventDefault(); addGroup() }}>
+        <input class="bar-input" value={newGroup} placeholder="NEW GROUP" aria-label="New group name" onInput={(e) => setNewGroup(e.currentTarget.value)} />
+        <button class="bar-link" disabled={!newGroup.trim()} aria-label="Add group">+ Add</button>
+      </form>}
       {adding && <AddPanel title="Add a word" groups={cats.map((c) => c.name.toUpperCase())} onClose={() => setAdding(false)}
         onAdd={(text, group) => {
           let d = data

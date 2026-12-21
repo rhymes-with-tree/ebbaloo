@@ -324,3 +324,6 @@
 .bullseye, .wheel, .radar { user-select: none; -webkit-user-select: none; }
 .sense-edit .edit-name { flex: 1 1 calc(100% - 34px); }
 .sense-trig { margin: 0 0 4px 4px; }
+.bar-fold { font-size: 16px; line-height: 1; }
+.new-group { opacity: .8; margin-top: 18px; }
+.new-group .bar-input::placeholder { color: rgba(255,255,255,.75); }
