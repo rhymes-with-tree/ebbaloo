@@ -118,8 +118,8 @@ export function WordHelp({ data, update, undoable, back, go }: { data: Data2; up
     <Page section="words" onBack={back} footer={footer}>
       {runs.map((run) => {
         if (Array.isArray(run)) return (
-          <div class="word-links" key={run.join()} style={`grid-template-columns:repeat(${run.length},1fr)`}>
-            {run.map((id) => <button key={id} style={`background:${LINKS[id].color}`} onClick={() => go(LINKS[id].to)}>{LINKS[id].name} ›</button>)}
+          <div class="word-links" key={run.join()}>
+            {run.map((id) => <button key={id} onClick={() => go(LINKS[id].to)}>{LINKS[id].name}</button>)}
           </div>
         )
         const i = order.indexOf(run)

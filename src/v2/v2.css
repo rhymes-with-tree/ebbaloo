@@ -350,8 +350,8 @@
 .pg .motto-done, .home .motto-done { display: block; margin: 6px 0 0 auto; background: #5E5D62; color: #fff; border: 0; border-radius: 10px; min-height: 40px; padding: 0 18px; font-family: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
 .undo-bar .undo-x { border: 0; padding: 0 6px; min-width: 40px; font-size: 18px; margin-left: -8px; }
 .pg-title .title-hold { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: default; position: relative; }
-.word-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 18px 16px 0; }
-.pg .word-links button { min-height: 52px; border: 0; border-radius: 14px; color: #fff; font-size: 20px; cursor: pointer; }
+.word-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 22px; margin: 12px 16px 0; }
+.pg .word-links button { min-height: 40px; border: 0; background: none; color: var(--c); font-size: 18px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 0; }
 .type-box { font: inherit; font-size: 22px; resize: none; margin-bottom: 10px; }
 .undo-bar > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-for { background: #fff; border: 2px solid #4E7A80; color: #4E7A80; border-radius: 10px; font: inherit; font-size: 16px; padding: 4px 12px; min-height: 40px; max-width: 60%; text-align: right; cursor: pointer; }
@@ -359,3 +359,6 @@
 .stim-panel .panel, .stim-full .panel { color: #343730; }
 .bar.link-edit { margin-top: 14px; }
 .bar.link-edit .bar-link:disabled, .bar .bar-link:disabled { opacity: .35; }
+/* Word Help, option A: soft plum tiles with no outlines, a little shorter. */
+.big-btn.word { border: 0; background: color-mix(in srgb, var(--c) 22%, #fff); min-height: 50px; padding: 4px 8px; }
+.num { min-height: 46px; }
