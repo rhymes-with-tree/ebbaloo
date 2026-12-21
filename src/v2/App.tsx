@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Backup } from '../app'
 import { SENSE_NAMES } from './extras'
 import { FavList, FavShelf, SensoryPage, sensoryOf } from './senses'
-import { Bullseye, ExercisePage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
+import { Bullseye, ExercisePage, FeelingPage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
 import { StimFull, StimHome } from './stim'
 import { WordHelp } from './words'
 import { SoundPage } from './sounds'
@@ -110,6 +110,7 @@ export function App() {
       case 'practiceToday': return <PracticeToday ctx={ctx} />
       case 'exercise': return <ExercisePage key={screen.id} ctx={ctx} id={screen.id} />
       case 'feelings': return <FeelingsPage ctx={ctx} />
+      case 'feeling': return <FeelingPage key={screen.core + screen.word} ctx={ctx} core={screen.core} word={screen.word} />
       case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); back() }} /></div>
     }
   })()

@@ -28,7 +28,7 @@ export type Screen =
   | { name: 'timer' } | { name: 'routines' } | { name: 'routine'; id: string } | { name: 'meals' } | { name: 'sleep' }
   | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string } | { name: 'backup' }
   | { name: 'values' } | { name: 'valueSort' } | { name: 'bullseye' }
-  | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' }
+  | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' } | { name: 'feeling'; core: string; word: string }
   | { name: 'soon'; section: SectionId }
 
 export interface Ctx {
@@ -485,7 +485,7 @@ export function PatPage({ ctx, id }: { ctx: Ctx; id: string }) {
 }
 
 /** A panel to tick items of one kind, grouped like their page, with a box to add a new one. */
-function PickItems({ ctx, kind, title, chosen, first, onToggle, onClose }: {
+export function PickItems({ ctx, kind, title, chosen, first, onToggle, onClose }: {
   ctx: Ctx; kind: Kind; title: string; chosen: string[]; first?: { label: string; ids: string[] }
   onToggle: (item: Item, on: boolean, r?: Redesign) => void; onClose: () => void
 }) {

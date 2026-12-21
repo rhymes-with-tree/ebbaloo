@@ -106,13 +106,24 @@ export function thisWeek(now = new Date()): string[] {
 
 // ---------- Feelings Wheel ----------
 
-export const WHEEL: { core: string; color: string; words: string[] }[] = [
-  { core: 'Happy', color: '#D4A957', words: ['Proud', 'Playful', 'Content', 'Hopeful', 'Excited', 'Grateful'] },
-  { core: 'Sad', color: '#6C7FA0', words: ['Lonely', 'Hurt', 'Tired', 'Empty', 'Disappointed', 'Grieving'] },
-  { core: 'Scared', color: '#8A6A9C', words: ['Anxious', 'Unsafe', 'Overloaded', 'Worried', 'Nervous', 'Panicky'] },
-  { core: 'Angry', color: '#B5523F', words: ['Frustrated', 'Annoyed', 'Jealous', 'Furious', 'Resentful', 'Irritated'] },
-  { core: 'Calm', color: '#7FA47A', words: ['Peaceful', 'Safe', 'Rested', 'Settled', 'Relaxed', 'Cozy'] },
-  { core: 'Surprised', color: '#C97F45', words: ['Confused', 'Amazed', 'Startled', 'Shocked', 'Curious', 'Stunned'] },
+/**
+ * Eight core feelings. Each has six columns of words that go from a little (inside) to a lot (outside),
+ * so the wheel shows how strong a feeling is as well as which one.
+ */
+export type Strengths = [little: string, some: string, lot: string]
+export const WHEEL: { core: string; color: string; cols: Strengths[] }[] = [
+  { core: 'Happy', color: '#D4A957', cols: [['Pleased', 'Glad', 'Thrilled'], ['Content', 'Cheerful', 'Joyful'], ['Hopeful', 'Optimistic', 'Inspired'], ['Playful', 'Silly', 'Giddy'], ['Grateful', 'Thankful', 'Moved'], ['Proud', 'Confident', 'Triumphant']] },
+  { core: 'Sad', color: '#6C7FA0', cols: [['Down', 'Low', 'Hopeless'], ['Lonely', 'Isolated', 'Abandoned'], ['Let down', 'Disappointed', 'Crushed'], ['Tired', 'Drained', 'Empty'], ['Hurt', 'Wounded', 'Heartbroken'], ['Wistful', 'Sorrowful', 'Grieving']] },
+  { core: 'Scared', color: '#8A6A9C', cols: [['Uneasy', 'Nervous', 'Panicky'], ['Unsure', 'Worried', 'Dreading'], ['Tense', 'Anxious', 'Terrified'], ['Watchful', 'Unsafe', 'Threatened'], ['Jittery', 'Overloaded', 'Overwhelmed'], ['Shy', 'Insecure', 'Helpless']] },
+  { core: 'Angry', color: '#B5523F', cols: [['Bugged', 'Frustrated', 'Furious'], ['Annoyed', 'Fed up', 'Raging'], ['Irritated', 'Cross', 'Livid'], ['Bothered', 'Resentful', 'Hostile'], ['Peeved', 'Jealous', 'Bitter'], ['Grumpy', 'Mad', 'Exploding']] },
+  { core: 'Calm', color: '#7FA47A', cols: [['Okay', 'Settled', 'Serene'], ['Rested', 'Relaxed', 'Peaceful'], ['Comfy', 'Cozy', 'Snug'], ['Safe', 'Secure', 'Protected'], ['Steady', 'Grounded', 'Centered'], ['Quiet', 'Still', 'Tranquil']] },
+  { core: 'Surprised', color: '#C97F45', cols: [['Puzzled', 'Confused', 'Bewildered'], ['Curious', 'Interested', 'Fascinated'], ['Startled', 'Jumpy', 'Shocked'], ['Wowed', 'Amazed', 'Astonished'], ['Distracted', 'Disoriented', 'Lost'], ['Jolted', 'Stunned', 'Speechless']] },
+  { core: 'Ashamed', color: '#9C7A8A', cols: [['Awkward', 'Embarrassed', 'Humiliated'], ['Bashful', 'Exposed', 'Mortified'], ['Sheepish', 'Guilty', 'Remorseful'], ['Small', 'Inadequate', 'Worthless'], ['Clumsy', 'Foolish', 'Ridiculed'], ['Left out', 'Rejected', 'Excluded']] },
+  { core: 'Disgusted', color: '#7C8A4E', cols: [['Put off', 'Grossed out', 'Revolted'], ['Icky', 'Repelled', 'Sickened'], ['Critical', 'Judgmental', 'Appalled'], ['Squeamish', 'Queasy', 'Nauseated'], ['Meh', 'Disdainful', 'Loathing'], ['Hesitant', 'Avoidant', 'Horrified']] },
 ]
+/** The column a word sits in, so its page can show the words close to it. */
+export const wordCol = (core: string, word: string) => WHEEL.find((w) => w.core === core)?.cols.find((c) => c.includes(word))
+/** What someone notes about one feeling word: where they feel it, and the tools that help. Keyed core:word. */
+export interface FeelingNote { body?: string; tools?: string[] }
 export interface FeelingLog { id: string; at: string; word: string; core: string }
 export const dayOf = (iso: string) => ymd(new Date(iso))
