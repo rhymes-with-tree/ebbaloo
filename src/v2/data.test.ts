@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultData, type Data } from '../model'
-import { addItem, addPat, countThisMonth, didntHelp, migrate, patsOf, removeItem, removePat, setLink, stripes, withRedesign, type Redesign } from './data'
+import { IN_APP, addItem, addPat, countThisMonth, didntHelp, emptyRedesign, linkTool, migrate, patsOf, removeItem, removePat, setLink, stripes, withRedesign, type Redesign } from './data'
 
 describe('migrate', () => {
   it('starts a new person with starter lists and no patterns or events', () => {
@@ -108,5 +108,17 @@ describe("tools that didn't help", () => {
     expect(didntHelp(r, x.id)).toBe(true)
     r = { ...r, events: [...r.events, { id: 'b', at: '2026-12-02T00:00:00Z', scan: [], triggers: [], symptoms: [], tools: [{ id: x.id, eff: 'some' }] }] }
     expect(didntHelp(r, x.id)).toBe(false)
+  })
+})
+
+describe('tools from elsewhere in the app', () => {
+  it('makes one tool per page and finds it again', () => {
+    const r0 = emptyRedesign()
+    const [r1, a] = linkTool(r0, 'Breathe', { name: 'stimFull', id: 'breathe' })
+    const [r2, b] = linkTool(r1, 'Breathe again', { name: 'stimFull', id: 'breathe' })
+    expect(b.id).toBe(a.id)
+    expect(r2.items.length).toBe(r0.items.length + 1)
+    expect(a).toMatchObject({ kind: 'tool', group: IN_APP, link: { name: 'stimFull', id: 'breathe' } })
+    expect(linkTool(r2, 'Spin', { name: 'stimFull', id: 'spin' })[1].id).not.toBe(a.id)
   })
 })

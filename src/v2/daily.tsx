@@ -6,7 +6,7 @@ import {
   MEAL_GROUPS, NEED_GROUPS, QUALITY, defaultMeals, defaultRoutines, defaultSleep, defaultTimer, today,
   type Meal, type Night, type Quality, type Routine, type SleepLists,
 } from './extras'
-import type { Ctx } from './pages'
+import { ForPats, type Ctx } from './pages'
 import { isPlaying, playDeepBrown, stop } from './sound'
 import { SECTIONS } from './theme'
 import { fmt, leftNow, prepare, reset, startPause, useTimer } from './timer'
@@ -96,6 +96,7 @@ export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
           return <button key={s.id} class={`stone${isDone ? ' done' : ''}${cur ? ' cur' : ''}`} style={`left:${pos[k][0]}%;top:${pos[k][1]}px`} onClick={() => tap(s.id)}>{s.name}</button>
         })}
       </div>
+      <ForPats ctx={ctx} link={{ name: 'routine', id: rt.id }} />
     </Page>
   )
 }

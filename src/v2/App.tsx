@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Backup } from '../app'
-import { FavList, FavShelf, SensoryPage } from './senses'
+import { FavList, FavShelf, SensoryPage, sensoryOf } from './senses'
 import { Bullseye, ExercisePage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
 import { StimFull, StimHome } from './stim'
 import { WordHelp } from './words'
@@ -63,7 +63,7 @@ export function App() {
     history.replaceState(null, '')
     setStack([...stack.slice(0, -1), { name: 'events' }])
   }
-  const ctx: Ctx = { r: data.redesign, set: setR, go, back }
+  const ctx: Ctx = { r: data.redesign, set: setR, go, back, app: { favs: data.favorites, sensory: sensoryOf(data.redesign, data) } }
   const screen = stack[stack.length - 1]
   const undoable = (d: Data, text: string) => { update(d); setUndo({ text, before: data, at: Date.now() }) }
 
