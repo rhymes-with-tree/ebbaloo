@@ -70,6 +70,20 @@ export function setHeart(h: Partial<HeartSet>) {
   save()
 }
 
+/** Puts a sound's volume and options back to how they started. */
+export function resetSound(id: SoundId) {
+  const { [id]: _, ...vol } = settings.vol
+  settings = {
+    ...settings, vol,
+    ...(id === 'noise' ? { noise: DEFAULTS.noise } : id === 'heartbeat' ? { heart: DEFAULTS.heart } : id === 'binaural' ? { beats: DEFAULTS.beats } : {}),
+  }
+  const l = live.get(id)
+  if (l && ac) l.gain.gain.setTargetAtTime(volOf(id), ac.currentTime, 0.05)
+  l?.update?.()
+  if (id === 'heartbeat') { heartState.bpm = heartState.start = settings.heart.speed; heartState.reached = false }
+  save()
+}
+
 /** Must run inside a tap, so iPhone lets the sound start. */
 function ctx() {
   ac ??= new AudioContext()

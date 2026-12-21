@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import {
-  SOUNDS, getSettings, heartState, isPlaying, nameOf, noiseName, setBeats, setHeart, setNoise, setVolume, stopAll, toggle, useSound, volOf, type SoundId,
+  SOUNDS, getSettings, heartState, isPlaying, nameOf, noiseName, resetSound, setBeats, setHeart, setNoise, setVolume, stopAll, toggle, useSound, volOf, type SoundId,
 } from './sound'
 import { Bar, Page, Panel, Stripes } from './ui'
 
@@ -54,7 +54,8 @@ export function SoundPanel({ onClose }: { onClose: () => void }) {
             {s.id === 'noise' && <NoiseColor />}
             {(s.id === 'noise' || s.id === 'heartbeat' || s.id === 'binaural') && <>
               <button class="snd-more" aria-expanded={more === s.id} onClick={() => setMore(more === s.id ? null : s.id)}>{more === s.id ? 'Fewer options' : 'Options'}</button>
-              {more === s.id && <div class="snd-more-body">{s.id === 'noise' ? <NoiseOptions /> : s.id === 'heartbeat' ? <HeartOptions /> : <BeatOptions />}</div>}
+              {more === s.id && <div class="snd-more-body">{s.id === 'noise' ? <NoiseOptions /> : s.id === 'heartbeat' ? <HeartOptions /> : <BeatOptions />}
+                <button class="sp-reset" onClick={() => resetSound(s.id)}>Reset</button></div>}
             </>}
           </div>
         ))}
@@ -97,6 +98,7 @@ export function SoundPage({ id, back, extra }: { id: SoundId; back: () => void; 
         </>}
         {id === 'heartbeat' && <HeartOptions />}
         {id === 'binaural' && <BeatOptions />}
+        <button class="sp-reset" onClick={() => resetSound(id)}>Reset</button>
       </div>
       {extra}
     </Page>
