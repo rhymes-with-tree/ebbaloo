@@ -3,7 +3,7 @@ export const SECTIONS = {
   scan: { name: 'Scan', color: '#5B728C', tint: '#E1E7EE' },
   triggers: { name: 'Triggers', color: '#A66A3A', tint: '#F1E6DD' },
   symptoms: { name: 'Symptoms', color: '#985F58', tint: '#F2E4E1' },
-  patterns: { name: 'Patterns', color: '#5E5D62', tint: '#E9E8EB' },
+  patterns: { name: 'Patterns and Conditions', color: '#5E5D62', tint: '#E9E8EB' },
   tools: { name: 'Tools', color: '#56705F', tint: '#E4EAE5' },
   events: { name: 'Event Log', color: '#58938C', tint: '#E2EFED' },
   words: { name: 'Word Help', color: '#7A4E68', tint: '#EFE4EA' },

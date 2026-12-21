@@ -494,6 +494,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   const { r, set, back } = ctx
   const [e, setE] = useState(start)
   const [picking, setPicking] = useState<Kind | null>(null)
+  const [saving, setSaving] = useState(false)
   const pat = e.pat ? r.pats.find((p) => p.id === e.pat) : undefined
   const name = (id: string) => nameOf(r, id) ?? 'Deleted'
   const ids = (k: Kind) => k === 'scan' ? e.scan : k === 'trigger' ? e.triggers : k === 'symptom' ? e.symptoms.map((s) => s.id) : e.tools.map((t) => t.id)
@@ -561,7 +562,19 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
       <Bar section="events">NOTE</Bar>
       <textarea class="field note" rows={3} value={e.note ?? ''} aria-label="Note" onInput={(ev) => setE({ ...e, note: ev.currentTarget.value })} />
 
+      {(e.symptoms.length + e.triggers.length + e.tools.length > 0) && <button class="plain-add save-pat" onClick={() => setSaving(true)}>Save as a pattern</button>}
       {!isNew && <button class="plain-delete" onClick={() => onDelete(e)}>Delete</button>}
+
+      {saving && <AddPanel title="Save as a pattern" onClose={() => setSaving(false)} onAdd={(nm) => {
+        // A pattern keeps what happened (symptoms, triggers, tools) without the date; one with the same name gets them added.
+        const have = r.pats.find((p) => p.name.trim().toLowerCase() === nm.trim().toLowerCase())
+        const [r2, p0] = have ? [r, have] : addPat(r, nm)
+        const join = (a: string[], b: string[]) => [...a, ...b.filter((x) => !a.includes(x))]
+        const p1 = { ...p0, triggers: join(p0.triggers, e.triggers), symptoms: join(p0.symptoms, e.symptoms.map((s) => s.id)), tools: join(p0.tools, e.tools.map((t) => t.id)) }
+        set({ ...r2, pats: r2.pats.map((p) => p.id === p1.id ? p1 : p) }, `Saved as ${p1.name}`)
+        setE({ ...e, pat: p1.id })
+        setSaving(false)
+      }} />}
 
       {picking && <PickItems ctx={{ ...ctx, set }} kind={picking} title={SECTIONS[KIND_SECTION[picking]].name} chosen={ids(picking)}
         first={pat && picking !== 'scan' ? { label: `FOR ${pat.name.toUpperCase()}`, ids: pat[patField(picking as LinkKind)] } : undefined}

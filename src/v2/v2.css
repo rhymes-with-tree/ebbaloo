@@ -334,3 +334,4 @@
 .wheel { -webkit-touch-callout: none; }
 .fw-core { transition: filter .5s; }
 .fw-core.held { filter: brightness(.8); transition: filter .5s linear; }
+.save-pat { display: block; margin: 24px auto 0; }
