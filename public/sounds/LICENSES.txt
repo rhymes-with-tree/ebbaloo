@@ -1,0 +1,36 @@
+Stim Support sounds — sources and licences
+==========================================
+
+All three come from Wikimedia Commons. Originals are in originals/ unchanged.
+The .m4a files are edited copies (decoded, 1.5 s fade in and fade out,
+re-encoded as 96 kbps AAC); none of them needed trimming, as all are under
+90 s. That edit has to be credited as a change ("adapted") under CC BY / BY-SA.
+
+rain.m4a  (from originals/Rain_on_leaves_(Gravity_Sound).wav)
+  Title:   Rain on leaves
+  Author:  Gravity Sound (https://www.gravitysound.studio/)
+  License: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+  Source:  https://commons.wikimedia.org/wiki/File:Rain_on_leaves_(Gravity_Sound).wav
+  Credit line: "Rain on leaves" by Gravity Sound, CC BY 4.0, adapted (fades, AAC)
+
+fire.m4a  (from originals/Campfire_sound_ambience.ogg)
+  Title:   Campfire sound ambience
+  Author:  Glaneur de sons (Freesound user)
+  License: CC BY 3.0 — https://creativecommons.org/licenses/by/3.0/
+  Source:  https://commons.wikimedia.org/wiki/File:Campfire_sound_ambience.ogg
+           (originally https://freesound.org/people/Glaneur%20de%20sons/sounds/29727/)
+  Credit line: "Campfire sound ambience" by Glaneur de sons, CC BY 3.0, adapted (fades, AAC)
+
+purr.m4a  (from originals/Cats_Purring_-_Katzenschnurren.ogg)
+  Title:   Bachgasse Wiki Lina Gebhardt and Anna Muck Cats Purring - Katzenschnurren
+  Author:  Mrs.Better (Wikimedia Commons user)
+  License: CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/
+  Source:  https://commons.wikimedia.org/wiki/File:Bachgasse_Wiki_Lina_Gebhardt_and_Anna_Muck_Cats_Purring_-_Katzenschnurren.ogg
+  Credit line: "Cats Purring – Katzenschnurren" by Mrs.Better, CC BY-SA 4.0, adapted (fades, AAC)
+  Note: ShareAlike means the edited purr.m4a must also be shared under CC BY-SA 4.0
+        (this covers the sound file itself, not the rest of the app).
+
+App copies (public/sounds/*.m4a): further adapted for looping. Ends trimmed,
+level evened out (light compression and gain), last 3 s crossfaded into the
+start so each loops without a gap, re-encoded as 96 kbps AAC. purr.m4a is
+shared under CC BY-SA 4.0.
