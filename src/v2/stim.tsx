@@ -1,7 +1,6 @@
-import { Fragment } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { STIMS, type Opts, type Stim } from './stims'
-import { Bar, Page } from './ui'
+import { Page } from './ui'
 import { HearList, SoundButton } from './sounds'
 import type { SoundId } from './sound'
 
@@ -53,19 +52,14 @@ export const optsFor = (saved: Record<string, Opts> | undefined, s: Stim): Opts 
 export function StimHome({ saved, open, openSound, back }: { saved?: Record<string, Opts>; open: (id: string) => void; openSound: (id: SoundId) => void; back: () => void }) {
   return (
     <Page section="stim" onBack={back}>
-      {(['WATCH', 'DO'] as const).map((g) => (
-        <Fragment key={g}>
-          <Bar>{g}</Bar>
-          <div class="stim-tiles">
-            {STIMS.filter((s) => s.group === g).map((s) => (
-              <button key={s.id} class="stim-tile" onClick={() => open(s.id)} aria-label={s.name}>
-                <StimCanvas stim={s} opts={optsFor(saved, s)} tile />
-                <span>{s.name}</span>
-              </button>
-            ))}
-          </div>
-        </Fragment>
-      ))}
+      <div class="stim-tiles first">
+        {STIMS.map((s) => (
+          <button key={s.id} class="stim-tile" onClick={() => open(s.id)} aria-label={s.name}>
+            <StimCanvas stim={s} opts={optsFor(saved, s)} tile />
+            <span>{s.name}</span>
+          </button>
+        ))}
+      </div>
       <HearList open={openSound} />
     </Page>
   )

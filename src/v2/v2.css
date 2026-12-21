@@ -339,3 +339,4 @@
 .motto, .motto-form { flex: 1; min-width: 0; }
 .home .motto { background: none; border: 0; padding: 4px 6px; min-height: 52px; text-align: left; font-family: inherit; font-weight: 800; font-size: 28px; line-height: 1.1; color: #5E5D62; cursor: text; overflow-wrap: anywhere; }
 .home .motto-in { width: 100%; box-sizing: border-box; border: 2px solid #C9C6BE; border-radius: 12px; background: #fff; }
+.stim-tiles.first { margin-top: 4px; }
