@@ -56,7 +56,7 @@ const PAGES: [SectionId, Screen][] = [
 function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
   const { r, app } = ctx
   return ([
-    ['sensory', 'SENSORY · SEEK', app.sensory.items.filter((x) => x.side === 'seek').map((x) => ({ name: x.name, link: { name: 'senses' }, sense: x.id }))],
+    ['sensory', 'SENSORY · SEEK', app.sensory.items.filter((x) => x.side === 'seek').map((x) => ({ name: x.name, link: { name: 'sense', id: x.sense }, sense: x.id }))],
     ['practice', 'PRACTICE EXERCISES', (r.practice?.exs ?? []).map((x) => ({ name: x.name, link: { name: 'exercise', id: x.id } }))],
     ['stim', 'STIM SUPPORT', [...STIMS.map((x) => ({ name: x.name, link: { name: 'stimFull', id: x.id } })), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
     ['routines', 'ROUTINES', routinesOf(r).map((x) => ({ name: x.name, link: { name: 'routine', id: x.id } }))],
@@ -86,7 +86,7 @@ function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
     return linkTool(r1, t.name, t.link)
   }
   const named = r.items.find((x) => x.kind === 'tool' && x.name.toLowerCase() === t.name.toLowerCase())
-  const item: Item = named ?? { id: newId(), kind: 'tool', name: t.name, group: 'SENSORY', sub: 'sensory', link: { name: 'senses' } }
+  const item: Item = named ?? { id: newId(), kind: 'tool', name: t.name, group: 'SENSORY', sub: 'sensory', link: t.link }
   const sensory = { ...app.sensory, items: app.sensory.items.map((y) => y.id === t.sense ? { ...y, tool: item.id } : y) }
   return [{ ...r, items: named ? r.items : [...r.items, item], sensory }, item]
 }

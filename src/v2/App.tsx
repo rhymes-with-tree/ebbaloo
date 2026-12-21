@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Backup } from '../app'
+import { SENSE_NAMES } from './extras'
 import { FavList, FavShelf, SensoryPage, sensoryOf } from './senses'
 import { Bullseye, ExercisePage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
 import { StimFull, StimHome } from './stim'
@@ -98,7 +99,7 @@ export function App() {
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
           go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
       case 'senses': return <SensoryPage ctx={ctx} data={data} />
-      case 'sense': return <SensoryPage ctx={ctx} data={data} />
+      case 'sense': return <SensoryPage key={screen.id} ctx={ctx} data={data} only={SENSE_NAMES.find((n) => n === screen.id)} />
       case 'favorites': return <FavShelf data={data} update={update} undoable={undoable} back={back} open={(id) => go({ name: 'favorite', id })} />
       case 'favorite': return <FavList key={screen.id} id={screen.id} data={data} update={update} undoable={undoable} back={back}
         extra={<ForPats ctx={ctx} thing={{ name: data.favorites.find((x) => x.id === screen.id)?.name ?? '', link: { name: 'favorite', id: screen.id } }} />} />

@@ -77,13 +77,12 @@ function Radar({ levels, onPick, onSet }: { levels: Record<SenseName, number>; o
 }
 
 /** Profile shape on top; one bar per sense with what it seeks and avoids. */
-export function SensoryPage({ ctx, data }: { ctx: Ctx; data: Data2 }) {
+export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?: SenseName }) {
   const { r, set, go, back } = ctx
   const s = sensoryOf(r, data)
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   const snd = useSound()
-  const refs = useRef<Record<string, HTMLDivElement | null>>({})
   const save = (next: Sensory, undo?: string, items = r.items) => set({ ...r, items, sensory: next }, undo)
   const setItems = (items: SenseEntry[], undo?: string) => save({ ...s, items }, undo)
 
@@ -124,43 +123,60 @@ export function SensoryPage({ ctx, data }: { ctx: Ctx; data: Data2 }) {
     )
   }
 
-  return (
-    <Page section="sensory" onBack={back}
+  const level = (n: SenseName) => (
+    <span class="sense-level">
+      <button aria-label={`Less sensitive to ${n}`} onClick={() => save({ ...s, levels: { ...s.levels, [n]: Math.max(0, s.levels[n] - 1) } })}>−</button>
+      <button aria-label={`More sensitive to ${n}`} onClick={() => save({ ...s, levels: { ...s.levels, [n]: Math.min(4, s.levels[n] + 1) } })}>+</button>
+    </span>
+  )
+  const side = (n: SenseName, k: Side) => s.items.filter((x) => x.sense === n && x.side === k)
+
+  // One sense: its Seek and Avoid side by side.
+  if (only) return (
+    <Page section="sensory" title={only} onBack={back}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
         : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>}>
-      <Radar levels={s.levels} onPick={(n) => refs.current[n]?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+      {editing && <Bar right={level(only)}>HOW SENSITIVE</Bar>}
+      <div class="seek-avoid one">
+        <div><b>SEEK</b>{side(only, 'seek').map(entry)}</div>
+        <div><b>AVOID</b>{side(only, 'avoid').map(entry)}</div>
+      </div>
+      {adding && <AddSense sense={only} onClose={() => setAdding(false)} onAdd={(x) => { setItems([...s.items, x]); setAdding(false) }} />}
+    </Page>
+  )
+
+  // All senses: the profile shape, then one row per sense that opens it.
+  return (
+    <Page section="sensory" onBack={back}
+      footer={<FootBtn onClick={() => setAdding(true)}>Add</FootBtn>}>
+      <Radar levels={s.levels} onPick={(n) => go({ name: 'sense', id: n })}
         onSet={(n, l) => save({ ...s, levels: { ...s.levels, [n]: l } })} />
-      {SENSE_NAMES.map((n) => {
-        const side = (k: Side) => s.items.filter((x) => x.sense === n && x.side === k)
-        return (
-          <div key={n} ref={(el) => { refs.current[n] = el }} class="sense-sec">
-            <Bar right={editing ? (
-              <span class="sense-level">
-                <button aria-label={`Less sensitive to ${n}`} onClick={() => save({ ...s, levels: { ...s.levels, [n]: Math.max(0, s.levels[n] - 1) } })}>−</button>
-                <button aria-label={`More sensitive to ${n}`} onClick={() => save({ ...s, levels: { ...s.levels, [n]: Math.min(4, s.levels[n] + 1) } })}>+</button>
-              </span>) : undefined}>{n.toUpperCase()}</Bar>
-            <div class="seek-avoid">
-              <div><b>SEEK</b>{side('seek').map(entry)}</div>
-              <div><b>AVOID</b>{side('avoid').map(entry)}</div>
-            </div>
-          </div>
-        )
-      })}
+      <Stripes cols={1} blocks={SENSE_NAMES.map((n) => {
+        const seek = side(n, 'seek'), avoid = side(n, 'avoid')
+        const small = [seek.length ? `${seek.length} seek` : '', avoid.length ? `${avoid.length} avoid` : ''].filter(Boolean).join(' · ')
+        return [
+          <div class="row" key={n}>
+            <Hold text={n} onTap={() => go({ name: 'sense', id: n })} class="row-main">
+              <span class="row-name">{n}</span><span class="row-small">{small}</span><span class="row-go" aria-hidden="true">›</span>
+            </Hold>
+          </div>,
+        ]
+      })} />
       {adding && <AddSense onClose={() => setAdding(false)} onAdd={(x) => { setItems([...s.items, x]); setAdding(false) }} />}
     </Page>
   )
 }
 
-function AddSense({ onAdd, onClose }: { onAdd: (x: SenseEntry) => void; onClose: () => void }) {
+function AddSense({ onAdd, onClose, sense: fixed }: { onAdd: (x: SenseEntry) => void; onClose: () => void; sense?: SenseName }) {
   const [name, setName] = useState('')
-  const [sense, setSense] = useState<SenseName>('Sound')
+  const [sense, setSense] = useState<SenseName>(fixed ?? 'Sound')
   const [side, setSide] = useState<Side>('seek')
   return (
     <Panel title="Add" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onAdd({ id: newId(), sense, side, name: name.trim() }) }}>
         <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="Name" autoFocus aria-label="Name" />
-        <div class="panel-label">Which sense?</div>
-        <div class="pick-groups">{SENSE_NAMES.map((x) => <button type="button" key={x} class={`pick-group${sense === x ? ' on' : ''}`} onClick={() => setSense(x)}>{x}</button>)}</div>
+        {!fixed && <div class="panel-label">Which sense?</div>}
+        {!fixed && <div class="pick-groups">{SENSE_NAMES.map((x) => <button type="button" key={x} class={`pick-group${sense === x ? ' on' : ''}`} onClick={() => setSense(x)}>{x}</button>)}</div>}
         <div class="pick-groups">{(['seek', 'avoid'] as const).map((x) => <button type="button" key={x} class={`pick-group${side === x ? ' on' : ''}`} onClick={() => setSide(x)}>{x === 'seek' ? 'Seek' : 'Avoid'}</button>)}</div>
         <button class="btn-solid wide" disabled={!name.trim()}>Add</button>
       </form>
