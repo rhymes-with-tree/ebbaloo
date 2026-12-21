@@ -28,7 +28,7 @@ function NumberRow({ ws }: { ws: Word[] }) {
 const CLOSED = 'tracker-words-closed'
 const readClosed = (): string[] => { try { return JSON.parse(localStorage.getItem(CLOSED) ?? '[]') } catch { return [] } }
 
-export function WordHelp({ data, update, undoable, back }: { data: Data; update: (d: Data) => void; undoable: (d: Data, t: string) => void; back: () => void }) {
+export function WordHelp({ data, update, undoable, back, openWheel }: { data: Data; update: (d: Data) => void; undoable: (d: Data, t: string) => void; back: () => void; openWheel: () => void }) {
   const cats = data.words ?? []
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -49,7 +49,8 @@ export function WordHelp({ data, update, undoable, back }: { data: Data; update:
     : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>
   return (
     <Page section="words" onBack={back} footer={footer}>
-      {cats.map((c) => {
+      {cats.map((c, ci) => {
+        const wheelHere = !editing && (/feel/i.test(c.name) ? cats.findIndex((x) => /feel/i.test(x.name)) === ci : ci === cats.length - 1 && !cats.some((x) => /feel/i.test(x.name)))
         const nums = c.words.filter(isNum), rest = c.words.filter((w) => !isNum(w))
         return (
           <Fragment key={c.id}>
@@ -67,6 +68,7 @@ export function WordHelp({ data, update, undoable, back }: { data: Data; update:
                     {cats.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                   </select>
                   <button class="x" disabled={i === 0} onClick={() => update(moveWord(data, c.id, w.id, -1))} aria-label={`Move ${w.text} up`}>↑</button>
+                  <button class="x" disabled={i === c.words.length - 1} onClick={() => update(moveWord(data, c.id, w.id, 1))} aria-label={`Move ${w.text} down`}>↓</button>
                   <button class="x" onClick={() => undoable(removeWord(data, c.id, w.id), `${w.text} deleted`)} aria-label={`Delete ${w.text}`}>✕</button>
                 </div>
               ))}</div>
@@ -74,6 +76,7 @@ export function WordHelp({ data, update, undoable, back }: { data: Data; update:
                 {nums.length > 0 && <NumberRow ws={nums} />}
                 {rest.length > 0 && <div class="big-btns">{rest.map((w) => <WordBtn key={w.id} w={w} />)}</div>}
               </>}
+            {wheelHere && <button class="wheel-link" onClick={openWheel}>Feelings Wheel ›</button>}
           </Fragment>
         )
       })}
