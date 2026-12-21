@@ -45,7 +45,7 @@ export interface Ctx {
 export const openItem = (ctx: Ctx, x: Item) => ctx.go(x.link ? x.link as Screen : { name: 'item', id: x.id })
 
 /** One thing elsewhere in the app that can be a tool. sense is the Sensory entry it comes from. */
-interface AppThing { name: string; link: AppLink; sense?: string }
+export interface AppThing { name: string; link: AppLink; sense?: string }
 
 const PAGES: [SectionId, Screen][] = [
   ['timer', { name: 'timer' }], ['feelings', { name: 'feelings' }], ['words', { name: 'words' }],
@@ -76,9 +76,9 @@ function toolFor(ctx: Ctx, t: AppThing): Item | undefined {
 }
 
 /** Makes (or finds) the tool for an app thing. A Sensory one is the same tool its Tool tick makes. */
-function makeTool(ctx: Ctx, t: AppThing): [Redesign, Item] {
-  const { r, app } = ctx
-  const have = toolFor(ctx, t)
+function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
+  const { app } = ctx
+  const have = toolFor({ ...ctx, r }, t)
   if (have) return [r, have]
   if (!t.sense) {
     // Routines start from a starter list until saved: save it so the link keeps pointing at the same one.
@@ -91,15 +91,59 @@ function makeTool(ctx: Ctx, t: AppThing): [Redesign, Item] {
   return [{ ...r, items: named ? r.items : [...r.items, item], sensory }, item]
 }
 
-/** The patterns a page elsewhere in the app is a tool for, both ways: shown on that page. */
-export function ForPats({ ctx, link }: { ctx: Ctx; link: AppLink }) {
-  const { r } = ctx
-  const ids = r.items.filter((x) => x.kind === 'tool' && sameLink(x.link, link)).map((x) => x.id)
-  const pats = r.pats.filter((p) => p.tools.some((t) => ids.includes(t)))
-  if (!pats.length) return null
+/**
+ * The patterns a page elsewhere in the app is a tool for, shown on that page, with Change to tick patterns
+ * from there too (the same link as ticking it on the pattern). compact is one line, for the stim options panel.
+ */
+export function ForPats({ ctx, thing, compact }: { ctx: Ctx; thing: AppThing; compact?: boolean }) {
+  const { r, set } = ctx
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const item = toolFor(ctx, thing)
+  const pats = item ? r.pats.filter((p) => p.tools.includes(item.id)) : []
+  const flip = (p: Pat, on: boolean) => {
+    if (!on) { if (item) set(setLink(r, p.id, item, false)); return }
+    const [r2, it] = makeTool(ctx, thing)
+    set(setLink(r2, p.id, it, true))
+  }
+  const panel = open && (
+    <Panel title={`${thing.name} · for`} onClose={() => setOpen(false)}>
+      <div class="panel-list">
+        {r.pats.map((p) => {
+          const on = pats.includes(p)
+          return (
+            <label class="row check" key={p.id}>
+              <input type="checkbox" checked={on} onChange={() => flip(p, !on)} /><span>{p.name}</span>
+            </label>
+          )
+        })}
+      </div>
+      <form class="inline-add" onSubmit={(e) => {
+        e.preventDefault()
+        if (!name.trim()) return
+        const [r1, p] = addPat(r, name)
+        const [r2, it] = makeTool(ctx, thing, r1)
+        set(setLink(r2, p.id, it, true))
+        setName('')
+      }}>
+        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="New pattern" aria-label="New pattern" />
+        <button class="btn-solid" disabled={!name.trim()}>Add</button>
+      </form>
+    </Panel>
+  )
+  if (compact) return <>
+    <div class="sp-row"><span>For</span>
+      <button class="sp-for" onClick={() => setOpen(true)}>{pats.length ? pats.map((p) => p.name).join(', ') : '+ Pattern'}</button>
+    </div>
+    {panel}
+  </>
   return <>
-    <Bar section="patterns">FOR</Bar>
-    <div class="plain">{pats.map((p) => <PatRow key={p.id} p={p} ctx={ctx} />)}</div>
+    <Bar section="patterns" right={<button class="bar-link" onClick={() => setOpen(true)}>Change</button>}>FOR</Bar>
+    <div class="plain">
+      {pats.map((p) => <PatRow key={p.id} p={p} ctx={ctx} />)}
+      {!pats.length && <button class="plain-add" onClick={() => setOpen(true)}>+ Pattern</button>}
+    </div>
+    {panel}
   </>
 }
 

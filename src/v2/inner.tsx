@@ -264,7 +264,7 @@ export function ExercisePage({ ctx, id }: { ctx: Ctx; id: string }) {
         <Bar>NOTES</Bar>
         <div class="plain notes">{ex.notes}</div>
       </>}
-      <ForPats ctx={ctx} link={{ name: 'exercise', id: ex.id }} />
+      <ForPats ctx={ctx} thing={{ name: ex.name, link: { name: 'exercise', id: ex.id } }} />
     </Page>
   )
 }

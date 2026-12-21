@@ -5,12 +5,13 @@ import { Bullseye, ExercisePage, FeelingsPage, PracticePage, PracticeToday, Valu
 import { StimFull, StimHome } from './stim'
 import { WordHelp } from './words'
 import { SoundPage } from './sounds'
+import { SOUNDS } from './sound'
 import { TimerPage } from './timerPage'
 import { Meals, RoutinePage, Routines, Sleep } from './daily'
 import { backedUp, type Data } from '../model'
 import { load, save } from '../store'
 import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
-import { EventLog, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
+import { EventLog, ForPats, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
 import './v2.css'
 
 /** How many pages to keep on the next back step, when jumping back several at once. */
@@ -89,15 +90,18 @@ export function App() {
       case 'routine': return <RoutinePage key={screen.id} ctx={ctx} id={screen.id} />
       case 'meals': return <Meals ctx={ctx} />
       case 'sleep': return <Sleep ctx={ctx} />
-      case 'sound': return <SoundPage id={screen.id} back={back} />
+      case 'sound': return <SoundPage id={screen.id} back={back}
+        extra={<ForPats ctx={ctx} thing={{ name: SOUNDS.find((x) => x.id === screen.id)?.name ?? screen.id, link: { name: 'sound', id: screen.id } }} />} />
       case 'stimFull':
         return <StimFull id={screen.id} saved={data.redesign.stim} close={back}
+          extra={(st) => <ForPats key={st.id} compact ctx={ctx} thing={{ name: st.name, link: { name: 'stimFull', id: st.id } }} />}
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
           go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
       case 'senses': return <SensoryPage ctx={ctx} data={data} />
       case 'sense': return <SensoryPage ctx={ctx} data={data} />
       case 'favorites': return <FavShelf data={data} update={update} undoable={undoable} back={back} open={(id) => go({ name: 'favorite', id })} />
-      case 'favorite': return <FavList key={screen.id} id={screen.id} data={data} update={update} undoable={undoable} back={back} />
+      case 'favorite': return <FavList key={screen.id} id={screen.id} data={data} update={update} undoable={undoable} back={back}
+        extra={<ForPats ctx={ctx} thing={{ name: data.favorites.find((x) => x.id === screen.id)?.name ?? '', link: { name: 'favorite', id: screen.id } }} />} />
       case 'values': return <ValuesPage ctx={ctx} />
       case 'valueSort': return <ValueSort ctx={ctx} />
       case 'bullseye': return <Bullseye ctx={ctx} />

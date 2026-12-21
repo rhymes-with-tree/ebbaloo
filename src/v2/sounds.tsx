@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import {
   SOUNDS, getSettings, heartState, isPlaying, nameOf, noiseName, setHeart, setNoise, setVolume, stopAll, toggle, useSound, volOf, type SoundId,
@@ -80,7 +81,7 @@ export function HearList({ open }: { open: (id: SoundId) => void }) {
 }
 
 /** One sound's page: big play button and volume; Noise adds color and options, Heartbeat its rate and ease-down. */
-export function SoundPage({ id, back }: { id: SoundId; back: () => void }) {
+export function SoundPage({ id, back, extra }: { id: SoundId; back: () => void; extra?: ComponentChildren }) {
   const { settings } = useSound()
   const [opts, setOpts] = useState(false)
   return (
@@ -95,6 +96,7 @@ export function SoundPage({ id, back }: { id: SoundId; back: () => void }) {
         </>}
         {id === 'heartbeat' && <HeartOptions />}
       </div>
+      {extra}
     </Page>
   )
 }
