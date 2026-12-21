@@ -58,12 +58,12 @@ export function SoundPanel({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** The Hear list on Stim Support: play right here, or › for that sound's own page. */
+/** The Listen list on Stim Support: play right here, or › for that sound's own page. */
 export function HearList({ open }: { open: (id: SoundId) => void }) {
   useSound()
   return (
     <>
-      <Bar>HEAR</Bar>
+      <Bar>LISTEN</Bar>
       <Stripes cols={1} blocks={SOUNDS.map((s) => [
         <div class="row" key={s.id}>
           <PlayDot id={s.id} />
@@ -121,7 +121,13 @@ function Slider({ label, value, min, max, unit, onInput }: { label: string; valu
 function Heart() {
   const { settings } = useSound()
   const [pulse, setPulse] = useState(false)
+  const [edit, setEdit] = useState<string | null>(null)
   const on = isPlaying('heartbeat')
+  const done = () => {
+    const n = Number(edit)
+    if (edit !== null && edit.trim() && Number.isFinite(n)) setHeart({ speed: Math.round(Math.max(40, Math.min(120, n))) })
+    setEdit(null)
+  }
   useEffect(() => {
     if (!heartState.beat) return
     setPulse(true)
@@ -133,8 +139,15 @@ function Heart() {
   const start = heartState.start, k = on && h.ease && start > h.target ? (start - heartState.bpm) / (start - h.target) : 0
   return (
     <div class="snd-center">
-      <div class={`heart-dot${pulse ? ' pulse' : ''}${on && h.ease && heartState.reached ? ' reached' : ''}`}>
-        <span>{bpm}</span><small>bpm</small>
+      <div class={`heart-dot${pulse && edit === null ? ' pulse' : ''}${on && h.ease && heartState.reached ? ' reached' : ''}`}
+        onClick={() => { if (edit === null) setEdit(String(on && h.ease ? h.speed : bpm)) }}>
+        {edit === null
+          ? <button class="heart-num" aria-label={`${bpm} bpm. Change starting bpm`}>{bpm}</button>
+          : <form onSubmit={(e) => { e.preventDefault(); done() }}>
+            <input class="heart-in" type="number" inputMode="numeric" min={40} max={120} value={edit} aria-label="Starting bpm" autoFocus
+              onFocus={(e) => e.currentTarget.select()} onInput={(e) => setEdit(e.currentTarget.value)} onBlur={done} />
+          </form>}
+        <small>bpm</small>
       </div>
       {on && h.ease && start > h.target && (
         <div class="heart-line">
