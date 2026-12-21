@@ -202,6 +202,7 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
       <div class="plain">
         {last ? <div class="row"><span class="row-name">{[last.bed && last.wake ? `${last.bed} to ${last.wake}` : last.bed ?? last.wake, QUALITY.find((q) => q.value === last.quality)?.label].filter(Boolean).join(' · ')}</span></div>
           : null}
+        {last?.note && <div class="row sleep-note">{last.note}</div>}
       </div>
       {logging && <LogSleep onClose={() => setLogging(false)} onSave={(n) => { set({ ...r, nights: [n, ...nights.filter((x) => x.date !== n.date)] }, 'Saved'); setLogging(false) }} />}
     </Page>
@@ -231,16 +232,18 @@ function LogSleep({ onClose, onSave }: { onClose: () => void; onSave: (n: Night)
   const [bed, setBed] = useState('23:00')
   const [wake, setWake] = useState('07:00')
   const [quality, setQuality] = useState<Quality | ''>('')
+  const [note, setNote] = useState('')
   const show = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   return (
     <Panel title="Last night" onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); onSave({ id: newId(), date: today(), bed: show(bed), wake: show(wake), ...(quality ? { quality } : {}) }) }}>
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ id: newId(), date: today(), bed: show(bed), wake: show(wake), ...(quality ? { quality } : {}), ...(note.trim() ? { note: note.trim() } : {}) }) }}>
         <label class="sleep-field"><span>Went to bed</span><input class="field" type="time" value={bed} onInput={(e) => setBed(e.currentTarget.value)} /></label>
         <label class="sleep-field"><span>Woke up</span><input class="field" type="time" value={wake} onInput={(e) => setWake(e.currentTarget.value)} /></label>
         <select class="field" value={quality} aria-label="How did I sleep?" onChange={(e) => setQuality(e.currentTarget.value as Quality | '')}>
           <option value="">How did I sleep?</option>
           {QUALITY.map((q) => <option key={q.value} value={q.value}>{q.label}</option>)}
         </select>
+        <textarea class="field note" rows={3} value={note} placeholder="Note" aria-label="Note" onInput={(e) => setNote(e.currentTarget.value)} />
         <button class="btn-solid wide" style="--c:#58938C">Save</button>
       </form>
     </Panel>

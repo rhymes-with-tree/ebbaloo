@@ -10,7 +10,7 @@ export interface Routine { id: string; name: string; steps: RoutineStep[] }
 export interface Meal { id: string; name: string; group: string; min: number }
 
 export type Quality = 'well' | 'ok' | 'poorly'
-export interface Night { id: string; date: string; bed?: string; wake?: string; quality?: Quality }
+export interface Night { id: string; date: string; bed?: string; wake?: string; quality?: Quality; note?: string }
 export interface SleepLists { cues: string[]; signs: string[]; needs: Record<string, string[]> }
 
 export const defaultTimer = (): TimerPrefs => ({
