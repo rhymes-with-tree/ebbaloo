@@ -32,21 +32,43 @@ function playable(name: string): { sound: SoundId; color?: number } | { stim: st
   return null
 }
 
-function Radar({ levels, onPick }: { levels: Record<SenseName, number>; onPick: (s: SenseName) => void }) {
+/** The profile shape. Drag a dot in or out along its line to change how sensitive that sense is (snaps to the rings). */
+function Radar({ levels, onPick, onSet }: { levels: Record<SenseName, number>; onPick: (s: SenseName) => void; onSet: (s: SenseName, level: number) => void }) {
   const cx = 160, cy = 128, R = 92, n = SENSE_NAMES.length
-  const at = (i: number, k: number) => {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / n
-    return [cx + R * k * Math.cos(a), cy + R * k * Math.sin(a)] as const
+  const svg = useRef<SVGSVGElement>(null)
+  const [drag, setDrag] = useState<{ s: SenseName; level: number } | null>(null)
+  const angle = (i: number) => -Math.PI / 2 + (i * 2 * Math.PI) / n
+  const at = (i: number, k: number) => [cx + R * k * Math.cos(angle(i)), cy + R * k * Math.sin(angle(i))] as const
+  const lv = (s: SenseName) => (drag?.s === s ? drag.level : levels[s])
+  const pts = SENSE_NAMES.map((s, i) => at(i, Math.max(0.08, lv(s) / 4)).join(',')).join(' ')
+  /** The ring nearest the finger, measured along the sense's own line. */
+  const levelAt = (i: number, e: PointerEvent) => {
+    const b = svg.current!.getBoundingClientRect()
+    const x = ((e.clientX - b.left) / b.width) * 320 - cx, y = ((e.clientY - b.top) / b.height) * 256 - cy
+    const along = (x * Math.cos(angle(i)) + y * Math.sin(angle(i))) / R
+    return Math.max(0, Math.min(4, Math.round(along * 4)))
   }
-  const pts = SENSE_NAMES.map((s, i) => at(i, Math.max(0.08, levels[s] / 4)).join(',')).join(' ')
   return (
-    <svg class="radar" viewBox="0 0 320 256" role="img" aria-label="How sensitive each sense is">
+    <svg ref={svg} class="radar" viewBox="0 0 320 256" role="img" aria-label="How sensitive each sense is">
       {[0.25, 0.5, 0.75, 1].map((k) => <circle key={k} cx={cx} cy={cy} r={R * k} class="radar-ring" />)}
       {SENSE_NAMES.map((s, i) => { const [x, y] = at(i, 1); return <line key={s} x1={cx} y1={cy} x2={x} y2={y} class="radar-ring" /> })}
       <polygon points={pts} class="radar-shape" />
       {SENSE_NAMES.map((s, i) => {
+        const [x, y] = at(i, Math.max(0.08, lv(s) / 4))
+        return (
+          <g key={s} class={`radar-dot${drag?.s === s ? ' on' : ''}`}
+            onPointerDown={(e) => { (e.currentTarget as Element).setPointerCapture(e.pointerId); setDrag({ s, level: levels[s] }) }}
+            onPointerMove={(e) => { if (drag?.s === s) { const l = levelAt(i, e); if (l !== drag.level) { setDrag({ s, level: l }); navigator.vibrate?.(10) } } }}
+            onPointerUp={() => { if (drag?.s === s) { if (drag.level !== levels[s]) onSet(s, drag.level); setDrag(null) } }}
+            onPointerCancel={() => setDrag(null)}>
+            <circle cx={x} cy={y} r={20} class="radar-hit" />
+            <circle cx={x} cy={y} r={drag?.s === s ? 9 : 7} class="radar-knob" />
+          </g>
+        )
+      })}
+      {SENSE_NAMES.map((s, i) => {
         const [x, y] = at(i, 1.12)
-        const c = Math.cos(-Math.PI / 2 + (i * 2 * Math.PI) / n)
+        const c = Math.cos(angle(i))
         return <text key={s} x={x} y={y + 6} text-anchor={Math.abs(c) < 0.2 ? 'middle' : c > 0 ? 'start' : 'end'} class="radar-label"
           role="button" tabIndex={0} onClick={() => onPick(s)} onKeyDown={(e) => { if (e.key === 'Enter') onPick(s) }}>{s}</text>
       })}
@@ -106,7 +128,8 @@ export function SensoryPage({ ctx, data }: { ctx: Ctx; data: Data2 }) {
     <Page section="sensory" onBack={back}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
         : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>}>
-      <Radar levels={s.levels} onPick={(n) => refs.current[n]?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+      <Radar levels={s.levels} onPick={(n) => refs.current[n]?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        onSet={(n, l) => save({ ...s, levels: { ...s.levels, [n]: l } })} />
       {SENSE_NAMES.map((n) => {
         const side = (k: Side) => s.items.filter((x) => x.sense === n && x.side === k)
         return (

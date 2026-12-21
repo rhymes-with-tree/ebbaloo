@@ -362,3 +362,6 @@
 /* Word Help, option A: soft plum tiles with no outlines, a little shorter. */
 .big-btn.word { border: 0; background: color-mix(in srgb, var(--c) 22%, #fff); min-height: 50px; padding: 4px 8px; }
 .num { min-height: 46px; }
+.radar-dot { cursor: grab; touch-action: none; }
+.radar-hit { fill: transparent; }
+.radar-knob { fill: var(--c); stroke: #fff; stroke-width: 2.5; }
