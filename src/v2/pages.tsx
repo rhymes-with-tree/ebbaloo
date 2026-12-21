@@ -233,7 +233,6 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
   const [picked, setPicked] = useState<string[]>([])
   const [adding, setAdding] = useState(false)
   const groups = groupsOf(r, kind)
-  const cols = kind === 'scan' ? 2 : 1
   const pats = (x: Item) => patsOf(r, x).map((p) => p.name).join(', ')
 
   const row = (x: Item) => {
@@ -275,7 +274,7 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
       {groups.map((g) => {
         const blocks = stripes(r, kind, g)
         if (!blocks.length) return null
-        return <Fragment key={g}><Bar>{g}</Bar><Stripes cols={mode === 'edit' ? 1 : cols} blocks={blocks.map((b) => b.map(row))} /></Fragment>
+        return <Fragment key={g}><Bar>{g}</Bar><Stripes cols={1} blocks={blocks.map((b) => b.map(row))} /></Fragment>
       })}
       {adding && <AddPanel title={`Add to ${SECTIONS[section].name}`} groups={groups} onClose={() => setAdding(false)}
         onAdd={(name, group) => { set(addItem(r, kind, name, group)[0]); setAdding(false) }} />}
@@ -611,12 +610,13 @@ export function ToolsFor({ ctx, pat }: { ctx: Ctx; pat?: string }) {
           <Bar>{g}</Bar>
           {mode === 'edit'
             ? <div class="plain">{xs.map((x) => <EditRow key={x.id} item={x} groups={order} ctx={ctx} />)}</div>
-            // A striped two-column list, like Scan, so every tool fits on one screen.
-            : <Stripes blocks={pairs(xs).map((b) => b.map((x) => (
+            // One column like Triggers; on All tools, the patterns each tool is for sit small on the right.
+            : <Stripes cols={1} blocks={xs.map((x) => [
                 <div class="row" key={x.id}>
-                  <Hold text={x.name} onTap={() => openItem(ctx, x)} class="row-main"><span class="row-name">{x.name}</span></Hold>
-                </div>
-              )))} />}
+                  <Hold text={x.name} onTap={() => openItem(ctx, x)} class="row-main"><span class="row-name">{x.name}</span>
+                    {!p && <span class="row-small">{r.pats.filter((q) => q.tools.includes(x.id)).map((q) => q.name).join(', ')}</span>}</Hold>
+                </div>,
+              ])} />}
         </Fragment>
       ))}
       {p && !tools.length && <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}

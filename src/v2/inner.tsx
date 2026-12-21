@@ -451,9 +451,9 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
             : <button class="plain-add" onClick={() => setEditing(true)}>+ Add</button>}
         {close.length > 0 && <>
           <Bar>CLOSE WORDS</Bar>
-          <Stripes cols={2} blocks={[close.map((x) => (
-            <div class="row" key={x}><Hold text={x} class="row-main" onTap={() => go({ name: 'feeling', core, word: x })}><span class="row-name">{x}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>
-          ))]} />
+          <Stripes cols={1} blocks={close.map((x) => [
+            <div class="row" key={x}><Hold text={x} class="row-main" onTap={() => go({ name: 'feeling', core, word: x })}><span class="row-name">{x}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>,
+          ])} />
         </>}
       </div>
       <Bar section="tools" right={<button class="bar-link" onClick={() => setPicking(true)}>Change</button>}>TOOLS THAT HELP</Bar>

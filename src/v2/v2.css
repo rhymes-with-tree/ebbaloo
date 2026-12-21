@@ -369,3 +369,4 @@
 .fw-scale { display: flex; justify-content: space-between; margin: -4px 40px 0; color: var(--c); font-size: 15px; }
 .fw-body { display: block; width: calc(100% - 32px); margin: 4px 16px; font: inherit; font-size: 18px; }
 .sleep-note { white-space: pre-line; font-size: 15px; opacity: .8; }
+.row-main.on .row-name { color: var(--c); }

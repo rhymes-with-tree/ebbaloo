@@ -114,12 +114,15 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
     const p = x.side === 'seek' ? playable(x.name) : null
     const on = p && 'sound' in p && snd.playing.includes(p.sound)
     return (
-      <Hold key={x.id} text={x.name} class={`sense-item${on ? ' on' : ''}`} onTap={p ? () => {
-        if ('stim' in p) go({ name: 'stimFull', id: p.stim })
-        else { if (p.color !== undefined && !on) setNoise({ color: p.color }); toggle(p.sound) }
-      } : undefined}>
-        {p ? <>{'sound' in p ? '♪ ' : ''}{x.name}</> : x.name}
-      </Hold>
+      <div class="row" key={x.id}>
+        <Hold text={x.name} class={`row-main${on ? ' on' : ''}`} onTap={p ? () => {
+          if ('stim' in p) go({ name: 'stimFull', id: p.stim })
+          else { if (p.color !== undefined && !on) setNoise({ color: p.color }); toggle(p.sound) }
+        } : undefined}>
+          <span class="row-name">{p ? <>{'sound' in p ? '♪ ' : ''}{x.name}</> : x.name}</span>
+          <span class="row-small">{x.side === 'avoid' ? (x.trigger ? 'trigger' : '') : (x.tool ? 'tool' : '')}</span>
+        </Hold>
+      </div>
     )
   }
 
@@ -131,16 +134,19 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
   )
   const side = (n: SenseName, k: Side) => s.items.filter((x) => x.sense === n && x.side === k)
 
-  // One sense: its Seek and Avoid side by side.
+  // One sense: Seek, then Avoid, one column each.
   if (only) return (
     <Page section="sensory" title={only} onBack={back}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
         : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>}>
       {editing && <Bar right={level(only)}>HOW SENSITIVE</Bar>}
-      <div class="seek-avoid one">
-        <div><b>SEEK</b>{side(only, 'seek').map(entry)}</div>
-        <div><b>AVOID</b>{side(only, 'avoid').map(entry)}</div>
-      </div>
+      {(['seek', 'avoid'] as Side[]).map((k) => (
+        <Fragment key={k}>
+          <Bar>{k.toUpperCase()}</Bar>
+          {editing ? <div class="plain">{side(only, k).map(entry)}</div>
+            : <Stripes cols={1} blocks={side(only, k).map((x) => [entry(x)])} />}
+        </Fragment>
+      ))}
       {adding && <AddSense sense={only} onClose={() => setAdding(false)} onAdd={(x) => { setItems([...s.items, x]); setAdding(false) }} />}
     </Page>
   )
