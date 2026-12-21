@@ -196,28 +196,31 @@ const ripples: Stim = {
   options: [
     { kind: 'step', key: 'Speed', label: 'Speed', min: 1, max: 10 },
     { kind: 'color', key: 'fg', label: 'Ripples' },
+    { kind: 'check', key: 'rainbow', label: 'Rainbow' },
     { kind: 'color', key: 'bg', label: 'Water' },
   ],
-  defaults: { Speed: 4, fg: '#A9CBD0', bg: '#1E3A44' },
+  defaults: { Speed: 4, fg: '#A9CBD0', rainbow: false, bg: '#1E3A44' },
   make(x, W, H, o) {
-    let rip: { x: number; y: number; r: number }[] = [], since = 0
+    let rip: { x: number; y: number; r: number; h: number }[] = [], since = 0, hue = Math.random() * 360
+    const add = (px: number, py: number) => { rip.push({ x: px, y: py, r: 0, h: hue }); hue = (hue + 47) % 360 }
     const s = scaleOf(W, H), max = 440 * s
     return {
       frame(dt) {
         const P = o()
         since += dt
-        if (since > 1.8) { since = 0; if (Math.random() < 0.6) rip.push({ x: Math.random() * W, y: Math.random() * H, r: 0 }) }
+        if (since > 1.8) { since = 0; if (Math.random() < 0.6) add(Math.random() * W, Math.random() * H) }
         x.fillStyle = str(P, 'bg'); x.fillRect(0, 0, W, H)
         rip.forEach((r) => {
           r.r += 22 * num(P, 'Speed') * s * dt
           for (let k = 0; k < 3; k++) {
             const rr = r.r - k * 36 * s
-            if (rr > 0) { x.strokeStyle = hexA(str(P, 'fg'), Math.max(0, 1 - rr / max)); x.lineWidth = Math.max(1.5, 3 * s); x.beginPath(); x.arc(r.x, r.y, rr, 0, 7); x.stroke() }
+            const al = Math.max(0, 1 - rr / max)
+            if (rr > 0) { x.strokeStyle = P.rainbow ? `hsla(${(r.h + k * 75 + rr / s * 0.6) % 360},80%,68%,${al})` : hexA(str(P, 'fg'), al); x.lineWidth = Math.max(1.5, 3 * s); x.beginPath(); x.arc(r.x, r.y, rr, 0, 7); x.stroke() }
           }
         })
         rip = rip.filter((r) => r.r < max + 80 * s)
       },
-      down(px, py) { rip.push({ x: px, y: py, r: 0 }) },
+      down(px, py) { add(px, py) },
     }
   },
 }

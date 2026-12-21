@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultData, type Data } from '../model'
-import { addItem, addPat, countThisMonth, migrate, patsOf, removeItem, removePat, setLink, stripes, withRedesign } from './data'
+import { addItem, addPat, countThisMonth, didntHelp, migrate, patsOf, removeItem, removePat, setLink, stripes, withRedesign, type Redesign } from './data'
 
 describe('migrate', () => {
   it('starts a new person with starter lists and no patterns or events', () => {
@@ -73,5 +73,40 @@ describe('links', () => {
     r = { ...r, events: [{ id: 'e', at: new Date().toISOString(), pat: p.id, scan: [], triggers: [], symptoms: [], tools: [] }] }
     expect(countThisMonth(r, p.id)).toBe(1)
     expect(removePat(r, p.id).events[0].pat).toBeUndefined()
+  })
+})
+
+describe("tools that didn't help", () => {
+  const old = (): Data => ({
+    ...defaultData(),
+    patterns: [
+      { id: 'p1', trackerId: 'migraine', kind: 'support', symptom: 'Headache', tried: 'Dark room', effect: 'lot' },
+      { id: 'p2', trackerId: 'migraine', kind: 'support', symptom: 'Headache', tried: 'Scrolling', effect: 'worse' },
+    ],
+  })
+  it('keeps them off the pattern\'s tools when moving old data in', () => {
+    const r = migrate(old())
+    const p = r.pats.find((x) => x.name === 'Migraine')!
+    const name = (id: string) => r.items.find((x) => x.id === id)!.name
+    expect(p.tools.map(name)).toEqual(['Dark room'])
+    expect((p.nohelp ?? []).map(name)).toEqual(['Scrolling'])
+    expect(didntHelp(r, r.items.find((x) => x.name === 'Scrolling')!.id)).toBe(true)
+  })
+  it('moves them off already moved-in data once', () => {
+    const r = migrate(old())
+    const p = r.pats[0]
+    const scrolling = r.items.find((x) => x.name === 'Scrolling')!.id
+    const before: Redesign = { ...r, pats: [{ ...p, tools: [...p.tools, scrolling], nohelp: [] }], fixes: undefined }
+    const after = withRedesign({ ...old(), redesign: before }).redesign
+    expect(after.pats[0].tools).not.toContain(scrolling)
+    expect(after.pats[0].nohelp).toContain(scrolling)
+    expect(after.fixes).toContain('nohelp')
+  })
+  it('counts a tool as helping once any log says it helped', () => {
+    let [r, x] = addItem(migrate(defaultData()), 'tool', 'Walk', 'BODY')
+    r = { ...r, events: [{ id: 'a', at: '2026-12-01T00:00:00Z', scan: [], triggers: [], symptoms: [], tools: [{ id: x.id, eff: 'none' }] }] }
+    expect(didntHelp(r, x.id)).toBe(true)
+    r = { ...r, events: [...r.events, { id: 'b', at: '2026-12-02T00:00:00Z', scan: [], triggers: [], symptoms: [], tools: [{ id: x.id, eff: 'some' }] }] }
+    expect(didntHelp(r, x.id)).toBe(false)
   })
 })

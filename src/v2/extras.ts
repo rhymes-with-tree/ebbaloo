@@ -50,7 +50,8 @@ export const SENSE_NAMES = ['Sound', 'Light', 'Touch', 'Smell', 'Taste', 'Motion
 export type SenseName = (typeof SENSE_NAMES)[number]
 export type Side = 'seek' | 'avoid'
 /** One thing a sense seeks or avoids. An avoided one marked as a trigger names that trigger's item. */
-export interface SenseEntry { id: string; sense: SenseName; side: Side; name: string; trigger?: string }
+/** Opt-in: a Seek item ticked as a tool names that tool's item; an Avoid item ticked as a trigger names that trigger's item. */
+export interface SenseEntry { id: string; sense: SenseName; side: Side; name: string; trigger?: string; tool?: string }
 /** levels: how sensitive each sense is, 0 (not at all) to 4 (very). */
 export interface Sensory { levels: Record<SenseName, number>; items: SenseEntry[] }
 

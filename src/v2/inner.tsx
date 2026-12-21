@@ -301,12 +301,33 @@ function arc(r1: number, r2: number, a1: number, a2: number) {
 
 /** Six core feelings; tapping one grows its slice into the whole circle with its exact words around it. */
 export function FeelingsPage({ ctx }: { ctx: Ctx }) {
-  const { r, set, go, back } = ctx
+  return <Page section="feelings" onBack={ctx.back}><Feelings ctx={ctx} /></Page>
+}
+
+/** Inside the page, so Show big and press-and-hold reach the page's big-word screen. */
+function Feelings({ ctx }: { ctx: Ctx }) {
+  const { r, set, go } = ctx
   const show = useContext(BigWord)
   const [sel, setSel] = useState(-1)
   const [k, setK] = useState(0)
   const [word, setWord] = useState<string | null>(null)
   const raf = useRef(0)
+  // Press and hold any slice to show its word big, as everywhere else; a hold doesn't also count as a tap.
+  const holdT = useRef<number | undefined>(undefined)
+  const held = useRef(false)
+  const [holding, setHolding] = useState<string | null>(null)
+  const hold = (text: string, tap: () => void) => ({
+    onPointerDown: () => {
+      held.current = false
+      setHolding(text)
+      holdT.current = window.setTimeout(() => { held.current = true; setHolding(null); navigator.vibrate?.(30); show(text) }, 500)
+    },
+    onPointerUp: () => { clearTimeout(holdT.current); setHolding(null) },
+    onPointerLeave: () => { clearTimeout(holdT.current); setHolding(null) },
+    onPointerCancel: () => { clearTimeout(holdT.current); setHolding(null) },
+    onContextMenu: (e: Event) => e.preventDefault(),
+    onClick: () => { if (!held.current) tap() },
+  })
   const anim = (to: number, then?: () => void) => {
     cancelAnimationFrame(raf.current)
     const from = k, t0 = performance.now()
@@ -331,14 +352,14 @@ export function FeelingsPage({ ctx }: { ctx: Ctx }) {
     const ri = i === sel ? 140 - 90 * e : 140
     const full = i === sel && e > 0.995
     parts.push(full
-      ? <circle key={w.core} r={ri} fill={w.color} onClick={close} class="fw-core" />
-      : <path key={w.core} d={arc(0, ri, a1, a2)} fill={w.color} stroke={i === sel ? 'none' : '#fff'} stroke-width="3" class="fw-core" onClick={() => i === sel ? close() : open(i)} />)
+      ? <circle key={w.core} r={ri} fill={w.color} class={`fw-core${holding === w.core ? ' held' : ''}`} {...hold(w.core, close)} />
+      : <path key={w.core} d={arc(0, ri, a1, a2)} fill={w.color} stroke={i === sel ? 'none' : '#fff'} stroke-width="3" class={`fw-core${holding === w.core ? ' held' : ''}`} {...hold(w.core, () => i === sel ? close() : open(i))} />)
     if (i !== sel && a2 - a1 > 0.5) parts.push(<text key={w.core + 't'} x={88 * Math.cos(m)} y={88 * Math.sin(m)} class="fw-text" fill="#fff">{w.core}</text>)
     if (i === sel) {
       const s = (a2 - a1) / w.words.length
       w.words.forEach((x, j) => {
         const b1 = a1 + j * s, b2 = b1 + s, mid = (b1 + b2) / 2, r2 = (ri + 146) / 2
-        parts.push(<path key={x} d={arc(ri, 146, b1, b2)} fill={w.color} opacity={word === x ? 0.9 : 0.55} stroke="#fff" stroke-width="2" class="fw-core" onClick={() => setWord(x)} />)
+        parts.push(<path key={x} d={arc(ri, 146, b1, b2)} fill={w.color} opacity={word === x ? 0.9 : 0.55} stroke="#fff" stroke-width="2" class={`fw-core${holding === x ? ' held' : ''}`} {...hold(x, () => setWord(x))} />)
         if (e > 0.6) parts.push(<text key={x + 't'} x={r2 * Math.cos(mid)} y={r2 * Math.sin(mid)} class="fw-text small" fill={word === x ? '#fff' : '#2c211d'}>{x}</text>)
       })
       parts.push(<text key="center" x="0" y="0" class="fw-text center" fill="#fff">{w.core}</text>)
@@ -352,7 +373,7 @@ export function FeelingsPage({ ctx }: { ctx: Ctx }) {
   const colorOf = (core: string) => WHEEL.find((w) => w.core === core)?.color ?? '#8C5A4A'
   const core = sel >= 0 ? WHEEL[sel].core : ''
   return (
-    <Page section="feelings" onBack={back}>
+    <>
       <svg class="wheel" viewBox="-150 -150 300 300" role="img" aria-label="Feelings wheel">{parts}</svg>
       {sel < 0 && <div class="fw-btns">{WHEEL.map((w, i) => <button key={w.core} class="sr-only" onClick={() => open(i)}>{w.core}</button>)}</div>}
       {sel >= 0 && <div class="fw-btns">{WHEEL[sel].words.map((x) => <button key={x} class="sr-only" onClick={() => setWord(x)}>{x}</button>)}<button class="sr-only" onClick={close}>Back to all feelings</button></div>}
@@ -380,6 +401,6 @@ export function FeelingsPage({ ctx }: { ctx: Ctx }) {
           </div>))}
         </div>
       </>}
-    </Page>
+    </>
   )
 }

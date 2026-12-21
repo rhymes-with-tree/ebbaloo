@@ -13,7 +13,11 @@ export type Kind = 'scan' | 'trigger' | 'symptom' | 'tool'
 export interface Item { id: string; kind: Kind; name: string; group: string; sub?: string }
 
 /** A named pattern, like Migraine: the triggers that can lead to it, the symptoms that are part of it, the tools to try. */
-export interface Pat { id: string; name: string; triggers: string[]; symptoms: string[]; tools: string[] }
+export interface Pat {
+  id: string; name: string; triggers: string[]; symptoms: string[]; tools: string[]
+  /** Tools tried for this pattern that didn't help: kept out of its tools, listed on its own. */
+  nohelp?: string[]
+}
 
 /** One logged incident. pat is left out for "Not sure yet". */
 export interface Ev {
@@ -43,6 +47,10 @@ export interface Redesign {
   values?: Values
   practice?: Practice
   feelings?: FeelingLog[]
+  /** The words at the top of Home; undefined means the starting words. */
+  motto?: string
+  /** One-time fixes already run on this data. */
+  fixes?: string[]
 }
 
 export type Data2 = Data & { redesign?: Redesign }
@@ -182,6 +190,17 @@ export const eventsWith = (r: Redesign, id: string) =>
 const HELPED: Effect[] = ['little', 'some', 'lot']
 export const helped = (e?: Effect) => !!e && HELPED.includes(e)
 
+/**
+ * A tool that didn't help: every time it was rated it made things worse or had no effect (or a pattern lists it
+ * as not helping), it never helped, and no pattern counts it as a tool. These stay off the Tools pages.
+ */
+export function didntHelp(r: Redesign, id: string): boolean {
+  if (r.pats.some((p) => p.tools.includes(id))) return false
+  const rated = r.events.flatMap((e) => e.tools.filter((t) => t.id === id && t.eff).map((t) => t.eff))
+  if (rated.some((e) => helped(e))) return false
+  return rated.length > 0 || r.pats.some((p) => (p.nohelp ?? []).includes(id))
+}
+
 /** Items that show on a For-pattern page, grouped by their bar. */
 export function byGroup(items: Item[]): [string, Item[]][] {
   const m = new Map<string, Item[]>()
@@ -232,6 +251,11 @@ export function migrate(d: Data): Redesign {
     if (!p[f].includes(x.id)) p[f].push(x.id)
   }
 
+  const noHelp = (p: Pat | undefined, x: Item | undefined) => {
+    if (!p || !x) return
+    p.nohelp = [...new Set([...(p.nohelp ?? []), x.id])]
+  }
+
   for (const x of d.tools ?? []) {
     if (x.sense && !(x.cats ?? []).length) continue // sensory likes stay on Sensory until the person makes them tools
     const cat = (x.cats ?? [])[0]
@@ -246,7 +270,11 @@ export function migrate(d: Data): Redesign {
   }
   for (const p of d.patterns) {
     if (p.kind === 'trigger') { link(p.trackerId, item('trigger', p.trigger)); link(p.trackerId, item('symptom', p.symptom)) }
-    else { link(p.trackerId, item('tool', p.tried)); if (p.symptom) link(p.trackerId, item('symptom', p.symptom)) }
+    else {
+      if (helped(p.effect)) link(p.trackerId, item('tool', p.tried))
+      else noHelp(patFor.get(p.trackerId), item('tool', p.tried))
+      if (p.symptom) link(p.trackerId, item('symptom', p.symptom))
+    }
   }
   for (const e of d.entries) {
     const notes = [e.note, e.notes?.symptoms, e.notes?.triggers, e.notes?.tried].filter((x) => x?.trim()).join('\n')
@@ -264,4 +292,20 @@ export function migrate(d: Data): Redesign {
   return r
 }
 
-export const withRedesign = (d: Data2): Data2 & { redesign: Redesign } => (d.redesign ? d as Data2 & { redesign: Redesign } : { ...d, redesign: migrate(d) })
+/** For data moved in before "didn't help" existed: tools saved on old patterns as not helping move off those patterns' tools. */
+function fixNoHelp(d: Data, r: Redesign): Redesign {
+  const pats = r.pats.map((p) => {
+    const t = d.trackers.find((x) => norm(x.name) === norm(p.name))
+    if (!t) return p
+    const bad = d.patterns.flatMap((x) => x.kind === 'support' && x.trackerId === t.id && !helped(x.effect) ? [norm(x.tried)] : [])
+    const ids = p.tools.filter((id) => { const it = r.items.find((x) => x.id === id); return !!it && bad.includes(norm(it.name)) })
+    return ids.length ? { ...p, tools: p.tools.filter((i) => !ids.includes(i)), nohelp: [...new Set([...(p.nohelp ?? []), ...ids])] } : p
+  })
+  return { ...r, pats }
+}
+
+export function withRedesign(d: Data2): Data2 & { redesign: Redesign } {
+  if (!d.redesign) return { ...d, redesign: { ...migrate(d), fixes: ['nohelp'] } }
+  if (d.redesign.fixes?.includes('nohelp')) return d as Data2 & { redesign: Redesign }
+  return { ...d, redesign: { ...fixNoHelp(d, d.redesign), fixes: [...(d.redesign.fixes ?? []), 'nohelp'] } }
+}

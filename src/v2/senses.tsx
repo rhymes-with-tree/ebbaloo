@@ -65,23 +65,27 @@ export function SensoryPage({ ctx, data }: { ctx: Ctx; data: Data2 }) {
   const save = (next: Sensory, undo?: string, items = r.items) => set({ ...r, items, sensory: next }, undo)
   const setItems = (items: SenseEntry[], undo?: string) => save({ ...s, items }, undo)
 
-  /** Marks an Avoid item as a trigger, under Triggers > Environment, or takes that back. */
-  const setTrigger = (x: SenseEntry, on: boolean) => {
+  /** Marks an Avoid item as a trigger (Triggers > Environment) or a Seek item as a tool, or takes that back. */
+  const setLinked = (x: SenseEntry, on: boolean) => {
+    const kind = x.side === 'avoid' ? 'trigger' as const : 'tool' as const
+    const key = kind
+    const was = x[key]
     if (!on) {
-      const items = r.items.filter((i) => i.id !== x.trigger || r.pats.some((p) => p.triggers.includes(i.id)) || r.events.some((e) => e.triggers.includes(i.id)))
-      save({ ...s, items: s.items.map((y) => y.id === x.id ? { ...y, trigger: undefined } : y) }, undefined, items)
+      // The item stays if a pattern or a log uses it.
+      const items = r.items.filter((i) => i.id !== was || i.sub !== 'sensory' || r.pats.some((p) => p.triggers.includes(i.id) || p.tools.includes(i.id)) || r.events.some((e) => e.triggers.includes(i.id) || e.tools.some((t) => t.id === i.id)))
+      save({ ...s, items: s.items.map((y) => y.id === x.id ? { ...y, [key]: undefined } : y) }, undefined, items)
       return
     }
-    const have = r.items.find((i) => i.kind === 'trigger' && i.name.toLowerCase() === x.name.toLowerCase())
-    const item = have ?? { id: newId(), kind: 'trigger' as const, name: x.name, group: 'ENVIRONMENT', sub: 'sensory' }
-    save({ ...s, items: s.items.map((y) => y.id === x.id ? { ...y, trigger: item.id } : y) }, undefined, have ? r.items : [...r.items, item])
+    const have = r.items.find((i) => i.kind === kind && i.name.toLowerCase() === x.name.toLowerCase())
+    const item = have ?? { id: newId(), kind, name: x.name, group: kind === 'trigger' ? 'ENVIRONMENT' : 'SENSORY', sub: 'sensory' }
+    save({ ...s, items: s.items.map((y) => y.id === x.id ? { ...y, [key]: item.id } : y) }, undefined, have ? r.items : [...r.items, item])
   }
 
   const entry = (x: SenseEntry) => {
     if (editing) return (
       <div class="sense-edit" key={x.id}>
         <input class="edit-name" value={x.name} aria-label="Name" onChange={(e) => setItems(s.items.map((y) => y.id === x.id ? { ...y, name: e.currentTarget.value.trim() || x.name } : y))} />
-        {x.side === 'avoid' && <label class="sense-trig"><input type="checkbox" checked={!!x.trigger} onChange={(e) => setTrigger(x, e.currentTarget.checked)} />Trigger</label>}
+        <label class="sense-trig"><input type="checkbox" checked={!!(x.side === 'avoid' ? x.trigger : x.tool)} onChange={(e) => setLinked(x, e.currentTarget.checked)} />{x.side === 'avoid' ? 'Trigger' : 'Tool'}</label>
         <button class="x" aria-label={`Delete ${x.name}`} onClick={() => setItems(s.items.filter((y) => y.id !== x.id), `${x.name} deleted`)}>✕</button>
       </div>
     )

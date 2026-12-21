@@ -2,7 +2,7 @@ import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type Severity } from '../model'
 import {
-  addItem, addPat, byGroup, countThisMonth, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
+  addItem, addPat, byGroup, countThisMonth, didntHelp, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
   renamePat, setLink, stripes, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
 } from './data'
 import type { SoundId } from './sound'
@@ -44,7 +44,21 @@ const LINK_WORD: Record<LinkKind, string> = { trigger: 'CAN LEAD TO', symptom: '
 
 type Tile = { id: SectionId; go: Screen; two?: boolean }
 
-export function Home({ go }: { go: (s: Screen) => void }) {
+export const MOTTO = 'We’ve got this.'
+
+/** The words at the top of Home. Tap to change them. */
+function Motto({ r, set }: { r: Redesign; set: Ctx['set'] }) {
+  const [edit, setEdit] = useState<string | null>(null)
+  const text = r.motto ?? MOTTO
+  const done = () => { if (edit !== null) set({ ...r, motto: edit.trim() }); setEdit(null) }
+  return edit === null
+    ? <button class="motto" onClick={() => setEdit(text)} aria-label={`${text || 'Words at the top'}. Tap to change`}>{text}</button>
+    : <form class="motto-form" onSubmit={(e) => { e.preventDefault(); done() }}>
+      <input class="motto motto-in" value={edit} autoFocus aria-label="Words at the top" onInput={(e) => setEdit(e.currentTarget.value)} onBlur={done} />
+    </form>
+}
+
+export function Home({ go, r, set }: { go: (s: Screen) => void; r: Redesign; set: Ctx['set'] }) {
   const tile = ({ id, go: to, two }: Tile, cls: string) => (
     <button key={id} class={`tile ${cls}`} style={`--c:${SECTIONS[id].color}`} onClick={() => go(to)}>
       {two ? SECTIONS[id].name.split(' ').map((w, i) => <span key={i}>{w}</span>) : SECTIONS[id].name}
@@ -52,7 +66,7 @@ export function Home({ go }: { go: (s: Screen) => void }) {
   )
   return (
     <main class="home">
-      <div class="home-top"><SoundButton /></div>
+      <div class="home-top"><Motto r={r} set={set} /><SoundButton /></div>
       <div class="cluster">
         <div class="row3">
           {tile({ id: 'scan', go: { name: 'list', kind: 'scan' } }, 'mid')}
@@ -285,6 +299,14 @@ export function PatPage({ ctx, id }: { ctx: Ctx; id: string }) {
   if (!p) return <Page section="patterns" title="Deleted" onBack={back} />
   const list = (kind: LinkKind) => p[patField(kind)].map((i) => r.items.find((x) => x.id === i)).filter((x): x is Item => !!x)
   const evs = r.events.filter((e) => e.pat === p.id)
+  // Tools tried for this pattern that never helped, from the pattern itself or its logs.
+  const nohelp = [...new Set([
+    ...(p.nohelp ?? []),
+    ...evs.flatMap((e) => e.tools.map((t) => t.id)).filter((id) => {
+      const rated = evs.flatMap((e) => e.tools.filter((t) => t.id === id && t.eff).map((t) => t.eff))
+      return rated.length > 0 && !rated.some((x) => helped(x))
+    }),
+  ])].filter((id) => !p.tools.includes(id)).map((i) => r.items.find((x) => x.id === i)).filter((x): x is Item => !!x)
   const part = (kind: LinkKind, label: string) => (
     <>
       <Bar section={KIND_SECTION[kind]} right={<button class="bar-link" onClick={() => setPicking(kind)}>Change</button>}>{label}</Bar>
@@ -306,6 +328,16 @@ export function PatPage({ ctx, id }: { ctx: Ctx; id: string }) {
       {part('trigger', 'TRIGGERS')}
       {part('symptom', 'SYMPTOMS')}
       {part('tool', 'TOOLS')}
+      {nohelp.length > 0 && <>
+        <Bar section="tools">DIDN'T HELP</Bar>
+        <div class="plain">{nohelp.map((x) => (
+          <div class="row" key={x.id}>
+            <Hold text={x.name} onTap={() => go({ name: 'item', id: x.id })} class="row-main">
+              <span class="row-name">{x.name}</span><span class="row-go" aria-hidden="true">›</span>
+            </Hold>
+          </div>
+        ))}</div>
+      </>}
       <Bar section="events">EVENTS</Bar>
       {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} /> : <div class="plain" />}
       <button class="plain-delete" onClick={() => { set(removePat(r, p.id), `${p.name} deleted`); back() }}>Delete</button>
@@ -398,7 +430,7 @@ export function ToolsFor({ ctx, pat }: { ctx: Ctx; pat?: string }) {
   const [mode, setMode] = useState<'view' | 'edit'>('view')
   const [adding, setAdding] = useState(false)
   const [picking, setPicking] = useState(false)
-  const tools = p ? p.tools.map((i) => r.items.find((x) => x.id === i)).filter((x): x is Item => !!x) : r.items.filter((x) => x.kind === 'tool')
+  const tools = p ? p.tools.map((i) => r.items.find((x) => x.id === i)).filter((x): x is Item => !!x) : r.items.filter((x) => x.kind === 'tool' && !didntHelp(r, x.id))
   const order = groupsOf(r, 'tool')
   const grouped = byGroup(tools).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
   const footer = p
@@ -494,6 +526,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   const { r, set, back } = ctx
   const [e, setE] = useState(start)
   const [picking, setPicking] = useState<Kind | null>(null)
+  const [saving, setSaving] = useState(false)
   const pat = e.pat ? r.pats.find((p) => p.id === e.pat) : undefined
   const name = (id: string) => nameOf(r, id) ?? 'Deleted'
   const ids = (k: Kind) => k === 'scan' ? e.scan : k === 'trigger' ? e.triggers : k === 'symptom' ? e.symptoms.map((s) => s.id) : e.tools.map((t) => t.id)
@@ -561,7 +594,24 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
       <Bar section="events">NOTE</Bar>
       <textarea class="field note" rows={3} value={e.note ?? ''} aria-label="Note" onInput={(ev) => setE({ ...e, note: ev.currentTarget.value })} />
 
+      {(e.symptoms.length + e.triggers.length + e.tools.length > 0) && <button class="plain-add save-pat" onClick={() => setSaving(true)}>Save as a pattern</button>}
       {!isNew && <button class="plain-delete" onClick={() => onDelete(e)}>Delete</button>}
+
+      {saving && <AddPanel title="Save as a pattern" onClose={() => setSaving(false)} onAdd={(nm) => {
+        // A pattern keeps what happened (symptoms, triggers, tools) without the date; one with the same name gets them added.
+        const have = r.pats.find((p) => p.name.trim().toLowerCase() === nm.trim().toLowerCase())
+        const [r2, p0] = have ? [r, have] : addPat(r, nm)
+        const join = (a: string[], b: string[]) => [...a, ...b.filter((x) => !a.includes(x))]
+        const bad = e.tools.filter((t) => t.eff && !helped(t.eff)).map((t) => t.id)
+        const p1 = {
+          ...p0, triggers: join(p0.triggers, e.triggers), symptoms: join(p0.symptoms, e.symptoms.map((s) => s.id)),
+          tools: join(p0.tools, e.tools.map((t) => t.id).filter((id) => !bad.includes(id))),
+          ...(bad.length ? { nohelp: join(p0.nohelp ?? [], bad.filter((id) => !p0.tools.includes(id))) } : {}),
+        }
+        set({ ...r2, pats: r2.pats.map((p) => p.id === p1.id ? p1 : p) }, `Saved as ${p1.name}`)
+        setE({ ...e, pat: p1.id })
+        setSaving(false)
+      }} />}
 
       {picking && <PickItems ctx={{ ...ctx, set }} kind={picking} title={SECTIONS[KIND_SECTION[picking]].name} chosen={ids(picking)}
         first={pat && picking !== 'scan' ? { label: `FOR ${pat.name.toUpperCase()}`, ids: pat[patField(picking as LinkKind)] } : undefined}

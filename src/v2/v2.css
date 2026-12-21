@@ -324,3 +324,22 @@
 .bullseye, .wheel, .radar { user-select: none; -webkit-user-select: none; }
 .sense-edit .edit-name { flex: 1 1 calc(100% - 34px); }
 .sense-trig { margin: 0 0 4px 4px; }
+.bar-fold { font-size: 16px; line-height: 1; }
+.new-group { opacity: .8; margin-top: 18px; }
+.new-group .bar-input::placeholder { color: rgba(255,255,255,.75); }
+.heart-dot { cursor: pointer; }
+.pg .heart-num { background: none; border: 0; color: #fff; font-size: inherit; font-weight: inherit; padding: 0; line-height: 1; cursor: pointer; text-decoration: underline dotted rgba(255,255,255,.6); text-underline-offset: 6px; }
+.heart-in { width: 96px; font: inherit; font-size: 44px; font-weight: 800; text-align: center; border: 0; border-radius: 12px; background: rgba(255,255,255,.92); color: #985F58; padding: 0; }
+.heart-in::-webkit-inner-spin-button { -webkit-appearance: none; }
+.wheel { -webkit-touch-callout: none; }
+.fw-core { transition: filter .5s; }
+.fw-core.held { filter: brightness(.8); transition: filter .5s linear; }
+.save-pat { display: block; margin: 24px auto 0; }
+.home-top { justify-content: space-between; align-items: center; gap: 10px; margin: -10px -4px 10px; }
+.motto, .motto-form { flex: 1; min-width: 0; }
+.home .motto { background: none; border: 0; padding: 4px 6px; min-height: 52px; text-align: left; font-family: inherit; font-weight: 800; font-size: 28px; line-height: 1.1; color: #5E5D62; cursor: text; overflow-wrap: anywhere; }
+.home .motto-in { width: 100%; box-sizing: border-box; border: 2px solid #C9C6BE; border-radius: 12px; background: #fff; }
+.stim-tiles.first { margin-top: 4px; }
+.panel .snd-more { display: block; margin: 2px 0 0 auto; background: none; border: 0; color: var(--c); font-size: 15px; font-weight: 700; text-decoration: underline; cursor: pointer; min-height: 36px; padding: 0 4px; }
+.snd-more-body { padding: 4px 0 6px; }
+.snd-more-body .snd-slider { font-size: 16px; }
