@@ -1,6 +1,7 @@
 import { createContext, type ComponentChildren } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { SECTIONS, themeOf, type SectionId } from './theme'
+import { SoundButton } from './sounds'
 
 /** Shows a word filling the screen in the page's color (Word Help everywhere). */
 export const BigWord = createContext<(text: string) => void>(() => {})
@@ -38,6 +39,7 @@ export function Page({ section, title, onBack, footer, children, sub }: {
       <main class={`pg${footer ? ' has-foot' : ''}`} style={themeOf(section)}>
         <div class="pg-top">
           {onBack ? <button class="pg-back" onClick={onBack} aria-label="Back">‹</button> : <span />}
+          <SoundButton />
         </div>
         <h1 class="pg-title">{title ?? SECTIONS[section].name}</h1>
         {sub}

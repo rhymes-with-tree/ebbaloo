@@ -2,6 +2,8 @@ import { Fragment } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { STIMS, type Opts, type Stim } from './stims'
 import { Bar, Page } from './ui'
+import { HearList, SoundButton } from './sounds'
+import type { SoundId } from './sound'
 
 /** A canvas running one stim. Tiles run at low resolution; full screen uses the phone's pixels. */
 function StimCanvas({ stim, opts, tile, onLabel }: { stim: Stim; opts: Opts; tile?: boolean; onLabel?: (s: string) => void }) {
@@ -48,7 +50,7 @@ function StimCanvas({ stim, opts, tile, onLabel }: { stim: Stim; opts: Opts; til
 
 export const optsFor = (saved: Record<string, Opts> | undefined, s: Stim): Opts => ({ ...s.defaults, ...saved?.[s.id] })
 
-export function StimHome({ saved, open, back }: { saved?: Record<string, Opts>; open: (id: string) => void; back: () => void }) {
+export function StimHome({ saved, open, openSound, back }: { saved?: Record<string, Opts>; open: (id: string) => void; openSound: (id: SoundId) => void; back: () => void }) {
   return (
     <Page section="stim" onBack={back}>
       {(['WATCH', 'DO'] as const).map((g) => (
@@ -64,6 +66,7 @@ export function StimHome({ saved, open, back }: { saved?: Record<string, Opts>; 
           </div>
         </Fragment>
       ))}
+      <HearList open={openSound} />
     </Page>
   )
 }
@@ -90,6 +93,7 @@ export function StimFull({ id, saved, setOpts, go, close }: {
       } : undefined}>
       <StimCanvas key={stim.id} stim={stim} opts={opts} onLabel={setLabel} />
       {stim.id === 'breathe' && <div class="stim-label" style={`color:${opts.fg}`}>{label}</div>}
+      <div class="stim-snd"><SoundButton dark /></div>
       <button class="stim-close" onClick={close} aria-label="Back to Stim Support">✕</button>
       <div class="stim-nav">
         <button class="stim-pill" onClick={() => step(-1)} aria-label="Previous">‹</button>

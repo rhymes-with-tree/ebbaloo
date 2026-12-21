@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Backup, FavoriteScreen, FavoritesScreen, SenseScreen, SensesScreen } from '../app'
 import { StimFull, StimHome } from './stim'
 import { WordHelp } from './words'
+import { SoundPage } from './sounds'
 import { backedUp, type Data } from '../model'
 import { load, save } from '../store'
 import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
@@ -78,7 +79,8 @@ export function App() {
           onDelete={(e) => { setR(removeEvent(data.redesign, e.id), 'Event deleted'); toEvents() }} />
       case 'soon': return <Soon section={screen.section} back={back} />
       case 'words': return <WordHelp data={data} update={update} undoable={undoable} back={back} />
-      case 'stim': return <StimHome saved={data.redesign.stim} back={back} open={(id) => go({ name: 'stimFull', id })} />
+      case 'stim': return <StimHome saved={data.redesign.stim} back={back} open={(id) => go({ name: 'stimFull', id })} openSound={(id) => go({ name: 'sound', id })} />
+      case 'sound': return <SoundPage id={screen.id} back={back} />
       case 'stimFull':
         return <StimFull id={screen.id} saved={data.redesign.stim} close={back}
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
