@@ -1,6 +1,6 @@
 {
-  "name": "Symptom Tracker",
-  "short_name": "Tracker",
+  "name": "Ebbaloo",
+  "short_name": "Ebbaloo",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f6f6f7",
