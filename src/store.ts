@@ -16,13 +16,13 @@ export function exportFile(d: Data) {
   const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `symptom-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`
+  a.download = `ebbaloo-backup-${new Date().toISOString().slice(0, 10)}.json`
   a.click()
   URL.revokeObjectURL(a.href)
 }
 
 export async function importFile(file: File): Promise<Data> {
   const parsed = JSON.parse(await file.text())
-  if (!isData(parsed)) throw new Error('That file is not a symptom-tracker backup.')
+  if (!isData(parsed)) throw new Error('That file is not an Ebbaloo backup.')
   return upgrade(parsed)
 }
