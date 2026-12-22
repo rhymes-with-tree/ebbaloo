@@ -370,3 +370,4 @@
 .fw-body { display: block; width: calc(100% - 32px); margin: 4px 16px; font: inherit; font-size: 18px; }
 .sleep-note { white-space: pre-line; font-size: 15px; opacity: .8; }
 .row-main.on .row-name { color: var(--c); }
+.snd-credit { display: block; margin: 18px 4px 0; font-size: 13px; color: inherit; opacity: .6; text-align: center; }

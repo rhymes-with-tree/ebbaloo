@@ -7,14 +7,18 @@ import { useEffect, useState } from 'preact/hooks'
 
 export type SoundId = 'noise' | 'ocean' | 'fan' | 'heartbeat' | 'binaural' | 'rain' | 'fire' | 'purr'
 
-export interface SoundInfo { id: SoundId; name: string; file?: string }
+/** credit: title, author, licence and source page of a real recording (they're all CC BY or CC BY-SA, adapted with fades and a loop). */
+export interface SoundInfo { id: SoundId; name: string; file?: string; credit?: { title: string; by: string; lic: string; url: string } }
 
 /** Recordings are listed only once their files are in public/sounds (see public/sounds/CREDITS.md). */
 export const SOUNDS: SoundInfo[] = [
   { id: 'noise', name: 'Noise' },
+  { id: 'rain', name: 'Rain', file: 'rain.m4a', credit: { title: 'Falling Rain SFX 1', by: 'valvalion', lic: 'CC BY 3.0', url: 'https://commons.wikimedia.org/wiki/File:Falling_Rain_SFX_1_2016-11-19.oga' } },
   { id: 'ocean', name: 'Ocean' },
   { id: 'fan', name: 'Fan' },
   { id: 'heartbeat', name: 'Heartbeat' },
+  { id: 'purr', name: 'Cat purring', file: 'purr.m4a', credit: { title: 'Cats Purring', by: 'Mrs.Better', lic: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:Bachgasse_Wiki_Lina_Gebhardt_and_Anna_Muck_Cats_Purring_-_Katzenschnurren.ogg' } },
+  { id: 'fire', name: 'Fire', file: 'fire.m4a', credit: { title: 'Campfire sound ambience', by: 'Glaneur de sons', lic: 'CC BY 3.0', url: 'https://commons.wikimedia.org/wiki/File:Campfire_sound_ambience.ogg' } },
   { id: 'binaural', name: 'Binaural beats' },
 ]
 
@@ -49,7 +53,7 @@ const emit = () => listeners.forEach((f) => f())
 /** The heartbeat's current rate and how far its ease-down has gone (0 to 1), for the pulsing dot. */
 export const heartState = { bpm: 72, start: 72, beat: 0, reached: false }
 
-export const volOf = (id: SoundId) => settings.vol[id] ?? 0.6
+export const volOf = (id: SoundId) => settings.vol[id] ?? (id === 'fire' ? 0.9 : 0.6)
 export const getSettings = () => settings
 export const playing = () => [...live.keys()]
 export const isPlaying = (id: SoundId) => live.has(id)

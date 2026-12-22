@@ -71,12 +71,12 @@ export function HearList({ open }: { open: (id: SoundId) => void }) {
   return (
     <>
       <Bar>LISTEN</Bar>
-      <Stripes cols={1} blocks={SOUNDS.map((s) => [
+      <Stripes cols={1} blocks={[SOUNDS.map((s) => (
         <div class="row" key={s.id}>
           <PlayDot id={s.id} />
           <button class="row-main" onClick={() => open(s.id)}><span class="row-name">{nameOf(s.id)}</span><span class="row-go" aria-hidden="true">›</span></button>
-        </div>,
-      ])} />
+        </div>
+      ))]} />
     </>
   )
 }
@@ -99,10 +99,18 @@ export function SoundPage({ id, back, extra }: { id: SoundId; back: () => void; 
         {id === 'heartbeat' && <HeartOptions />}
         {id === 'binaural' && <BeatOptions />}
         <button class="sp-reset" onClick={() => resetSound(id)}>Reset</button>
+        <Credit id={id} />
       </div>
       {extra}
     </Page>
   )
+}
+
+/** Who recorded a real sound, and its licence (they ask to be credited). */
+function Credit({ id }: { id: SoundId }) {
+  const c = SOUNDS.find((s) => s.id === id)?.credit
+  if (!c) return null
+  return <a class="snd-credit" href={c.url} target="_blank" rel="noopener">"{c.title}" by {c.by}, {c.lic}, adapted</a>
 }
 
 function NoiseOptions() {
