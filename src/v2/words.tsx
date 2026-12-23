@@ -7,6 +7,8 @@ import { BodyPicker } from './bodyPage'
 import { AddPanel, BigWord, FootBtn, Hold, Page, Panel } from './ui'
 import type { Screen } from './pages'
 import { SECTIONS } from './theme'
+import { BOX, Honey, RoundWord, SHADES, deep, tint } from './circles'
+export { honeySlots } from './circles'
 
 const isNum = (w: Word) => /^\d+$/.test(w.text.trim())
 
@@ -85,48 +87,6 @@ function WordBody() {
   return <div class="word-body"><BodyPicker onWord={show} /></div>
 }
 
-/** Circle places are in a square this wide, scaled to the screen, like the Feelings Wheel. */
-const BOX = 346
-interface Round { text: string; x: number; y: number; r: number; size: number; bg: string; dark?: boolean; tap: () => void; h?: number }
-
-/** One round word, level and easy to read; long words get smaller letters so they stay inside. Tap does tap, hold shows it big. */
-function RoundWord({ text, x, y, r, size, bg, dark, tap, h = BOX }: Round) {
-  // Fit the longest word, and keep a phrase to about two lines.
-  const longest = Math.max(...text.split(/\s+/).map((w) => w.length), Math.ceil(text.length / 2))
-  const fs = Math.min(size, (2 * r * 0.84) / (longest * 0.56))
-  const pc = (v: number) => `${((v / BOX) * 100).toFixed(2)}%`
-  return (
-    <Hold text={text} class="fw-circle round-word" onTap={tap}
-      style={`left:${pc(x - r)};top:${((y - r) / h * 100).toFixed(2)}%;width:${pc(2 * r)};height:${((2 * r) / h * 100).toFixed(2)}%;font-size:${((fs / BOX) * 100).toFixed(2)}cqw;background:${bg};color:${dark ? '#fff' : '#2c211d'}`} />
-  )
-}
-
-/** Places for circles packed like a honeycomb, three then two, as many rows as it takes. */
-export function honeySlots(n: number): { x: number; y: number }[] {
-  const out: { x: number; y: number }[] = []
-  for (let row = 0; out.length < n; row++) {
-    const xs = row % 2 ? [116.5, 229.5] : [60, 173, 286]
-    for (const x of xs) if (out.length < n) out.push({ x, y: 58 + row * 98 })
-  }
-  return out
-}
-
-const tint = (c: string, p: number) => `color-mix(in srgb, ${c} ${p}%, #fff)`
-const deep = (c: string) => `color-mix(in srgb, ${c} 74%, #000)`
-
-/** Circles packed together, in a box as tall as they need. */
-function Honey({ circles, label }: { circles: Omit<Round, 'x' | 'y' | 'r' | 'size'>[]; label: string }) {
-  const at = honeySlots(circles.length)
-  const h = at.length ? at[at.length - 1].y + 58 : 0
-  return (
-    <div class="wheel honey" role="group" aria-label={label}>
-      <div class="fw-box" style={`aspect-ratio:${BOX}/${h}`}>
-        {circles.map((c, i) => <RoundWord key={c.text + i} {...c} x={at[i].x} y={at[i].y} h={h} r={54} size={c.dark ? 21 : 19} />)}
-      </div>
-    </div>
-  )
-}
-
 /**
  * The whole phrase for a group named like "I need" or "I feel": Quiet shows big as "I need quiet".
  * A word that already starts with the group's words stays as it is.
@@ -146,9 +106,6 @@ function WordCircles({ ws, label }: { ws: Word[]; label: string }) {
   const show = useContext(BigWord)
   return <Honey label={label} circles={ws.map((w) => ({ text: w.text, bg: tint('#7A4E68', 24), tap: () => show(phrase(label, w.text)) }))} />
 }
-
-/** Shades for groups round the ring, all from the one section color. */
-const SHADES = [62, 44, 78, 52, 70, 38, 58, 84]
 
 /**
  * Triggers or Tools like the Feelings Wheel: the person's own groups in a ring round "After" or "Helps".
