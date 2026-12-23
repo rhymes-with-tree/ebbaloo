@@ -90,23 +90,25 @@ export const STARTER: Record<Kind, Starter> = {
   ],
   trigger: [
     ['WHAT I TOOK IN', [['Caffeine', 'Alcohol', 'Sugar'], ['New medicine', 'Missed medicine']]],
-    ['HOW I\'VE BEEN', [['Slept poorly', 'Went to bed late'], ['Skipped meal', 'Dehydrated'], ['Stress', 'Busy day']]],
-    ['ENVIRONMENT', [['Bright light', 'Loud noise'], ['Strong smell', 'Weather change'], ['Crowds']]],
-    ['PEOPLE AND PLANS', [['Plans changed', 'Social event'], ['Conflict', 'Too many tasks']]],
+    ['HOW I\'VE BEEN', [['Slept poorly', 'Went to bed late'], ['Skipped meal', 'Dehydrated'], ['Stress', 'Busy day'], ['Getting sick', 'Skin injury', 'Exercise']]],
+    ['ENVIRONMENT', [['Bright light', 'Loud noise'], ['Strong smell', 'Weather change'], ['Crowds'], ['Pollen', 'Dust', 'Smoke', 'Cold air']]],
+    ['PEOPLE AND PLANS', [['Plans changed', 'Social event'], ['Conflict', 'Too many tasks', 'Masking']]],
   ],
   symptom: [
-    ['HEAD', [['Headache', 'Dizzy', 'Foggy']]],
+    ['HEAD', [['Headache', 'Aura', 'Dizzy', 'Foggy']]],
     ['SENSES', [['Light sensitive', 'Sound sensitive', 'Smell sensitive']]],
+    ['BREATHING', [['Wheezing', 'Short of breath', 'Tight chest', 'Coughing']]],
     ['STOMACH', [['Nausea', 'No appetite']]],
     ['BODY', [['Tired', 'Tense muscles', 'Shaky']]],
-    ['MIND AND MOOD', [['Irritable', 'Anxious', 'Racing thoughts'], ['Overload', 'Shutdown']]],
+    ['JOINTS AND SKIN', [['Joint pain', 'Stiff joints', 'Swollen joints'], ['Skin flare']]],
+    ['MIND AND MOOD', [['Irritable', 'Anxious', 'Racing thoughts'], ['Overload', 'Shutdown', 'Hard to talk']]],
   ],
   tool: [
     ['LESS LIGHT', [['Dark room', 'Sunglasses']]],
     ['LESS NOISE', [['Headphones', 'Earplugs', 'Quiet room']]],
-    ['MEDICINE', [['Pain reliever']]],
-    ['BODY', [['Water', 'Snack', 'Stretch', 'Cold pack']]],
-    ['REST', [['Lie down', 'Nap', 'Take a break']]],
+    ['MEDICINE', [['Pain reliever', 'Rescue inhaler', 'Daily medicine']]],
+    ['BODY', [['Water', 'Snack', 'Stretch', 'Cold pack'], ['Heat pack', 'Gentle movement', 'Moisturizer'], ['Sit upright', 'Slow breathing']]],
+    ['REST', [['Lie down', 'Nap', 'Take a break', 'Alone time']]],
   ],
 }
 
@@ -120,7 +122,7 @@ const STARTER_SENSE: Record<Kind, Partial<Record<SenseName, string[]>>> = {
   },
   trigger: { Light: ['Bright light'], Sound: ['Loud noise'], Smell: ['Strong smell'] },
   symptom: { Light: ['Light sensitive'], Sound: ['Sound sensitive'], Smell: ['Smell sensitive'], Motion: ['Dizzy'], Body: ['Tense muscles'], Inside: ['Nausea', 'No appetite', 'Tired'] },
-  tool: { Light: ['Dark room', 'Sunglasses'], Sound: ['Headphones', 'Earplugs', 'Quiet room'], Touch: ['Cold pack'], Body: ['Stretch'] },
+  tool: { Light: ['Dark room', 'Sunglasses'], Sound: ['Headphones', 'Earplugs', 'Quiet room'], Touch: ['Cold pack', 'Heat pack'], Body: ['Stretch', 'Gentle movement'] },
 }
 /** The item with its starter sense, if its name has one and it isn't set already. */
 function withSense(x: Item): Item {
@@ -541,8 +543,59 @@ function fixFelt(_: Data, r: Redesign): Redesign {
   }
 }
 
+type ExampleTool = string | [name: string, link: AppLink]
+/** Example patterns a new app starts with (Stellyn, 2026-12-23). Each can be changed or deleted like any other. */
+export const EXAMPLE_PATS: { name: string; triggers: string[]; symptoms: string[]; tools: ExampleTool[] }[] = [
+  {
+    name: 'Migraines',
+    triggers: ['Slept poorly', 'Skipped meal', 'Dehydrated', 'Stress', 'Bright light', 'Strong smell', 'Weather change', 'Alcohol'],
+    symptoms: ['Headache', 'Aura', 'Light sensitive', 'Sound sensitive', 'Nausea', 'Dizzy'],
+    tools: ['Dark room', 'Quiet room', 'Pain reliever', 'Cold pack', 'Water', 'Lie down'],
+  },
+  {
+    name: 'Asthma',
+    triggers: ['Pollen', 'Dust', 'Smoke', 'Cold air', 'Exercise', 'Getting sick', 'Strong smell'],
+    symptoms: ['Wheezing', 'Short of breath', 'Tight chest', 'Coughing'],
+    tools: ['Rescue inhaler', 'Sit upright', 'Slow breathing', 'Daily medicine'],
+  },
+  {
+    name: 'Psoriatic arthritis',
+    triggers: ['Stress', 'Getting sick', 'Missed medicine', 'Skin injury', 'Weather change', 'Slept poorly', 'Alcohol'],
+    symptoms: ['Joint pain', 'Stiff joints', 'Swollen joints', 'Skin flare', 'Tired'],
+    tools: ['Heat pack', 'Cold pack', 'Gentle movement', 'Daily medicine', 'Moisturizer', 'Take a break'],
+  },
+  {
+    name: 'Autistic shutdown',
+    triggers: ['Too many tasks', 'Social event', 'Plans changed', 'Loud noise', 'Crowds', 'Busy day', 'Masking', 'Conflict'],
+    symptoms: ['Shutdown', 'Overload', 'Hard to talk', 'Foggy', 'Tired'],
+    tools: ['Quiet room', 'Headphones', 'Alone time', 'Lie down', ['Word Help', { name: 'words' }], ['Deep brown', { name: 'sound', id: 'noise' }]],
+  },
+]
+
+/** The group a starter name belongs to, so an example item missing from older data lands where a new app has it. */
+function starterGroup(kind: Kind, name: string): string {
+  for (const [group, subs] of STARTER[kind]) if (subs.some((xs) => xs.some((x) => norm(x) === norm(name)))) return group
+  return OTHER
+}
+
+/** Adds the example patterns, making any item they need that isn't there yet. Only for an app with no patterns or events. */
+export function withExamples(r: Redesign): Redesign {
+  if (r.pats.length || r.events.length) return r
+  for (const ex of EXAMPLE_PATS) {
+    const ids = (kind: LinkKind, names: string[]) => names.map((n) => { const [r2, x] = addItem(r, kind, n, starterGroup(kind, n)); r = r2; return x.id })
+    const triggers = ids('trigger', ex.triggers), symptoms = ids('symptom', ex.symptoms)
+    const tools = ex.tools.map((t) => {
+      const [r2, x] = typeof t === 'string' ? addItem(r, 'tool', t, starterGroup('tool', t)) : linkTool(r, t[0], t[1])
+      r = r2
+      return x.id
+    })
+    r = { ...r, pats: [...r.pats, { id: newId(), name: ex.name, triggers, symptoms, tools }] }
+  }
+  return r
+}
+
 /** One-time fixes, in order. */
-const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt]]
+const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt], ['examples', (_d, r) => withExamples(r)]]
 
 /** Word Help's I feel group, which holds the Feelings Wheel. */
 export const feelGroup = (cats: WordCategory[] = []) => cats.find((c) => c.id === 'feel') ?? cats.find((c) => /feel/i.test(c.name))

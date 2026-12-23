@@ -122,3 +122,27 @@ describe('tools from elsewhere in the app', () => {
     expect(linkTool(r2, 'Spin', { name: 'stimFull', id: 'spin' })[1].id).not.toBe(a.id)
   })
 })
+
+describe('example patterns', () => {
+  it('a new app starts with the four examples, every item linked once', async () => {
+    const { EXAMPLE_PATS, withExamples } = await import('./data')
+    const r = withExamples(emptyRedesign())
+    expect(r.pats.map((p) => p.name)).toEqual(EXAMPLE_PATS.map((p) => p.name))
+    const mig = r.pats.find((p) => p.name === 'Migraines')!
+    const name = (id: string) => r.items.find((x) => x.id === id)?.name
+    expect(mig.triggers.map(name)).toContain('Slept poorly')
+    expect(new Set(r.items.map((x) => `${x.kind}:${x.name.toLowerCase()}`)).size).toBe(r.items.length)
+    const shut = r.pats.find((p) => p.name === 'Autistic shutdown')!
+    expect(shut.tools.map((id) => r.items.find((x) => x.id === id)?.link?.name)).toContain('words')
+  })
+  it('leaves an app that already has patterns or events alone', async () => {
+    const { withExamples } = await import('./data')
+    const [r] = addPat(emptyRedesign(), 'Mine')
+    expect(withExamples(r)).toBe(r)
+  })
+  it('fresh data gets them through the one-time fixes', () => {
+    const d = withRedesign(defaultData())
+    expect(d.redesign.pats.map((p) => p.name)).toEqual(['Migraines', 'Asthma', 'Psoriatic arthritis', 'Autistic shutdown'])
+    expect(withRedesign(d)).toBe(d)
+  })
+})
