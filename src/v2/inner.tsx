@@ -186,7 +186,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
     const sorted = deck.length - left.length
     return (
       <Page section="values" title="Values sort" onBack={back} sub={sub()}
-        footer={<><FootBtn onClick={() => setAdding(true)}>Add my own</FootBtn><FootBtn onClick={() => toStep('review')}>Review</FootBtn></>}>
+        footer={<><FootBtn onClick={() => setAdding(true)}>Add my own</FootBtn>{card ? <FootBtn onClick={() => toStep('review')}>Review</FootBtn> : <FootBtn solid onClick={() => toStep('ten')}>Next: pick ten</FootBtn>}</>}>
         {card ? <>
           <SwipeCard key={card[0]} name={card[0]} meaning={card[1]} onPick={pick} fly={fly} />
           <div class="swipe-btns">
@@ -198,7 +198,8 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
           {undo.length > 0 && <button class="link value-undo" onClick={unpick}>↶ Undo</button>}
         </> : <>
           <div class="value-card done"><span>All sorted!</span><small>{very.length} very important</small></div>
-          <div class="value-btns"><button class="big-btn" onClick={() => toStep('review')}>Review my piles</button></div>
+          <div class="value-btns"><button class="big-btn solid" onClick={() => toStep('ten')}>Next: pick my top ten</button></div>
+          <button class="link value-undo" onClick={() => toStep('review')}>Check my piles first</button>
           {undo.length > 0 && <button class="link value-undo" onClick={unpick}>↶ Undo</button>}
         </>}
         {addPanel}
@@ -208,7 +209,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
 
   if (step === 'review') return (
     <Page section="values" title="Values sort" onBack={back} sub={sub()}
-      footer={<><FootBtn onClick={() => left.length ? toStep('sort') : back()}>Back</FootBtn><FootBtn onClick={() => setAdding(true)}>Add my own</FootBtn><FootBtn onClick={() => toStep('ten')}>Next</FootBtn></>}>
+      footer={<><FootBtn onClick={() => left.length ? toStep('sort') : back()}>Back</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn><FootBtn solid onClick={() => toStep('ten')}>Next: pick ten</FootBtn></>}>
       {left.length > 0 && <button class="link value-left" onClick={() => toStep('sort')}>{left.length} left to sort · Keep sorting</button>}
       {PILES.map(([k, label]) => {
         const names = pile(k)
@@ -240,13 +241,13 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
   if (step === 'ten') {
     const full = tenNow.length >= 10
     return (
-      <Page section="values" title="My top ten" onBack={back} sub={sub(`${tenNow.length} of 10 picked`)}
+      <Page section="values" title="My top ten" onBack={back} sub={sub(`Tick up to ten · ${tenNow.length} picked`)}
         footer={<><FootBtn onClick={() => toStep('review')}>Back</FootBtn><FootBtn onClick={() => {
           if (!tenNow.length) return
           save({ ten: tenNow })
           setFive(five.filter((n) => tenNow.includes(n)).length ? five.filter((n) => tenNow.includes(n)) : tenNow.length <= 5 ? tenNow : [])
           toStep('five')
-        }}>Next</FootBtn></>}>
+        }} solid disabled={!tenNow.length}>Next: top five</FootBtn></>}>
         {!very.length ? <div class="value-count">Nothing in Very important yet.</div> : (
           <div class="plain">
             {very.map((n) => {
@@ -269,7 +270,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
         save({ five, mine: mineAfterFive(v, five) }, 'My values updated')
         setAt(0)
         toStep('why')
-      }}>Next</FootBtn></>}>
+      }} solid disabled={!five.length}>Next: why</FootBtn></>}>
       <RankList items={five} onChange={setFive} />
       {tenNow.length > five.length && <>
         <Bar>{five.length ? `THE OTHER ${tenNow.length - five.length}` : 'PICK FIVE'}</Bar>
@@ -302,7 +303,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
   return (
     <Page section="values" title="My top five" onBack={back} sub={sub(`${at + 1} of ${names.length}`)}
       footer={<><FootBtn onClick={() => { keep(); if (at) setAt(at - 1); else toStep('five') }}>Back</FootBtn>
-        <FootBtn onClick={() => { keep(); if (last) go({ name: 'values' }); else { setAt(at + 1); window.scrollTo(0, 0) } }}>{last ? 'Done' : 'Next value'}</FootBtn></>}>
+        <FootBtn solid onClick={() => { keep(); if (last) go({ name: 'values' }); else { setAt(at + 1); window.scrollTo(0, 0) } }}>{last ? 'Done' : 'Next value'}</FootBtn></>}>
       <Bar>{at + 1} · {n.toUpperCase()}</Bar>
       <div class="why-form">
         {field('why', 'Why it matters')}

@@ -171,8 +171,8 @@ export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, 
 }
 
 /** The fixed footer's buttons. The Log button is always Event Log teal. */
-export function FootBtn({ children, onClick, log, quiet }: { children: ComponentChildren; onClick: () => void; log?: boolean; quiet?: boolean }) {
-  return <button class={`foot-btn${log ? ' log' : ''}${quiet ? ' quiet' : ''}`} onClick={onClick}>{children}</button>
+export function FootBtn({ children, onClick, log, quiet, solid, disabled }: { children: ComponentChildren; onClick: () => void; log?: boolean; quiet?: boolean; /** The one way forward, filled in. */ solid?: boolean; disabled?: boolean }) {
+  return <button class={`foot-btn${log ? ' log' : ''}${quiet ? ' quiet' : ''}${solid ? ' solid' : ''}`} disabled={disabled} onClick={onClick}>{children}</button>
 }
 
 export const fmtDay = (iso: string, now = new Date()) => {

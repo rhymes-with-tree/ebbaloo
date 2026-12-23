@@ -607,3 +607,5 @@
 .edit-inside { color: var(--c); font-weight: 700; margin-right: 2px; }
 .edit-inside { flex: none; }
 .row.edit.in .edit-group { width: 24%; }
+.value-btns .big-btn.solid { background: var(--c); color: #fff; }
+.pg .foot-btn:disabled { opacity: .45; }
