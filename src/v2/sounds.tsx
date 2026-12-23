@@ -65,7 +65,7 @@ export function SoundPanel({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** The Listen list on Stim Support: play right here, or › for that sound's own page. */
+/** The Listen list on Soothe and Play: play right here, or › for that sound's own page. */
 export function HearList({ open }: { open: (id: SoundId) => void }) {
   useSound()
   return (
