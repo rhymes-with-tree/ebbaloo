@@ -543,3 +543,20 @@
 .rank-grip { color: var(--c); opacity: .6; font-size: 22px; letter-spacing: -3px; padding: 0 10px; min-height: 44px; display: flex; align-items: center; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .why-form { margin: 0 16px; display: flex; flex-direction: column; gap: 4px; }
 .rank-row > .rank-num, .rank-row > .x, .rank-row > .rank-grip { flex: none; }
+
+/* Circles for the Log's pickers, Scan and a pattern's tools (2026-12-23): like Word Help. A picked circle goes dark with a ring. */
+.pg .fw-circle.picked { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--c); }
+.circles-page .honey { margin-top: 10px; }
+.panel .circles-page .wheel { width: 100%; }
+.panel .word-tabs { margin: 4px 0 6px; }
+.scan-body { --c: #5B728C; --t: #E1E7EE; }
+.scan-body .body-wheel-wrap .wheel:not(.honey) { width: 100%; margin: -36px auto 8px; }
+.tool-circles { position: relative; }
+.pg .mini-round { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; flex: none; border: 0; border-radius: 50%; padding: 0 6px; color: #2c211d;
+  font-size: 13px; line-height: 1.05; font-weight: 700; text-align: center; text-wrap: balance; cursor: pointer; position: relative; overflow: hidden; }
+.pg .mini-round.corner { position: absolute; left: 16px; top: 0; z-index: 1; color: #fff; width: 72px; height: 72px; }
+.mini-round .hold-line { left: 25%; bottom: 16%; background: currentColor; }
+.mini-round.holding .hold-line { width: 50%; }
+.tool-circles .wheel { margin-top: 30px; }
+.mini-label { text-align: center; color: var(--c); font-size: 13px; letter-spacing: .6px; text-transform: uppercase; margin-top: 4px; }
+.mini-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 6px 12px 12px; }
