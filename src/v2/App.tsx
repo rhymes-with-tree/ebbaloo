@@ -4,6 +4,8 @@ import { SENSE_NAMES } from './extras'
 import { FavList, FavShelf, SensoryPage, sensoryOf } from './senses'
 import { Bullseye, ExercisePage, FeelingPage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
 import { StimFull, StimHome, optsFor } from './stim'
+import { drops } from './drops'
+import { birdsongFrom } from './melodies'
 import { WordHelp } from './words'
 import { BodyPage } from './bodyPage'
 import { SoundPage } from './sounds'
@@ -71,6 +73,8 @@ export function App() {
     history.replaceState(null, '')
     setStack([...stack.slice(0, -1), { name: 'events' }])
   }
+  // Birdsong's loop plays on any page, and the ♪ panel offers its saved melodies: keep both in step with its settings
+  birdsongFrom(optsFor(data.redesign.stim, drops), (o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, drops: o } }))
   const ctx: Ctx = { r: data.redesign, set: setR, go, back, app: { favs: data.favorites, sensory: sensoryOf(data.redesign, data) } }
   const screen = stack[stack.length - 1]
   const undoable = (d: Data, text: string) => { update(d); setUndo({ text, before: data, at: Date.now() }) }

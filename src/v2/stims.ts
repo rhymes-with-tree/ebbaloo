@@ -29,9 +29,6 @@ export interface Runner {
   clear?: () => void
   /** For Breathe: the phase name and seconds left, shown over the canvas. */
   label?: () => string
-  /** For Birdsong: the notes in the loop now, as saved, and putting saved ones back. */
-  getNotes?: () => SavedNote[]
-  setNotes?: (n: SavedNote[]) => void
 }
 
 /** A Birdsong note as saved: bird, instrument, seconds into the loop, seconds held. */

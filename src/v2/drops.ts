@@ -8,9 +8,11 @@
  * The Scale dropdown changes what the birds sing, all on C: major, minor, the modes or a pentatonic (birds a
  * pentatonic leaves out fly off). A flat or sharp note shows a small faint ♭ or ♯ beside its bird.
  * The sounds are made here (no recordings), through a soft room echo.
+ * The loop keeps playing on any page, like the sounds under ♪ (where it can be stopped, turned down, or switched to a
+ * saved melody), so you can listen while watching another stim.
  */
-import { audioCtx } from './sound'
-import type { Opts, Stim } from './stims'
+import { audioCtx, defineSound, isPlaying, play, soundChanged, stop } from './sound'
+import type { Opts, SavedNote, Stim } from './stims'
 
 
 export interface Instrument { id: string; name: string; color: string }
@@ -19,6 +21,8 @@ export const INSTRUMENTS: Instrument[] = [
   { id: 'bell', name: 'Bell', color: '#F2C46D' },
   { id: 'wood', name: 'Marimba', color: '#E59A8C' },
   { id: 'soft', name: 'Flute', color: '#C7B8F0' },
+  // added last so saved melodies keep their instruments
+  { id: 'tongue', name: 'Steel drum', color: '#9BD88A' },
 ]
 
 
@@ -74,10 +78,10 @@ function echo(a: BaseAudioContext) {
   return cv
 }
 
-export function voices(a: BaseAudioContext): Voices {
+export function voices(a: BaseAudioContext, dest: AudioNode = a.destination): Voices {
   const out = a.createGain(), wet = a.createGain(), rv = echo(a)
-  out.connect(a.destination)
-  out.connect(rv); rv.connect(wet); wet.gain.value = 0.22; wet.connect(a.destination)
+  out.connect(dest)
+  out.connect(rv); rv.connect(wet); wet.gain.value = 0.22; wet.connect(dest)
   return { a, out }
 }
 
@@ -99,7 +103,7 @@ function osc(a: BaseAudioContext, type: OscillatorType, f: number, t: number, le
 /** What a held note needs: when to let go (audio time). Taps let go right away and ring out on their own. */
 export interface Held { release: (at: number) => void }
 /** Struck instruments can't hold a tone: holding one plays it once, just like a tap. */
-export const STRUCK = new Set(['drop', 'wood'])
+export const STRUCK = new Set(['drop', 'wood', 'tongue'])
 
 /** One strike of a struck instrument at audio time t. soft is the volume (1 = a normal tap). */
 function strike(v: Voices, inst: string, f: number, t: number, soft = 1) {
@@ -110,6 +114,14 @@ function strike(v: Voices, inst: string, f: number, t: number, soft = 1) {
     o.frequency.setValueAtTime(f * 0.55, t)
     o.frequency.exponentialRampToValueAtTime(f, t + 0.05)
     o.frequency.exponentialRampToValueAtTime(f * 1.015, t + 0.45)
+  } else if (inst === 'tongue') {
+    // steel tongue drum: a round tone that rings a long time, a soft octave above it, and a slow shimmer
+    // from a second tone a hair out of tune; the soft knock of a finger or mallet at the start
+    osc(a, 'sine', f, t, 7.2, env(a, t, 0.42 * soft, 0.006, 7, out))
+    osc(a, 'sine', f * 1.004, t, 5.2, env(a, t, 0.1 * soft, 0.01, 5, out))
+    osc(a, 'sine', f * 2.01, t, 2.6, env(a, t, 0.1 * soft, 0.004, 2.4, out))
+    osc(a, 'sine', f * 3.03, t, 0.5, env(a, t, 0.03 * soft, 0.003, 0.4, out))
+    osc(a, 'triangle', f * 0.5, t, 0.08, env(a, t, 0.08 * soft, 0.002, 0.06, out))
   } else {
     // marimba: warm tone plus a short knock from the mallet
     osc(a, 'sine', f, t, 1.2, env(a, t, 0.55 * soft, 0.002, 1, out))
@@ -217,8 +229,83 @@ export const moodOf = (o: Opts, scale: string) => {
  * (0 = a tap), and the audio time it next plays.
  */
 interface Note { bird: number; inst: number; dur: number; next: number }
+/** A note sent to the speakers, so a bird on screen can light up when it sounds. k counts up forever. */
+interface Heard { k: number; bird: number; inst: number; at: number; dur: number }
 
 const num = (o: Opts, k: string) => Number(o[k])
+
+/* ---------- the loop: it keeps playing anywhere in the app, like the other sounds under ♪ ---------- */
+
+/** The one Birdsong loop. The screen draws it and adds to it; it plays on its own through the app's sound player. */
+export const loop = {
+  notes: [] as Note[], scale: 'Major', L: 6, vol: 6,
+  /** The note being held down right now (it isn't scheduled again until it's let go). */
+  held: null as Note | null,
+  /** The newest notes sent to the speakers. */
+  heard: [] as Heard[], k: 0,
+  /** The saved melody playing, until a note is added or taken away. */
+  name: '',
+}
+let lv: Voices | null = null, timer = 0
+
+/** Schedules every note that falls in the next moment, a little ahead on the audio clock so each lands on time. */
+function tick() {
+  if (!lv) return
+  const now = lv.a.currentTime, ahead = typeof document !== 'undefined' && document.hidden ? 1.5 : 0.25
+  for (const n of loop.notes) {
+    if (n === loop.held) continue
+    while (n.next <= now + ahead) {
+      if (inScale(loop.scale, STEPS[n.bird])) {
+        note(lv, INSTRUMENTS[n.inst].id, freqOf(STEPS[n.bird], loop.scale), Math.max(now, n.next), n.dur)
+        loop.heard.push({ k: ++loop.k, bird: n.bird, inst: n.inst, at: n.next, dur: n.dur })
+      }
+      n.next += loop.L
+    }
+  }
+  if (loop.heard.length > 64) loop.heard.splice(0, loop.heard.length - 64)
+}
+const setVol = () => { if (lv) lv.out.gain.value = (loop.vol / 10) ** 1.5 }
+/** Keeps the loop in step with Birdsong's options (scale, loop length, volume), wherever they're changed. */
+export function loopOpts(o: Opts) {
+  loop.scale = String(o.scale ?? 'Major'); loop.L = num(o, 'Loop') || 6; loop.vol = num(o, 'Volume') || 6
+  setVol()
+}
+
+defineSound('birdsong', {
+  name: () => (loop.name ? `Birdsong · ${loop.name}` : 'Birdsong'),
+  start(a, out) {
+    lv = voices(a, out); setVol()
+    // after a stop, notes come back in the same places in the loop
+    const now = a.currentTime + 0.05
+    loop.notes.forEach((n) => { n.next = now + ((((n.next - now) % loop.L) + loop.L) % loop.L) })
+    clearInterval(timer); timer = window.setInterval(tick, 50); tick()
+    return { gain: out, stop: () => { clearInterval(timer); lv = null; loop.held = null } }
+  },
+})
+
+/** The loop's voices, starting it playing if it isn't (call from a tap). */
+function playing(): Voices {
+  if (!lv) play('birdsong')
+  return lv!
+}
+/** Each note's place in the loop, counted from now, so it comes back in the same order and spacing. */
+export function loopNotes(): SavedNote[] {
+  const L = loop.L, now = lv?.a.currentTime ?? 0
+  return loop.notes.map((n) => ({ b: n.bird, i: n.inst, o: Math.round((((n.next - now) % L) + L) % L * 1000) / 1000, d: n.dur }))
+}
+/** Puts saved notes in the loop and plays them (name = the saved melody's name, if it is one). */
+export function loopLoad(saved: SavedNote[], name = '') {
+  const v = playing(), now = v.a.currentTime + 0.05
+  loop.held = null
+  loop.notes = saved.filter((n) => n.b >= 0 && n.b < COUNT && n.i >= 0 && n.i < INSTRUMENTS.length)
+    .map((n) => ({ bird: n.b, inst: n.i, dur: n.d || 0, next: now + n.o }))
+  loop.name = name
+  if (!loop.notes.length) stop('birdsong')
+  soundChanged()
+}
+/** Empties the loop and stops it. */
+export function loopClear() { loop.notes = []; loop.held = null; loop.name = ''; stop('birdsong') }
+const edited = () => { if (loop.name) { loop.name = ''; soundChanged() } }
 
 export const drops: Stim = {
   id: 'drops', name: 'Birdsong', group: 'DO',
@@ -235,15 +322,19 @@ export const drops: Stim = {
   variant: 'scale',
   make(x, W, H, o, tile) {
     const u = tile ? Math.min(W / 180, H / 128) : Math.min(W / 390, H / 700)
-    let inst = 0, t = 0, v: Voices | null = null, erasing = false
-    let notes: Note[] = []
+    let inst = 0, t = 0, erasing = false
+    /** The tile's own pretend notes; full screen draws and plays the app-wide loop. */
+    const tnotes: Note[] = []
+    const notes = () => (tile ? tnotes : loop.notes)
     /** Per bird: the instrument it last sang with, how bright it is, and when its current note ends (audio time). */
     const birds = STEPS.map(() => ({ inst: -1, lit: 0, until: 0 }))
     /** Notes waiting to be heard, so the bird lights up exactly when its note sounds. */
-    let pending: { bird: number; inst: number; at: number; dur: number }[] = []
+    let pending: Heard[] = []
+    /** The newest loop note this screen has seen (so opening it doesn't light up old ones). */
+    let seen = loop.k
     /** The note being held down right now. */
     let hold: { n: Note; h: Held; from: number } | null = null
-    if (tile) [[4, 0], [8, 1], [11, 2], [14, 3], [6, 1]].forEach(([b, i], k) => notes.push({ bird: b, inst: i, dur: 0, next: k * 0.7 }))
+    if (tile) [[4, 0], [8, 1], [11, 2], [14, 3], [6, 1]].forEach(([b, i], k) => tnotes.push({ bird: b, inst: i, dur: 0, next: k * 0.7 }))
 
     // where things go
     const pickY = H - (tile ? 0 : 150 * u)
@@ -262,19 +353,25 @@ export const drops: Stim = {
     /** Where a bird's body is, for tapping and its ring. */
     const bodyY = (s: number) => yOf(s) - (s % 2 === 0 ? 10 * k : 0)
 
-    const sound = () => {
+    /** A sound that isn't part of the loop (trying an instrument) plays straight out, at Birdsong's volume. */
+    let pv: Voices | null = null
+    const preview = () => {
       const a = audioCtx()
-      if (!v || v.a !== a) v = voices(a)
-      v.out.gain.value = (num(o(), 'Volume') / 10) ** 1.5
-      return v
+      if (!pv || pv.a !== a) pv = voices(a)
+      pv.out.gain.value = (num(o(), 'Volume') / 10) ** 1.5
+      return pv
     }
+    // the loop was stopped from ♪: opening Birdsong plays it again
+    if (!tile && loop.notes.length && !isPlaying('birdsong')) playing()
     const letGo = () => {
-      if (!hold || !v) return
-      const now = v.a.currentTime, L = num(o(), 'Loop') || 6
+      if (!hold) return
+      const now = audioCtx().currentTime, L = num(o(), 'Loop') || 6
       const held = now - hold.from
       hold.n.dur = held < 0.3 || STRUCK.has(INSTRUMENTS[hold.n.inst].id) ? 0 : Math.min(held, L * 0.9)
+      hold.n.next = hold.from + L
       hold.h.release(now)
       birds[hold.n.bird].until = now + 0.2
+      if (loop.held === hold.n) loop.held = null
       hold = null
     }
 
@@ -283,24 +380,21 @@ export const drops: Stim = {
         const P = o(), L = num(P, 'Loop') || 6, fg = String(P.fg), bg = String(P.bg), scale = String(P.scale)
         t += dt
         if (tile) {
-          notes.forEach((n) => { if (t >= n.next) { birds[n.bird].inst = n.inst; birds[n.bird].lit = 1; n.next += 3.5 } })
-        } else if (v) {
-          // every note comes round again each loop; schedule a little ahead on the audio clock so it lands on time
-          const now = v.a.currentTime
+          tnotes.forEach((n) => { if (t >= n.next) { birds[n.bird].inst = n.inst; birds[n.bird].lit = 1; n.next += 3.5 } })
+        } else {
+          loopOpts(P)
+          const now = audioCtx().currentTime
           if (hold) {
-            if (!STRUCK.has(INSTRUMENTS[hold.n.inst].id)) { birds[hold.n.bird].lit = 1; birds[hold.n.bird].until = now + 0.2 }
-            if (now - hold.from > L * 0.9) letGo()
-          }
-          for (const n of notes) {
-            if (n === hold?.n) continue
-            while (n.next <= now + 0.1) {
-              if (inScale(scale, STEPS[n.bird])) {
-                note(v, INSTRUMENTS[n.inst].id, freqOf(STEPS[n.bird], scale), Math.max(now, n.next), n.dur)
-                pending.push({ bird: n.bird, inst: n.inst, at: n.next, dur: n.dur })
-              }
-              n.next += L
+            if (!isPlaying('birdsong')) hold = null
+            else {
+              if (!STRUCK.has(INSTRUMENTS[hold.n.inst].id)) { birds[hold.n.bird].lit = 1; birds[hold.n.bird].until = now + 0.2 }
+              if (now - hold.from > L * 0.9) letGo()
             }
           }
+          // light each bird when its note sounds
+          tick()
+          for (const h of loop.heard) if (h.k > seen) pending.push(h)
+          seen = loop.k
           pending = pending.filter((p) => {
             if (p.at > now) return true
             const b = birds[p.bird]
@@ -311,7 +405,7 @@ export const drops: Stim = {
         }
         birds.forEach((b) => (b.lit = Math.max(0, b.lit - dt * 1.3)))
         const has = STEPS.map(() => false)
-        notes.forEach((n) => (has[n.bird] = true))
+        notes().forEach((n) => (has[n.bird] = true))
 
         x.fillStyle = bg; x.fillRect(0, 0, W, H)
         // the wires (a staff, though nothing says so)
@@ -329,7 +423,7 @@ export const drops: Stim = {
           }
           // a bird with notes in the loop is pale; its chest shows the instrument it last sang with
           const held = hold?.n.bird === i
-          const instNow = held ? hold!.n.inst : b.inst >= 0 ? b.inst : notes.find((n) => n.bird === i)?.inst ?? -1
+          const instNow = held ? hold!.n.inst : b.inst >= 0 ? b.inst : notes().find((n) => n.bird === i)?.inst ?? -1
           const c = (has[i] || held) && instNow >= 0 ? INSTRUMENTS[instNow].color : null
           const by = bodyY(s)
           if (b.lit > 0 && c) {
@@ -359,7 +453,7 @@ export const drops: Stim = {
           });
           [['Erase', '−'], ['Clear', '✕']].forEach(([name, sym], j) => {
             const cx = pickX(INSTRUMENTS.length + j), on = j === 0 && erasing
-            x.globalAlpha = notes.length || on ? 0.85 : 0.3; x.strokeStyle = fg; x.lineWidth = 2 * u
+            x.globalAlpha = notes().length || on ? 0.85 : 0.3; x.strokeStyle = fg; x.lineWidth = 2 * u
             if (!on) x.setLineDash([4 * u, 4 * u])
             x.beginPath(); x.arc(cx, pickY, PR * (on ? 1.1 : 0.9), 0, 7); x.stroke(); x.setLineDash([])
             if (on) { x.strokeStyle = fg; x.lineWidth = 3 * u; x.beginPath(); x.arc(cx, pickY, PR * 1.1 + 5 * u, 0, 7); x.stroke() }
@@ -375,9 +469,9 @@ export const drops: Stim = {
         if (Math.abs(py - pickY) < PR + 22 * u) {
           for (let i = 0; i < picks; i++) if (Math.abs(px - pickX(i)) < gap / 2) {
             navigator.vibrate?.(8)
-            if (i < INSTRUMENTS.length) { inst = i; erasing = false; const s = sound(); note(s, INSTRUMENTS[i].id, freqOf(0, scale), s.a.currentTime + 0.01) }
+            if (i < INSTRUMENTS.length) { inst = i; erasing = false; const s = preview(); note(s, INSTRUMENTS[i].id, freqOf(0, scale), s.a.currentTime + 0.01) }
             else if (i === INSTRUMENTS.length) erasing = !erasing
-            else { notes = []; pending = []; erasing = false; birds.forEach((b) => { b.inst = -1; b.until = 0 }) }
+            else { loopClear(); hold = null; pending = []; erasing = false; birds.forEach((b) => { b.inst = -1; b.until = 0 }) }
             return
           }
           return
@@ -394,34 +488,25 @@ export const drops: Stim = {
         letGo()
         if (erasing) {
           // Erase takes away this bird's newest note; tap again for the one before
-          const j = notes.map((n) => n.bird).lastIndexOf(best)
+          const j = loop.notes.map((n) => n.bird).lastIndexOf(best)
           if (j >= 0) {
-            const [n] = notes.splice(j, 1)
+            const [n] = loop.notes.splice(j, 1)
             pending = pending.filter((p) => !(p.bird === n.bird && p.inst === n.inst))
-            birds[best].inst = notes.filter((m) => m.bird === best).pop()?.inst ?? -1
+            birds[best].inst = loop.notes.filter((m) => m.bird === best).pop()?.inst ?? -1
+            edited()
+            if (!loop.notes.length) loopClear()
           }
           return
         }
-        const s = sound(), now = s.a.currentTime + 0.01
+        loopOpts(P)
+        const s = playing(), now = s.a.currentTime + 0.01
         const n: Note = { bird: best, inst, dur: 0, next: now + L }
-        notes.push(n)
+        loop.notes.push(n); loop.held = n
+        edited()
         birds[best].inst = inst; birds[best].lit = 1
         hold = { n, h: start(s, INSTRUMENTS[inst].id, freqOf(STEPS[best], scale), now), from: now }
       },
       up() { letGo() },
-      getNotes() {
-        // each note's place in the loop, counted from now, so they come back in the same order and spacing
-        const L = num(o(), 'Loop') || 6, now = v?.a.currentTime ?? 0
-        return notes.map((n) => ({ b: n.bird, i: n.inst, o: Math.round((((n.next - now) % L) + L) % L * 1000) / 1000, d: n.dur }))
-      },
-      setNotes(saved) {
-        letGo()
-        const s = sound(), now = s.a.currentTime + 0.05
-        notes = saved.filter((n) => n.b >= 0 && n.b < COUNT && n.i >= 0 && n.i < INSTRUMENTS.length)
-          .map((n) => ({ bird: n.b, inst: n.i, dur: n.d || 0, next: now + n.o }))
-        pending = []
-        birds.forEach((b) => { b.inst = -1; b.until = 0 })
-      },
     }
   },
 }

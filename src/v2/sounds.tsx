@@ -4,6 +4,8 @@ import {
   SOUNDS, getSettings, heartState, isPlaying, nameOf, noiseName, resetSound, setBeats, setHeart, setNoise, setVolume, stopAll, toggle, useSound, volOf, type SoundId,
 } from './sound'
 import { Bar, Page, Panel, Stripes } from './ui'
+import { loop } from './drops'
+import { playSong, shelf, songsOf } from './melodies'
 
 /** ♪ on every page. While something plays it becomes a small "now playing" pill. Tap to open the sounds. */
 export function SoundButton({ dark }: { dark?: boolean }) {
@@ -48,6 +50,7 @@ export function SoundPanel({ onClose }: { onClose: () => void }) {
   return (
     <Panel title="Sounds" onClose={onClose}>
       <div class="snd-list" style="--c:#4E7A80">
+        <BirdsongRow />
         {SOUNDS.map((s) => (
           <div key={s.id} class="snd-row">
             <div class="snd-top"><PlayDot id={s.id} /><span class="snd-name">{nameOf(s.id)}</span><Volume id={s.id} /></div>
@@ -62,6 +65,33 @@ export function SoundPanel({ onClose }: { onClose: () => void }) {
       </div>
       {playing.length > 0 && <button class="btn-solid wide" style="--c:#4E7A80;margin-top:10px" onClick={stopAll}>Stop all</button>}
     </Panel>
+  )
+}
+
+/**
+ * Birdsong's loop, once there is one: it keeps playing on any page, so it can be stopped, started and turned down here,
+ * and a saved melody can be picked to play while you do something else.
+ */
+function BirdsongRow() {
+  const songs = shelf.opts ? songsOf(shelf.opts) : []
+  if (!loop.notes.length && !songs.length) return null
+  const on = isPlaying('birdsong')
+  return (
+    <div class="snd-row">
+      <div class="snd-top">
+        {loop.notes.length ? <PlayDot id="birdsong" /> : <span class="play-dot off" aria-hidden="true">▶</span>}
+        <span class="snd-name">{nameOf('birdsong')}</span><Volume id="birdsong" />
+      </div>
+      {songs.length > 0 && (
+        <select class="snd-song" value="" aria-label="Play a saved melody" onChange={(e) => {
+          const s = songs.find((x) => x.id === e.currentTarget.value)
+          if (s && shelf.opts) playSong(s, shelf.opts, shelf.save)
+        }}>
+          <option value="">{on ? 'Switch to a saved melody…' : 'Play a saved melody…'}</option>
+          {songs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      )}
+    </div>
   )
 }
 
