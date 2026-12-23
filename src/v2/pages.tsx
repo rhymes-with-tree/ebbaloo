@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type Severity } from '../model'
 import {
   addItem, addPat, byGroup, countThisMonth, didntHelp, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
-  feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, stripes, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
+  feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, stripes, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
 } from './data'
 import { routinesOf } from './daily'
 import { SENSE_NAMES, type SenseEntry, type SenseName, type Sensory } from './extras'
@@ -293,6 +293,7 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
 function EditRow({ item, groups, ctx }: { item: Item; groups: string[]; ctx: Ctx }) {
   const { r, set } = ctx
   const [naming, setNaming] = useState<string | null>(null)
+  const [merging, setMerging] = useState(false)
   const done = () => { const g = naming?.trim().toUpperCase(); if (g) set(editItem(r, item.id, { group: g })); setNaming(null) }
   if (naming !== null) return (
     <form class="row edit" onSubmit={(e) => { e.preventDefault(); done() }}>
@@ -307,13 +308,50 @@ function EditRow({ item, groups, ctx }: { item: Item; groups: string[]; ctx: Ctx
         onChange={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== item.name) set(editItem(r, item.id, { name: v })) }} />
       <select class="edit-group" value={item.group} aria-label="Group" onChange={(e) => {
         const v = e.currentTarget.value
-        if (v === '+') { e.currentTarget.value = item.group; setNaming('') } else set(editItem(r, item.id, { group: v }))
+        if (v === '+') { e.currentTarget.value = item.group; setNaming('') } else if (v === 'merge') { e.currentTarget.value = item.group; setMerging(true) } else set(editItem(r, item.id, { group: v }))
       }}>
         {groups.map((g) => <option key={g} value={g}>{sentence(g)}</option>)}
         <option value="+">New group…</option>
+        <option value="merge">Merge with…</option>
       </select>
       <button class="x" aria-label={`Delete ${item.name}`} onClick={() => set(removeItem(r, item.id), `${item.name} deleted`)}>✕</button>
+      {merging && <MergePanel ctx={ctx} item={item} onClose={() => setMerging(false)} />}
     </div>
+  )
+}
+
+/** Pick the other thing, then the name to keep. Undo puts both back. */
+function MergePanel({ ctx, item, onClose }: { ctx: Ctx; item: Item; onClose: () => void }) {
+  const { r, set } = ctx
+  const [find, setFind] = useState('')
+  const [other, setOther] = useState<Item | null>(null)
+  const [name, setName] = useState('')
+  if (other) return (
+    <Panel title={`${item.name} + ${other.name}`} onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; set(mergeItems(r, item.id, other.id, name), `Merged into ${name.trim()}`); onClose() }}>
+        <div class="panel-label">Which name?</div>
+        <div class="pick-groups">
+          {[item.name, other.name].map((n) => <button type="button" key={n} class={`pick-group${name === n ? ' on' : ''}`} onClick={() => setName(n)}>{n}</button>)}
+        </div>
+        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} aria-label="Name" />
+        <button class="btn-solid wide" disabled={!name.trim()}>Merge</button>
+      </form>
+    </Panel>
+  )
+  const all = mergeable(r, item).filter((x) => x.name.toLowerCase().includes(find.trim().toLowerCase()))
+  const order = groupsOf(r, item.kind)
+  return (
+    <Panel title={`Merge ${item.name} with`} onClose={onClose}>
+      <input class="field" type="search" value={find} placeholder="Find" aria-label="Find" onInput={(e) => setFind(e.currentTarget.value)} />
+      <div class="panel-list">
+        {byGroup(all).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).map(([g, xs]) => (
+          <Fragment key={g}>
+            <Bar>{g}</Bar>
+            <div class="plain">{xs.map((x) => <div class="row" key={x.id}><button class="row-main" onClick={() => { setOther(x); setName(x.name) }}><span class="row-name">{x.name}</span></button></div>)}</div>
+          </Fragment>
+        ))}
+      </div>
+    </Panel>
   )
 }
 
@@ -323,6 +361,7 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const { r, set, go, back } = ctx
   const item = r.items.find((x) => x.id === id)
   const [linking, setLinking] = useState(false)
+  const [merging, setMerging] = useState(false)
   if (!item) return <Page section="patterns" title="Deleted" onBack={back} />
   const section = KIND_SECTION[item.kind]
   const linked = patsOf(r, item)
@@ -379,7 +418,11 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
           {SENSE_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
       </label>
-      <button class="plain-delete" onClick={() => { set(removeItem(r, item.id), `${item.name} deleted`); back() }}>Delete</button>
+      <div class="item-end">
+        <button class="plain-delete" onClick={() => setMerging(true)}>Merge with…</button>
+        <button class="plain-delete" onClick={() => { set(removeItem(r, item.id), `${item.name} deleted`); back() }}>Delete</button>
+      </div>
+      {merging && <MergePanel ctx={ctx} item={item} onClose={() => setMerging(false)} />}
       {linking && <LinkPats ctx={ctx} item={item} onClose={() => setLinking(false)} />}
     </Page>
   )

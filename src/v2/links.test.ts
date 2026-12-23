@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultData } from '../model'
 import {
-  addItem, addPat, emptyRedesign, eventsFelt, feelKey, feelNamed, feelsOf, feltLog, likelyFeelings, linkNames, migrate, newEvent, removeItem,
+  addItem, addPat, emptyRedesign, eventsFelt, feelKey, feelNamed, feelsOf, feltLog, likelyFeelings, linkNames, mergeItems, mergeable, migrate, newEvent, removeItem,
   senseItem, sensesThisMonth, setFeel, setLink, withRedesign, type Item, type Redesign,
 } from './data'
 import { WHEEL, sensoryFrom } from './extras'
@@ -102,4 +102,42 @@ it('plays rain and fire only as sounds', () => {
   expect(playable('Cat purring', 'Sound')).toEqual({ sound: 'purr' })
   expect(playable('Campfire smell', 'Smell')).toBeNull()
   expect(playable('Fireflies', 'Sound')).toEqual({ stim: 'fireflies' })
+})
+
+describe('merging', () => {
+  it('moves patterns, logs, feelings and Sensory onto one item', () => {
+    let [r, loops] = addItem(emptyRedesign(), 'tool', 'Loops', 'OTHER')
+    const plugs = named(r, 'tool', 'Earplugs')
+    let p, q
+    ;[r, p] = addPat(r, 'Migraine');[r, q] = addPat(r, 'Overload')
+    r = setLink(setLink(setLink(r, p.id, loops, true), p.id, plugs, true), q.id, loops, true)
+    r = setFeel(r, over, loops, true)
+    const s = sensoryFrom([])
+    r = {
+      ...r, sensory: { ...s, items: [{ id: 's', sense: 'Sound', side: 'seek', name: 'Loops', tool: loops.id }] },
+      pats: r.pats.map((x) => (x.id === q.id ? { ...x, nohelp: [plugs.id] } : x)),
+      events: [
+        newEvent({ id: 'both', tools: [{ id: loops.id, eff: 'lot' }, { id: plugs.id, eff: 'little' }] }),
+        newEvent({ id: 'one', tools: [{ id: loops.id, eff: 'some' }] }),
+      ],
+    }
+    const m = mergeItems(r, loops.id, plugs.id, 'Earplugs')
+    expect(m.items.filter((x) => /loops|earplugs/i.test(x.name))).toEqual([expect.objectContaining({ id: loops.id, name: 'Earplugs', group: 'LESS NOISE', sense: 'Sound' })])
+    expect(m.pats.map((x) => x.tools)).toEqual([[loops.id], [loops.id]])
+    expect(m.pats[1].nohelp).toEqual([])
+    expect(m.events.map((e) => e.tools)).toEqual([[{ id: loops.id, eff: 'lot' }], [{ id: loops.id, eff: 'some' }]])
+    // The other way round, everything Loops had moves over too.
+    const w = mergeItems(r, plugs.id, loops.id, 'Loops (earplugs)')
+    expect(JSON.stringify(w)).not.toContain(loops.id)
+    expect(w.feelingNotes![over].tools).toEqual([plugs.id])
+    expect(w.sensory!.items[0].tool).toBe(plugs.id)
+    expect(named(w, 'tool', 'Loops (earplugs)').group).toBe('LESS NOISE')
+  })
+  it('keeps the worse severity, and only offers the same kind of thing', () => {
+    const r = emptyRedesign(), a = named(r, 'symptom', 'Foggy'), b = named(r, 'symptom', 'Dizzy')
+    const m = mergeItems({ ...r, events: [newEvent({ symptoms: [{ id: a.id }, { id: b.id, sev: 'severe' }] })] }, a.id, b.id, 'Foggy')
+    expect(m.events[0].symptoms).toEqual([{ id: a.id, sev: 'severe' }])
+    expect(mergeable(r, a).every((x) => x.kind === 'symptom' && x.id !== a.id)).toBe(true)
+    expect(mergeItems(r, a.id, named(r, 'tool', 'Nap').id, 'x')).toBe(r)
+  })
 })

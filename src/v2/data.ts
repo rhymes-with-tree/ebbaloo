@@ -208,6 +208,58 @@ export function removeItem(r: Redesign, id: string): Redesign {
   }
 }
 
+const SEV: (Severity | undefined)[] = [undefined, 'mild', 'moderate', 'severe']
+const EFF: (Effect | undefined)[] = [undefined, 'worse', 'none', 'little', 'some', 'lot']
+
+/**
+ * Merges other into the item with this id: everywhere other was used (patterns, logs, feelings, Sensory) now uses this
+ * item, and other is gone. If one log had both, the worse severity and the better help are kept. Taking other's name
+ * also takes its group.
+ */
+export function mergeItems(r: Redesign, id: string, other: string, name: string): Redesign {
+  const a = r.items.find((x) => x.id === id), b = r.items.find((x) => x.id === other)
+  if (!a || !b || a === b || a.kind !== b.kind || !name.trim()) return r
+  const ids = (xs: string[]) => [...new Set(xs.map((x) => (x === other ? id : x)))]
+  const one = <T extends { id: string }>(xs: T[], join: (x: T, y: T) => T): T[] => {
+    const out: T[] = []
+    for (const x of xs.map((y) => (y.id === other ? { ...y, id } : y))) {
+      const i = out.findIndex((y) => y.id === x.id)
+      if (i < 0) out.push(x); else out[i] = join(out[i], x)
+    }
+    return out
+  }
+  const most = <T,>(order: T[], x: T, y: T) => (order.indexOf(x) >= order.indexOf(y) ? x : y)
+  const place = norm(name) === norm(b.name) && norm(name) !== norm(a.name) ? { group: b.group, sub: b.sub } : {}
+  const merged: Item = { ...a, ...place, name: name.trim(), sense: a.sense ?? b.sense, link: a.link ?? b.link }
+  return {
+    ...r,
+    items: r.items.filter((x) => x.id !== other).map((x) => (x.id === id ? merged : x)),
+    pats: r.pats.map((p) => {
+      const tools = ids(p.tools)
+      return {
+        ...p, triggers: ids(p.triggers), symptoms: ids(p.symptoms), tools,
+        ...(p.nohelp ? { nohelp: ids(p.nohelp).filter((x) => x !== id || !tools.includes(id)) } : {}),
+      }
+    }),
+    events: r.events.map((e) => ({
+      ...e, scan: ids(e.scan), triggers: ids(e.triggers),
+      symptoms: one(e.symptoms, (x, y) => ({ ...x, sev: most(SEV, x.sev, y.sev) })),
+      tools: one(e.tools, (x, y) => ({ ...x, eff: most(EFF, x.eff, y.eff) })),
+    })),
+    ...(r.feelingNotes ? {
+      feelingNotes: Object.fromEntries(Object.entries(r.feelingNotes).map(([k, n]) => [k, {
+        ...n, ...Object.fromEntries((['bodyItems', 'from', 'tools'] as const).flatMap((f) => (n[f] ? [[f, ids(n[f])]] : []))),
+      }])),
+    } : {}),
+    ...(r.sensory ? {
+      sensory: { ...r.sensory, items: r.sensory.items.map((x) => ({ ...x, ...(x.trigger === other ? { trigger: id } : {}), ...(x.tool === other ? { tool: id } : {}) })) },
+    } : {}),
+  }
+}
+
+/** What an item can be merged with: the same kind of thing, but not two pages of the app. */
+export const mergeable = (r: Redesign, item: Item) => r.items.filter((x) => x.kind === item.kind && x.id !== item.id && !(x.link && item.link))
+
 export const setSense = (r: Redesign, id: string, sense?: SenseName): Redesign => ({ ...r, items: r.items.map((x) => (x.id === id ? { ...x, sense } : x)) })
 
 /**

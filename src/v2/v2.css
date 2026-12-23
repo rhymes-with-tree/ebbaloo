@@ -389,3 +389,5 @@
 .pg .row-pick .quiet-select { appearance: none; -webkit-appearance: none; field-sizing: content; width: auto; margin: 0; padding: 0 18px 0 4px; min-height: 44px; font-size: 16px; text-align: right; text-align-last: right; }
 .row-pick .unset { opacity: .75; }
 .row-pick::after { content: '▾'; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); color: var(--c); font-size: 13px; pointer-events: none; }
+.item-end { display: flex; justify-content: center; gap: 28px; }
+.pg .item-end .plain-delete { margin-left: 0; margin-right: 0; }
