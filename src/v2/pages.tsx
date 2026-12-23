@@ -205,7 +205,6 @@ export function Home({ go, r, set }: { go: (s: Screen) => void; r: Redesign; set
   return (
     <main class={`home${editing ? ' editing' : ''}`}>
       <div class="home-top"><Motto r={r} set={set} />
-        <button class="home-log" onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>+ Log</button>
         <SoundButton />
       </div>
       {cluster([
