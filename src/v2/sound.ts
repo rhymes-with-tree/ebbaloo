@@ -94,6 +94,8 @@ function ctx() {
   if (ac.state !== 'running') ac.resume()
   return ac
 }
+/** The app's one AudioContext, woken up. Call it from a tap so iPhone lets it play. */
+export const audioCtx = ctx
 
 function noiseBuffer(a: AudioContext, kind: 'w' | 'p' | 'b') {
   const len = a.sampleRate * 4, b = a.createBuffer(1, len, a.sampleRate), d = b.getChannelData(0)

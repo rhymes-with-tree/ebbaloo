@@ -1,3 +1,5 @@
+import { drops } from './drops'
+
 /**
  * The Watch and Do stims from Stellyn's approved sketches, drawn on a canvas.
  * Each one draws in its own coordinates scaled by s (1 on a phone-size screen), so the same code fills a tile or the whole screen.
@@ -344,6 +346,6 @@ function tracing(id: string, name: string, mode: 'eight' | 'spiral' | 'lab' | 'm
 
 export const STIMS: Stim[] = [
   breathe, spin, fireflies,
-  bubbles, ripples,
+  bubbles, ripples, drops,
   tracing('eight', 'Figure eight', 'eight'), tracing('spiral', 'Spiral', 'spiral'), tracing('labyrinth', 'Labyrinth', 'lab'), tracing('mirror', 'Mirror', 'mirror'),
 ]
