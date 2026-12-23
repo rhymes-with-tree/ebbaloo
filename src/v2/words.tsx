@@ -108,7 +108,7 @@ function WordCircles({ ws, label }: { ws: Word[]; label: string }) {
 }
 
 /**
- * Triggers or Tools like the Feelings Wheel: the person's own groups in a ring round "After" or "Helps".
+ * Triggers or Tools like the Feelings Wheel: the person's own groups in a ring round "Triggers" or "Tools".
  * Tapping a group puts it in the corner and its words come out as circles; each stripe (subgroup) gets its own shade.
  * Tapping the corner circle goes back.
  */
@@ -130,7 +130,7 @@ function KindWheel({ data, kind }: { data: Data2; kind: Kind }) {
   return (
     <div class="wheel" role="group" aria-label={kind === 'trigger' ? 'Triggers' : 'Tools'} style={`--c:${color}`}>
       <div class="fw-box">
-        <span class="fw-mid" aria-hidden="true">{kind === 'trigger' ? 'After' : 'Helps'}</span>
+        <span class="fw-mid" aria-hidden="true">{kind === 'trigger' ? 'Triggers' : 'Tools'}</span>
         {groups.map((g, i) => {
           const a = (i / n) * 2 * Math.PI - Math.PI / 2
           return <RoundWord key={g} text={name(g)} x={BOX / 2 + d * Math.cos(a)} y={BOX / 2 + d * Math.sin(a)} r={rad} size={18}
@@ -147,8 +147,8 @@ const OPEN = 'tracker-words-open'
 const DOOR: Record<LinkId, [string, string]> = {
   'link:feelings': ['Feel', SECTIONS.feelings.color],
   'link:body': ['Body', SECTIONS.symptoms.color],
-  'link:triggers': ['After', SECTIONS.triggers.color],
-  'link:tools': ['Helps', SECTIONS.tools.color],
+  'link:triggers': ['Triggers', SECTIONS.triggers.color],
+  'link:tools': ['Tools', SECTIONS.tools.color],
 }
 
 /**

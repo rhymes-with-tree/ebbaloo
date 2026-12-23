@@ -4,7 +4,7 @@ import { routinesOf } from './daily'
 import { SKILLS, practiceSkill, routineSkill, skillOf } from './skills'
 
 describe('skills', () => {
-  it('adds a skill to Practice Exercises once, under SKILLS, opening the skill', () => {
+  it('adds a skill to My Practice once, under SKILLS, opening the skill', () => {
     const stop = skillOf('stop')!
     const [r1, ex] = practiceSkill(emptyRedesign(), stop)
     expect(ex).toMatchObject({ name: 'STOP', group: 'SKILLS', skill: 'stop' })

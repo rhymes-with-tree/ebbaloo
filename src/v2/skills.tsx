@@ -55,7 +55,7 @@ const notesOf = (r: Redesign, id: string) => r.skills?.[id] ?? {}
 const setNote = (r: Redesign, id: string, key: string, value: string): Redesign =>
   ({ ...r, skills: { ...r.skills, [id]: { ...notesOf(r, id), [key]: value } } })
 
-/** Adds a skill to Practice Exercises, under SKILLS, every day. Returns r as it is if it's there already. */
+/** Adds a skill to My Practice, under SKILLS, every day. Returns r as it is if it's there already. */
 export function practiceSkill(r: Redesign, s: Skill): [Redesign, Exercise] {
   const p = r.practice ?? { exs: [], done: {} }
   const have = p.exs.find((x) => x.skill === s.id)
@@ -163,7 +163,7 @@ export function SkillsPage({ ctx }: { ctx: Ctx }) {
 
 // ---------- One skill ----------
 
-/** Adds to Practice Exercises or a routine, and tags it as a tool for patterns. */
+/** Adds to My Practice or a routine, and tags it as a tool for patterns. */
 function AddTo({ ctx, s }: { ctx: Ctx; s: Skill }) {
   const { r, set, go } = ctx
   const ex = r.practice?.exs.find((x) => x.skill === s.id)
@@ -174,8 +174,8 @@ function AddTo({ ctx, s }: { ctx: Ctx; s: Skill }) {
     <Stripes cols={1} blocks={[[
       <div class="row" key="p">
         {ex
-          ? <Hold text="Practice Exercises" class="row-main" onTap={() => go({ name: 'exercise', id: ex.id })}><span class="row-name">Practice Exercises</span><span class="row-small">added</span><span class="row-go" aria-hidden="true">›</span></Hold>
-          : <><span class="row-name">Practice Exercises</span><button class="sk-dd" onClick={() => set(practiceSkill(r, s)[0], `${s.name} added to Practice Exercises`)}>Add</button></>}
+          ? <Hold text="My Practice" class="row-main" onTap={() => go({ name: 'exercise', id: ex.id })}><span class="row-name">My Practice</span><span class="row-small">added</span><span class="row-go" aria-hidden="true">›</span></Hold>
+          : <><span class="row-name">My Practice</span><button class="sk-dd" onClick={() => set(practiceSkill(r, s)[0], `${s.name} added to My Practice`)}>Add</button></>}
       </div>,
     ], [
       <div class="row" key="r"><span class="row-name">A routine{inRoutines.length > 0 && <span class="row-small sk-in"> · in {inRoutines.map((x) => x.name).join(', ')}</span>}</span>

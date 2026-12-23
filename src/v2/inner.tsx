@@ -390,7 +390,7 @@ export function Bullseye({ ctx }: { ctx: Ctx }) {
   )
 }
 
-// ---------- Practice Exercises ----------
+// ---------- My Practice ----------
 
 const practiceOf = (c: Ctx): Practice => c.r.practice ?? { exs: [], done: {} }
 

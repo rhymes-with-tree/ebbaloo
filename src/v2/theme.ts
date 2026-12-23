@@ -15,7 +15,7 @@ export const SECTIONS = {
   sensory: { name: 'Sensory', color: '#4F6584', tint: '#E3E8F0' },
   values: { name: 'Values', color: '#6A5B8C', tint: '#E9E5F0' },
   favorites: { name: 'Things I Love', color: '#BB955C', tint: '#F3ECDF' },
-  practice: { name: 'Practice Exercises', color: '#8A8A5C', tint: '#EEEEE2' },
+  practice: { name: 'My Practice', color: '#8A8A5C', tint: '#EEEEE2' },
   feelings: { name: 'Feelings Wheel', color: '#8C5A4A', tint: '#F1E9E4' },
   // DBT and ACT skills (2026-12-23). Color picked here, not yet by Stellyn: easy to change.
   skills: { name: 'Skills', color: '#4B5394', tint: '#E6E7F2' },
