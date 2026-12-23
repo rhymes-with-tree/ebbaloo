@@ -98,7 +98,7 @@ function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
  */
 const bySub = (xs: Item[]) => [...xs.reduce((m, x) => m.set(x.sub ?? 'mine', [...(m.get(x.sub ?? 'mine') ?? []), x]), new Map<string, Item[]>()).values()]
 
-export function ForPats({ ctx, thing, compact }: { ctx: Ctx; thing: AppThing; compact?: boolean }) {
+export function ForPats({ ctx, thing, compact, label = 'For' }: { ctx: Ctx; thing: AppThing; compact?: boolean; label?: string }) {
   const { r, set } = ctx
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
@@ -142,7 +142,7 @@ export function ForPats({ ctx, thing, compact }: { ctx: Ctx; thing: AppThing; co
     </Panel>
   )
   if (compact) return <>
-    <div class="sp-row"><span>For</span>
+    <div class="sp-row"><span>{label}</span>
       <button class="sp-for" onClick={() => setOpen(true)}>{[...pats.map((p) => p.name), ...feels.map(feelWord)].join(', ') || '+ Pattern or feeling'}</button>
     </div>
     {panel}

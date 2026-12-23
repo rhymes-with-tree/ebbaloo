@@ -78,9 +78,14 @@ export function StimFull({ id, saved, setOpts, go, close, extra }: {
   /** Shown at the end of the Options panel (which patterns this stim is a tool for). */
   extra?: (stim: Stim) => ComponentChildren
 }) {
-  const i = Math.max(0, STIMS.findIndex((s) => s.id === id))
+  // an id like drops:Lydian opens Birdsong set to that scale (from a tag on one scale)
+  const [base, variant] = id.split(':')
+  const i = Math.max(0, STIMS.findIndex((s) => s.id === base))
   const stim = STIMS[i]
   const opts = optsFor(saved, stim)
+  useEffect(() => {
+    if (variant && stim.variant && opts[stim.variant] !== variant) setOpts(stim.id, { ...opts, [stim.variant]: variant })
+  }, [id])
   const [panel, setPanel] = useState(false)
   const [label, setLabel] = useState('')
   const running = useRef<Runner | null>(null)
@@ -134,7 +139,7 @@ export function StimFull({ id, saved, setOpts, go, close, extra }: {
             if (op.kind === 'pick') return (
               <label class="sp-row" key={op.key}><span>{op.label}</span>
                 <select class="sp-pick" value={String(v)} onChange={(e) => set(op.key, e.currentTarget.value)}>
-                  {op.choices.map((c) => <option key={c} value={c}>{c}</option>)}
+                  {op.choices.map((c, j) => <option key={c} value={c}>{op.labels?.[j] ?? c}</option>)}
                 </select>
               </label>
             )

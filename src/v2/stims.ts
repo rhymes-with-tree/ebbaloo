@@ -11,7 +11,7 @@ export type Opt =
   | { kind: 'colors'; key: string; label: string; max: number }
   | { kind: 'check'; key: string; label: string }
   | { kind: 'swatches'; key: string; label: string; choices: string[] }
-  | { kind: 'pick'; key: string; label: string; choices: string[] }
+  | { kind: 'pick'; key: string; label: string; choices: string[]; labels?: string[] }
 
 export type Opts = Record<string, number | string | string[] | boolean>
 
@@ -39,6 +39,8 @@ export interface Stim {
   erasable?: boolean
   options: Opt[]
   defaults: Opts
+  /** An option whose value can be tagged on its own (Birdsong's scale): its links use the id stim:value. */
+  variant?: string
   make: (x: CanvasRenderingContext2D, W: number, H: number, o: () => Opts, tile: boolean) => Runner
 }
 

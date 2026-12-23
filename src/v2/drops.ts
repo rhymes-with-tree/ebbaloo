@@ -18,7 +18,6 @@ export const INSTRUMENTS: Instrument[] = [
   { id: 'drop', name: 'Drop', color: '#7FC8F8' },
   { id: 'bell', name: 'Bell', color: '#F2C46D' },
   { id: 'wood', name: 'Marimba', color: '#E59A8C' },
-  { id: 'harp', name: 'Harp', color: '#9FD3A8' },
   { id: 'soft', name: 'Flute', color: '#C7B8F0' },
 ]
 
@@ -62,7 +61,7 @@ export const freqOf = (step: number, scale = 'Major') => {
 
 /* ---------- the instruments ---------- */
 
-export interface Voices { a: BaseAudioContext; out: GainNode; harp?: { buf: AudioBuffer; f0: number } }
+export interface Voices { a: BaseAudioContext; out: GainNode }
 
 /** A room echo made from fading noise, so the notes ring softly instead of stopping dead. */
 function echo(a: BaseAudioContext) {
@@ -82,16 +81,6 @@ export function voices(a: BaseAudioContext): Voices {
   return { a, out }
 }
 
-/** A plucked string (Karplus-Strong), made once at a low pitch and sped up for each note, so every note is in tune. */
-function harpBuf(a: BaseAudioContext) {
-  const N = 200, f0 = a.sampleRate / (N + 0.5), len = Math.round(a.sampleRate * 2.5)
-  const b = a.createBuffer(1, len, a.sampleRate), d = b.getChannelData(0)
-  let lp = 0
-  for (let i = 0; i < N; i++) { lp = lp * 0.5 + (Math.random() * 2 - 1) * 0.5; d[i] = lp }
-  for (let i = N + 1; i < len; i++) d[i] = 0.4985 * (d[i - N] + d[i - N - 1])
-  return { buf: b, f0 }
-}
-
 function env(a: BaseAudioContext, t: number, peak: number, attack: number, decay: number, dest: AudioNode) {
   const g = a.createGain()
   g.gain.setValueAtTime(0.0001, t)
@@ -107,50 +96,77 @@ function osc(a: BaseAudioContext, type: OscillatorType, f: number, t: number, le
 }
 
 /** Plays one note of an instrument at audio time t. */
-export function note(v: Voices, inst: string, f: number, t: number) {
+/** What a held note needs: when to let go (audio time). Taps let go right away and ring out on their own. */
+export interface Held { release: (at: number) => void }
+/** Instruments you can't hold a tone on (struck ones) roll instead: they strike again every ROLL seconds while held. */
+export const ROLLS = new Set(['drop', 'wood'])
+export const ROLL = 0.14
+
+/** One strike of a struck instrument at audio time t. soft is the volume (1 = a normal tap). */
+function strike(v: Voices, inst: string, f: number, t: number, soft = 1) {
   const { a, out } = v
   if (inst === 'drop') {
     // a water drop: the pitch jumps up into the note, quick and round
-    const g = env(a, t, 0.5, 0.004, 0.45, out), o = osc(a, 'sine', f * 0.55, t, 0.6, g)
+    const g = env(a, t, 0.5 * soft, 0.004, 0.45, out), o = osc(a, 'sine', f * 0.55, t, 0.6, g)
     o.frequency.setValueAtTime(f * 0.55, t)
     o.frequency.exponentialRampToValueAtTime(f, t + 0.05)
     o.frequency.exponentialRampToValueAtTime(f * 1.015, t + 0.45)
-  } else if (inst === 'bell') {
-    // a soft glass bell: one tone bending another
-    const g = env(a, t, 0.3, 0.003, 2.6, out), o = osc(a, 'sine', f, t, 3, g)
+  } else {
+    // marimba: warm tone plus a short knock from the mallet
+    osc(a, 'sine', f, t, 1.2, env(a, t, 0.55 * soft, 0.002, 1, out))
+    osc(a, 'sine', f * 4, t, 0.2, env(a, t, 0.12 * soft, 0.001, 0.12, out))
+    osc(a, 'sine', f * 9.9, t, 0.05, env(a, t, 0.04 * soft, 0.001, 0.03, out))
+  }
+}
+
+/**
+ * Starts a note at audio time t that keeps sounding until release(at). Bell and flute hold their tone;
+ * struck instruments just strike once here (the caller rolls them while held).
+ */
+export function start(v: Voices, inst: string, f: number, t: number): Held {
+  const { a, out } = v
+  if (ROLLS.has(inst)) { strike(v, inst, f, t); return { release: () => {} } }
+  const g = a.createGain(), stops: OscillatorNode[] = []
+  g.connect(out)
+  if (inst === 'bell') {
+    // a soft glass bell: one tone bending another; held, it hums on quietly
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(0.3, t + 0.003)
+    g.gain.setTargetAtTime(0.12, t + 0.01, 0.5)
+    const o = osc(a, 'sine', f, t, 600, g)
     const m = a.createOscillator(), mg = a.createGain()
     m.frequency.value = f * 3.5
     mg.gain.setValueAtTime(f * 1.6, t); mg.gain.exponentialRampToValueAtTime(f * 0.01, t + 1.6)
-    m.connect(mg); mg.connect(o.frequency); m.start(t); m.stop(t + 3)
+    m.connect(mg); mg.connect(o.frequency); m.start(t)
     osc(a, 'sine', f * 2, t, 1.2, env(a, t, 0.06, 0.003, 1, out))
-  } else if (inst === 'wood') {
-    // marimba: warm tone plus a short knock from the mallet
-    osc(a, 'sine', f, t, 1.2, env(a, t, 0.55, 0.002, 1, out))
-    osc(a, 'sine', f * 4, t, 0.2, env(a, t, 0.12, 0.001, 0.12, out))
-    osc(a, 'sine', f * 9.9, t, 0.05, env(a, t, 0.04, 0.001, 0.03, out))
-  } else if (inst === 'harp') {
-    v.harp ??= harpBuf(a)
-    const s = a.createBufferSource(), g = a.createGain(), lp = a.createBiquadFilter()
-    s.buffer = v.harp.buf; s.playbackRate.value = f / v.harp.f0
-    lp.type = 'lowpass'; lp.frequency.value = Math.min(9000, f * 8)
-    g.gain.value = 0.9
-    s.connect(lp); lp.connect(g); g.connect(out); s.start(t)
-  } else {
-    // flute: breathy rise, a little wobble, soft fade
-    const g = a.createGain(), lp = a.createBiquadFilter()
-    g.gain.setValueAtTime(0.0001, t)
-    g.gain.exponentialRampToValueAtTime(0.32, t + 0.12)
-    g.gain.setValueAtTime(0.32, t + 0.3)
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6)
-    lp.type = 'lowpass'; lp.frequency.value = f * 4
-    lp.connect(g); g.connect(out)
-    const o = osc(a, 'triangle', f, t, 1.7, lp)
-    osc(a, 'sine', f * 2, t, 1.7, env(a, t, 0.04, 0.12, 1.2, lp))
-    const vib = a.createOscillator(), vg = a.createGain()
-    vib.frequency.value = 5; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(f * 0.005, t + 0.5)
-    vib.connect(vg); vg.connect(o.frequency); vib.start(t); vib.stop(t + 1.7)
+    stops.push(o, m)
+    return { release: (at) => { const r = Math.max(at, t + 0.02); g.gain.cancelScheduledValues(r); g.gain.setTargetAtTime(0, r, 0.8); stops.forEach((x) => x.stop(r + 5)) } }
   }
+  // flute: breathy rise, a little wobble, held as long as you like, soft fade
+  const lp = a.createBiquadFilter()
+  g.disconnect(); lp.connect(g); g.connect(out)
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(0.32, t + 0.12)
+  lp.type = 'lowpass'; lp.frequency.value = f * 4
+  const o = osc(a, 'triangle', f, t, 600, lp)
+  const o2 = a.createOscillator(), g2 = a.createGain()
+  o2.frequency.value = f * 2; g2.gain.value = 0.04; o2.connect(g2); g2.connect(lp); o2.start(t)
+  const vib = a.createOscillator(), vg = a.createGain()
+  vib.frequency.value = 5; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(f * 0.005, t + 0.5)
+  vib.connect(vg); vg.connect(o.frequency); vib.start(t)
+  stops.push(o, o2, vib)
+  return { release: (at) => { const r = Math.max(at, t + 0.3); g.gain.cancelScheduledValues(r); g.gain.setTargetAtTime(0, r, 0.3); stops.forEach((x) => x.stop(r + 2.5)) } }
 }
+
+/** Plays a note at audio time t, held for dur seconds (0 = a tap). Struck instruments roll while held. */
+export function note(v: Voices, inst: string, f: number, t: number, dur = 0) {
+  const h = start(v, inst, f, t)
+  if (ROLLS.has(inst)) for (let r = t + ROLL; r < t + dur; r += ROLL) strike(v, inst, f, r, 0.7)
+  h.release(t + dur)
+}
+
+/** One roll strike, for a struck instrument being held down right now. */
+export const rollStrike = (v: Voices, inst: string, f: number, t: number) => strike(v, inst, f, t, 0.7)
 
 /* ---------- the stim ---------- */
 
@@ -190,15 +206,24 @@ function bird(x: CanvasRenderingContext2D, perched: boolean, k: number, on: stri
 const COUNT = STEPS.length
 const COL = STEPS.map((_, i) => (i * 7) % COUNT)
 
-/** One bird. on: singing, with its instrument and the audio time of its next note. */
-interface Item { on: boolean; inst: number; next: number; lit: number; plays: number[] }
+/** A plain feeling word for each scale, shown beside its name. A common description, not a claim about what it does. */
+export const SCALE_FEEL: Record<string, string> = {
+  Major: 'bright', Minor: 'sad', Dorian: 'wistful', Phrygian: 'dark', Lydian: 'dreamy', Mixolydian: 'easygoing',
+  Locrian: 'uneasy', 'Major pentatonic': 'open', 'Minor pentatonic': 'bluesy',
+}
+
+/**
+ * One note in the loop: which bird, which instrument, how far into the loop it falls, how long it's held
+ * (0 = a tap), and the audio time it next plays.
+ */
+interface Note { bird: number; inst: number; dur: number; next: number }
 
 const num = (o: Opts, k: string) => Number(o[k])
 
 export const drops: Stim = {
   id: 'drops', name: 'Birdsong', group: 'DO',
   options: [
-    { kind: 'pick', key: 'scale', label: 'Scale', choices: SCALE_NAMES },
+    { kind: 'pick', key: 'scale', label: 'Scale', choices: SCALE_NAMES, labels: SCALE_NAMES.map((n) => `${n} · ${SCALE_FEEL[n]}`) },
     { kind: 'step', key: 'Loop', label: 'Loop', min: 2, max: 16, unit: 's' },
     { kind: 'step', key: 'Volume', label: 'Volume', min: 1, max: 10 },
     { kind: 'check', key: 'names', label: 'Note names' },
@@ -206,11 +231,18 @@ export const drops: Stim = {
     { kind: 'swatches', key: 'fg', label: 'Wires', choices: ['#C9D6DE', '#FFFFFF', '#F2C46D', '#C7B8F0', '#9FD3A8', '#8FA3B3'] },
   ],
   defaults: { scale: 'Major', Loop: 6, Volume: 6, names: false, bg: '#24384A', fg: '#C9D6DE' },
+  variant: 'scale',
   make(x, W, H, o, tile) {
     const u = tile ? Math.min(W / 180, H / 128) : Math.min(W / 390, H / 700)
-    let inst = 0, t = 0, v: Voices | null = null
-    const items: Item[] = STEPS.map(() => ({ on: false, inst: 0, next: 0, lit: 0, plays: [] }))
-    if (tile) [4, 8, 11, 14].forEach((i, k) => { items[i].on = true; items[i].inst = k; items[i].next = k * 0.8 })
+    let inst = 0, t = 0, v: Voices | null = null, erasing = false
+    let notes: Note[] = []
+    /** Per bird: the instrument it last sang with, how bright it is, and when its current note ends (audio time). */
+    const birds = STEPS.map(() => ({ inst: -1, lit: 0, until: 0 }))
+    /** Notes waiting to be heard, so the bird lights up exactly when its note sounds. */
+    let pending: { bird: number; inst: number; at: number; dur: number }[] = []
+    /** The note being held down right now. */
+    let hold: { n: Note; h: Held; from: number; roll: number } | null = null
+    if (tile) [[4, 0], [8, 1], [11, 2], [14, 3], [6, 1]].forEach(([b, i], k) => notes.push({ bird: b, inst: i, dur: 0, next: k * 0.7 }))
 
     // where things go
     const pickY = H - (tile ? 0 : 150 * u)
@@ -222,7 +254,8 @@ export const drops: Stim = {
     // room for a tail on the left and a beak on the right
     const xL = (tile ? 4 : 14) * u + 26 * k, xR = W - (tile ? 4 : 14) * u - 22 * k
     const colX = (i: number) => xL + (COL[i] * (xR - xL)) / (COUNT - 1)
-    const picks = INSTRUMENTS.length + 1, gap = Math.min(60 * u, (W - 20 * u) / picks)
+    // instruments, then Erase (tap it, then a bird, to take that bird's newest note away) and Clear (everything)
+    const picks = INSTRUMENTS.length + 2, gap = Math.min(60 * u, (W - 20 * u) / picks)
     const pickX = (i: number) => W / 2 + (i - (picks - 1) / 2) * gap
     const PR = Math.min(20 * u, gap * 0.34)
     /** Where a bird's body is, for tapping and its ring. */
@@ -234,25 +267,52 @@ export const drops: Stim = {
       v.out.gain.value = (num(o(), 'Volume') / 10) ** 1.5
       return v
     }
+    const letGo = () => {
+      if (!hold || !v) return
+      const now = v.a.currentTime, L = num(o(), 'Loop') || 6
+      const held = now - hold.from
+      hold.n.dur = held < 0.3 ? 0 : Math.min(held, L * 0.9)
+      hold.h.release(now)
+      birds[hold.n.bird].until = now + 0.2
+      hold = null
+    }
 
     return {
       frame(dt) {
         const P = o(), L = num(P, 'Loop') || 6, fg = String(P.fg), bg = String(P.bg), scale = String(P.scale)
         t += dt
-        // a bird a pentatonic leaves out stops singing
-        items.forEach((it, i) => { if (it.on && !inScale(scale, STEPS[i])) { it.on = false; it.plays = [] } })
-        // each singing bird is scheduled a little ahead on the audio clock, so it lands on time
         if (tile) {
-          items.forEach((it) => { if (it.on && t >= it.next) { it.lit = 1; it.next += 3.2 } })
+          notes.forEach((n) => { if (t >= n.next) { birds[n.bird].inst = n.inst; birds[n.bird].lit = 1; n.next += 3.5 } })
         } else if (v) {
+          // every note comes round again each loop; schedule a little ahead on the audio clock so it lands on time
           const now = v.a.currentTime
-          items.forEach((it, i) => {
-            if (!it.on) return
-            while (it.next <= now + 0.1) { note(v!, INSTRUMENTS[it.inst].id, freqOf(STEPS[i], scale), Math.max(now, it.next)); it.plays.push(it.next); it.next += L }
-            while (it.plays.length && it.plays[0] <= now) { it.plays.shift(); it.lit = 1 }
+          if (hold) {
+            const f = freqOf(STEPS[hold.n.bird], scale)
+            if (ROLLS.has(INSTRUMENTS[hold.n.inst].id)) while (hold.roll <= now + 0.05) { rollStrike(v, INSTRUMENTS[hold.n.inst].id, f, hold.roll); hold.roll += ROLL }
+            birds[hold.n.bird].lit = 1; birds[hold.n.bird].until = now + 0.2
+            if (now - hold.from > L * 0.9) letGo()
+          }
+          for (const n of notes) {
+            if (n === hold?.n) continue
+            while (n.next <= now + 0.1) {
+              if (inScale(scale, STEPS[n.bird])) {
+                note(v, INSTRUMENTS[n.inst].id, freqOf(STEPS[n.bird], scale), Math.max(now, n.next), n.dur)
+                pending.push({ bird: n.bird, inst: n.inst, at: n.next, dur: n.dur })
+              }
+              n.next += L
+            }
+          }
+          pending = pending.filter((p) => {
+            if (p.at > now) return true
+            const b = birds[p.bird]
+            b.inst = p.inst; b.lit = 1; b.until = Math.max(b.until, p.at + p.dur)
+            return false
           })
+          birds.forEach((b) => { if (now < b.until) b.lit = 1 })
         }
-        items.forEach((it) => (it.lit = Math.max(0, it.lit - dt * 1.3)))
+        birds.forEach((b) => (b.lit = Math.max(0, b.lit - dt * 1.3)))
+        const has = STEPS.map(() => false)
+        notes.forEach((n) => (has[n.bird] = true))
 
         x.fillStyle = bg; x.fillRect(0, 0, W, H)
         // the wires (a staff, though nothing says so)
@@ -262,61 +322,68 @@ export const drops: Stim = {
         x.textAlign = 'center'; x.textBaseline = 'middle'
         STEPS.forEach((s, i) => {
           if (!inScale(scale, s)) return
-          const it = items[i], cx = colX(i), cy = yOf(s), perched = s % 2 === 0
+          const b = birds[i], cx = colX(i), cy = yOf(s), perched = s % 2 === 0
           // twigs where ledger lines go, under a perched bird and for the lines between it and the staff
           x.strokeStyle = fg; x.globalAlpha = 0.45; x.lineWidth = Math.max(1, 1.3 * u)
           if (s < 2 || s > 10) for (let l = s < 2 ? (perched ? s : s + 1) : (perched ? s : s - 1); s < 2 ? l < 2 : l > 10; l += s < 2 ? 2 : -2) {
             x.beginPath(); x.moveTo(cx - 17 * k, yOf(l)); x.lineTo(cx + 17 * k, yOf(l)); x.stroke()
           }
-          const c = it.on ? INSTRUMENTS[it.inst].color : null
+          // a bird with notes in the loop is pale; its chest shows the instrument it last sang with
+          const held = hold?.n.bird === i
+          const instNow = held ? hold!.n.inst : b.inst >= 0 ? b.inst : notes.find((n) => n.bird === i)?.inst ?? -1
+          const c = (has[i] || held) && instNow >= 0 ? INSTRUMENTS[instNow].color : null
           const by = bodyY(s)
-          if (it.lit > 0 && c) {
-            x.strokeStyle = c; x.globalAlpha = it.lit * 0.8; x.lineWidth = 2 * u
-            x.beginPath(); x.arc(cx, by, 14 * k * (1 + (1 - it.lit) * 1.4), 0, 7); x.stroke()
+          if (b.lit > 0 && c) {
+            x.strokeStyle = c; x.globalAlpha = b.lit * 0.8; x.lineWidth = 2 * u
+            x.beginPath(); x.arc(cx, by, 14 * k * (1 + (1 - b.lit) * 1.4), 0, 7); x.stroke()
           }
           x.globalAlpha = 1
           x.save(); x.translate(cx, cy + (perched ? 0 : -0.5 * k))
-          const hop = it.lit > 0 ? Math.sin(it.lit * Math.PI) * 3 * k : 0
-          x.translate(0, -hop)
-          bird(x, perched, k, c, tile ? 0 : (6 + 14 * it.lit) * u)
+          x.translate(0, -(b.lit > 0 ? Math.sin(b.lit * Math.PI) * 3 * k : 0))
+          bird(x, perched, k, c, tile ? 0 : (6 + 14 * b.lit) * u)
           x.restore()
           // a faint ♭ or ♯ just left of the bird, for musical eyes
           const m = markOf(scale, s)
           if (m && !tile && !P.names) { x.globalAlpha = 0.5; x.fillStyle = fg; x.fillText(m, cx - 30 * k, by) }
           if (P.names && !tile) { x.globalAlpha = 0.75; x.fillStyle = fg; x.fillText(letterOf(s) + m, cx, by + 19 * k) }
         })
-        // instrument circles, then Clear
+        // instrument circles, then Erase and Clear
         if (!tile) {
-          x.font = `700 ${13 * u}px 'Baloo 2', system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'top'
-          const anyOn = items.some((it) => it.on)
+          x.font = `700 ${12 * u}px 'Baloo 2', system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'top'
           INSTRUMENTS.forEach((ins, i) => {
             const cx = pickX(i)
             x.globalAlpha = 1; x.fillStyle = ins.color
             x.beginPath(); x.arc(cx, pickY, PR * (i === inst ? 1.1 : 0.9), 0, 7); x.fill()
-            if (i === inst) { x.strokeStyle = fg; x.lineWidth = 3 * u; x.beginPath(); x.arc(cx, pickY, PR * 1.1 + 5 * u, 0, 7); x.stroke() }
-            x.fillStyle = fg; x.globalAlpha = i === inst ? 1 : 0.65
+            if (i === inst && !erasing) { x.strokeStyle = fg; x.lineWidth = 3 * u; x.beginPath(); x.arc(cx, pickY, PR * 1.1 + 5 * u, 0, 7); x.stroke() }
+            x.fillStyle = fg; x.globalAlpha = i === inst && !erasing ? 1 : 0.65
             x.fillText(ins.name, cx, pickY + PR + 9 * u)
+          });
+          [['Erase', '−'], ['Clear', '✕']].forEach(([name, sym], j) => {
+            const cx = pickX(INSTRUMENTS.length + j), on = j === 0 && erasing
+            x.globalAlpha = notes.length || on ? 0.85 : 0.3; x.strokeStyle = fg; x.lineWidth = 2 * u
+            if (!on) x.setLineDash([4 * u, 4 * u])
+            x.beginPath(); x.arc(cx, pickY, PR * (on ? 1.1 : 0.9), 0, 7); x.stroke(); x.setLineDash([])
+            if (on) { x.strokeStyle = fg; x.lineWidth = 3 * u; x.beginPath(); x.arc(cx, pickY, PR * 1.1 + 5 * u, 0, 7); x.stroke() }
+            x.fillStyle = fg; x.textBaseline = 'top'; x.font = `700 ${12 * u}px 'Baloo 2', system-ui, sans-serif`; x.fillText(name, cx, pickY + PR + 9 * u)
+            x.font = `700 ${18 * u}px system-ui, sans-serif`; x.textBaseline = 'middle'; x.fillText(sym, cx, pickY + u)
           })
-          const cx = pickX(INSTRUMENTS.length)
-          x.globalAlpha = anyOn ? 0.8 : 0.3; x.strokeStyle = fg; x.lineWidth = 2 * u; x.setLineDash([4 * u, 4 * u])
-          x.beginPath(); x.arc(cx, pickY, PR * 0.9, 0, 7); x.stroke(); x.setLineDash([])
-          x.fillStyle = fg; x.fillText('Clear', cx, pickY + PR + 9 * u)
-          x.font = `700 ${18 * u}px system-ui, sans-serif`; x.textBaseline = 'middle'; x.fillText('✕', cx, pickY + u)
         }
         x.globalAlpha = 1
       },
       down(px, py) {
-        const scale = String(o().scale)
-        // instrument circles and Clear
+        const P = o(), scale = String(P.scale), L = num(P, 'Loop') || 6
+        // instrument circles, Erase, Clear
         if (Math.abs(py - pickY) < PR + 22 * u) {
           for (let i = 0; i < picks; i++) if (Math.abs(px - pickX(i)) < gap / 2) {
-            if (i < INSTRUMENTS.length) { inst = i; navigator.vibrate?.(8); const s = sound(); note(s, INSTRUMENTS[i].id, freqOf(0, scale), s.a.currentTime + 0.01) }
-            else items.forEach((it) => { it.on = false; it.plays = [] })
+            navigator.vibrate?.(8)
+            if (i < INSTRUMENTS.length) { inst = i; erasing = false; const s = sound(); note(s, INSTRUMENTS[i].id, freqOf(0, scale), s.a.currentTime + 0.01) }
+            else if (i === INSTRUMENTS.length) erasing = !erasing
+            else { notes = []; pending = []; erasing = false; birds.forEach((b) => { b.inst = -1; b.until = 0 }) }
             return
           }
           return
         }
-        // the nearest bird to the finger, if it's close enough: tap to start it singing, tap again to stop
+        // the nearest bird to the finger, if it's close enough: it sings now, and again every loop from now
         let best = -1, bd = Math.max(26 * k, 24 * u)
         STEPS.forEach((s, i) => {
           if (!inScale(scale, s)) return
@@ -324,12 +391,25 @@ export const drops: Stim = {
           if (d < bd) { bd = d; best = i }
         })
         if (best < 0) return
-        const it = items[best]
         navigator.vibrate?.(8)
-        if (it.on) { it.on = false; it.plays = []; return }
-        const s = sound()
-        it.on = true; it.inst = inst; it.next = s.a.currentTime + 0.01
+        letGo()
+        if (erasing) {
+          // Erase takes away this bird's newest note; tap again for the one before
+          const j = notes.map((n) => n.bird).lastIndexOf(best)
+          if (j >= 0) {
+            const [n] = notes.splice(j, 1)
+            pending = pending.filter((p) => !(p.bird === n.bird && p.inst === n.inst))
+            birds[best].inst = notes.filter((m) => m.bird === best).pop()?.inst ?? -1
+          }
+          return
+        }
+        const s = sound(), now = s.a.currentTime + 0.01
+        const n: Note = { bird: best, inst, dur: 0, next: now + L }
+        notes.push(n)
+        birds[best].inst = inst; birds[best].lit = 1
+        hold = { n, h: start(s, INSTRUMENTS[inst].id, freqOf(STEPS[best], scale), now), from: now, roll: now + ROLL }
       },
+      up() { letGo() },
     }
   },
 }

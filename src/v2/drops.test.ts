@@ -24,3 +24,11 @@ describe('Birdsong notes', () => {
     for (const s of SCALE_NAMES) expect(inScale(s, 0) && markOf(s, 0) === '').toBe(true)
   })
 })
+
+describe('Birdsong extras', () => {
+  it('every scale has a feeling word, and there is no harp', async () => {
+    const m = await import('./drops')
+    for (const s of SCALE_NAMES) expect(m.SCALE_FEEL[s]).toBeTruthy()
+    expect(m.INSTRUMENTS.map((i) => i.name)).toEqual(['Drop', 'Bell', 'Marimba', 'Flute'])
+  })
+})
