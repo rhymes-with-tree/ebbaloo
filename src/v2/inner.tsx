@@ -11,7 +11,7 @@ import { MEANING, newWord } from './meanings'
 import { EventRows, ForPats, PickItems, openItem, type Ctx } from './pages'
 import { causeLines, needLine, sayIt } from './say'
 import { SECTIONS } from './theme'
-import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel, Stripes, fmtTime } from './ui'
+import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel, Stripes, fmtTime, EmptyStart } from './ui'
 
 const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
 
@@ -32,6 +32,7 @@ export function ValuesPage({ ctx }: { ctx: Ctx }) {
   return (
     <Page section="values" title="My values" onBack={back}
       footer={<><FootBtn onClick={() => go({ name: 'valueSort' })}>Sort</FootBtn>{v.mine.length > 0 && <FootBtn onClick={() => go({ name: 'bullseye' })}>Bullseye</FootBtn>}<FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>}>
+      {!v.mine.length && <EmptyStart onClick={() => go({ name: 'valueSort' })}>Sort my values</EmptyStart>}
       {v.mine.map((m) => (
         <Fragment key={m.name}>
           <Bar onClick={() => setOpen(m.name)} right={<span class="bar-small">Edit</span>}>{m.name.toUpperCase()}</Bar>
@@ -181,6 +182,7 @@ export function PracticePage({ ctx }: { ctx: Ctx }) {
   return (
     <Page section="practice" onBack={back}
       footer={<><FootBtn onClick={() => go({ name: 'practiceToday' })}>Today</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>}>
+      {!p.exs.length && <EmptyStart onClick={() => setAdding(true)}>Add an exercise</EmptyStart>}
       {groups.map((g) => {
         const xs = p.exs.filter((x) => x.group === g)
         if (!xs.length) return null

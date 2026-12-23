@@ -404,3 +404,25 @@
 .value-feels { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; min-height: 44px; padding: 0 2px; }
 .pg .value-feels .link { min-height: 40px; border: 0; background: none; padding: 0; color: var(--c); font-size: 16px; cursor: pointer; }
 .pg .value-feel { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; border: 0; background: none; padding: 0; font-size: 18px; cursor: pointer; }
+
+/* Home: + Log beside the sound button; Edit hides or shows tiles. */
+.home-log { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 0; background: var(--log, #58938C); color: #fff; font-family: inherit; font-weight: 700; font-size: 17px; cursor: pointer; }
+.home-end { display: flex; justify-content: center; gap: 24px; }
+.home .tile { position: relative; }
+.home .tile.off { opacity: .35; }
+.tile-mark { position: absolute; top: 4px; right: 8px; font-size: 14px; line-height: 1; }
+.home.editing .tile { outline: 2px dashed rgba(0,0,0,.18); outline-offset: 2px; }
+.pg .empty-start { display: block; margin: 18vh auto 0; min-height: 60px; padding: 0 28px; font-size: 20px; }
+
+/* A pattern page: what came up in its events but isn't on it yet. Tap to keep. */
+.pg .row.seen { width: 100%; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; color: #7d7c82; }
+.pg .row.seen .row-name { color: #7d7c82; font-weight: 600; }
+.move-ev .row-stack { display: flex; flex-direction: column; }
+
+/* The log's pattern picker shows it can be changed. */
+.log-pat { position: relative; display: inline-block; }
+.pg .log-pat .quiet-select { appearance: none; -webkit-appearance: none; padding-right: 22px; margin-bottom: 4px; }
+.log-pat::after { content: '▾'; position: absolute; right: 4px; top: 50%; transform: translateY(-60%); color: var(--c); font-size: 14px; pointer-events: none; }
+.pg .plain-add.sense-add { margin: 8px auto 0; }
+.home-end .home-backup { margin: 0; }
+.pg .row.seen { font-size: 18px; padding-left: 10px; }

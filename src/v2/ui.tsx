@@ -162,3 +162,8 @@ export const fmtDay = (iso: string, now = new Date()) => {
   return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }).toUpperCase()
 }
 export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+
+/** The one big button on an empty page, in the page's color. */
+export function EmptyStart({ children, onClick }: { children: ComponentChildren; onClick: () => void }) {
+  return <button class="foot-btn solid empty-start" onClick={onClick}>{children}</button>
+}
