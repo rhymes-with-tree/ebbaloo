@@ -543,3 +543,38 @@
 .rank-grip { color: var(--c); opacity: .6; font-size: 22px; letter-spacing: -3px; padding: 0 10px; min-height: 44px; display: flex; align-items: center; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .why-form { margin: 0 16px; display: flex; flex-direction: column; gap: 4px; }
 .rank-row > .rank-num, .rank-row > .x, .rank-row > .rank-grip { flex: none; }
+
+/* ---------- Skills (DBT and ACT) ---------- */
+.sk-why { font-size: 15px; font-weight: 600; color: var(--c); margin-bottom: 4px; line-height: 1.25; }
+.sk-say { margin: 4px 16px 6px; }
+.sk-say-hold { background: none; border: 0; padding: 2px 8px; text-align: left; font-size: 18px; font-weight: 600; line-height: 1.3; color: var(--ink); cursor: pointer; }
+.sk-big { text-align: center; font-size: 32px; font-weight: 800; line-height: 1.1; margin: 10px 16px 4px; }
+.sk-letters { display: flex; justify-content: center; gap: 10px; margin: 8px 0 6px; }
+.sk-letter { width: 36px; height: 36px; border-radius: 50%; background: var(--c); color: #fff; font-weight: 800; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; opacity: .35; flex: none; }
+.sk-letter.on { opacity: 1; }
+.sk-letters .sk-letter.on { width: 46px; height: 46px; font-size: 24px; }
+.sk-center { display: flex; justify-content: center; margin: 10px 16px; }
+.sk-count { display: inline-flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 700; color: var(--c); }
+.sk-ring { width: 46px; height: 46px; border-radius: 50%; display: inline-block; }
+.sk-pick { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 8px 0 10px; }
+.sk-pick .row-main { flex: 1; }
+.sk-dd { flex: none; max-width: 48%; border: 2px solid var(--c); color: var(--c) !important; background: #fff; border-radius: 9px; font-size: 15px !important; font-weight: 700; padding: 2px 8px; min-height: 34px; cursor: pointer; font-family: inherit; }
+.stripes .row > .row-name { padding-left: 2px; }
+.stripes .row:has(> .sk-dd) { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 8px 0 10px; }
+.sk-in { font-size: 13px; }
+.sk-safety { margin: 6px 16px 4px; background: #fff; border: 2px solid #A66A3A; border-radius: 12px; padding: 6px 12px; font-size: 15px; font-weight: 600; color: #7a4a25; line-height: 1.25; }
+.sk-form { display: flex; flex-direction: column; gap: 4px; }
+.sk-form .stripes { margin: 0; }
+.sk-label { display: block; font-size: 15px; font-weight: 700; color: var(--c); margin-top: 6px; }
+.sk-label .field { margin-top: 2px; font-size: 17px; font-weight: 500; }
+.sk-note { margin: 4px 20px; font-size: 15px; font-weight: 600; color: var(--c); line-height: 1.25; }
+.sk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 16px 6px; }
+.sk-two .foot-btn.solid, .sk-open { background: var(--c); color: #fff !important; }
+.sk-dm { display: flex; gap: 10px; align-items: flex-end; }
+.sk-dm .sk-label { flex: 1; }
+.sk-dm .sk-letter { margin-bottom: 7px; }
+.sk-steps { margin: 14px 24px 4px; }
+.sk-l1 { font-size: 32px; font-weight: 800; line-height: 1.1; }
+.sk-l2 { font-size: 23px; font-weight: 700; line-height: 1.2; opacity: .75; margin-top: 16px; }
+.sk-l3 { font-size: 18px; font-weight: 600; line-height: 1.25; opacity: .55; margin-top: 16px; }
+.sk-open { display: block; margin: 8px auto 4px; }

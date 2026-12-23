@@ -66,6 +66,8 @@ export interface Redesign {
   sensory?: Sensory
   values?: Values
   practice?: Practice
+  /** What someone wrote or picked on each DBT/ACT skill's page, by skill id. */
+  skills?: Record<string, Record<string, string>>
   feelings?: FeelingLog[]
   /** Notes per feeling word (core:word): where it shows up in the body, what it can come from, tools that help. */
   feelingNotes?: Record<string, FeelingNote>

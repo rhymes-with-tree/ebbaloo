@@ -114,7 +114,9 @@ export interface Values { sort: Record<string, Sort>; mine: MyValue[]; ten?: str
 // ---------- Practice Exercises ----------
 
 /** days: which days it's due, 0 = Monday to 6 = Sunday. */
-export interface Exercise { id: string; name: string; group: string; summary?: string; how: string[]; reps?: number; notes?: string; days: number[] }
+export interface Exercise { id: string; name: string; group: string; summary?: string; how: string[]; reps?: number; notes?: string; days: number[]
+  /** A DBT/ACT skill added to practice: its page opens the skill. */
+  skill?: string }
 export interface Practice { exs: Exercise[]; done: Record<string, string[]> }
 export const PRACTICE_GROUPS = ['PHYSICAL THERAPY', 'THERAPY']
 export const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']

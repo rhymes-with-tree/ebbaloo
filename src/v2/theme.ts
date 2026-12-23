@@ -17,6 +17,8 @@ export const SECTIONS = {
   favorites: { name: 'Favorites', color: '#BB955C', tint: '#F3ECDF' },
   practice: { name: 'Practice Exercises', color: '#8A8A5C', tint: '#EEEEE2' },
   feelings: { name: 'Feelings Wheel', color: '#8C5A4A', tint: '#F1E9E4' },
+  // DBT and ACT skills (2026-12-23). Color picked here, not yet by Stellyn: easy to change.
+  skills: { name: 'Skills', color: '#4B5394', tint: '#E6E7F2' },
 } as const
 
 export type SectionId = keyof typeof SECTIONS
