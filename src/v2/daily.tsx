@@ -4,7 +4,7 @@ import { newId } from '../model'
 import { patsOf, norm, type Redesign } from './data'
 import {
   MEAL_GROUPS, NEED_GROUPS, QUALITY, defaultMeals, defaultRoutines, defaultSleep, defaultTimer, today,
-  type Meal, type Night, type Quality, type Routine, type SleepLists,
+  type Meal, type Night, type Quality, type Routine, type SenseEntry, type SleepLists,
 } from './extras'
 import { ForPats, type Ctx } from './pages'
 import { isPlaying, playDeepBrown, stop } from './sound'
@@ -16,7 +16,9 @@ const sentence = (s: string) => (s.charAt(0) + s.slice(1).toLowerCase()).replace
 
 // ---------- Routines ----------
 
-export const routinesOf = (r: Redesign) => r.routines ?? defaultRoutines()
+/** One set of starter routines, so their ids stay the same between pages until they're saved. */
+const STARTER_ROUTINES = defaultRoutines()
+export const routinesOf = (r: Redesign) => r.routines ?? STARTER_ROUTINES
 const doneToday = (r: Redesign) => (r.routineDone?.day === today() ? r.routineDone.ids : [])
 
 /** Routine bars with their steps striped underneath; tap a step and it fades until tomorrow. Tap a bar for its stepping stones. */
@@ -170,6 +172,7 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
       <ListEdit items={lists[key]} editing={editing} onChange={(xs) => saveLists({ ...lists, [key]: xs })} />
     </>
   )
+  const seek = ctx.app.sensory.items.filter((x) => x.side === 'seek')
   const last = nights[0]
   return (
     <Page section="sleep" onBack={back}
@@ -195,7 +198,7 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
       {NEED_GROUPS.map((g) => (
         <div class="need" key={g}>
           <div class="need-label">{sentence(g)}</div>
-          <ListEdit items={lists.needs[g] ?? []} editing={editing} onChange={(xs) => saveLists({ ...lists, needs: { ...lists.needs, [g]: xs } })} />
+          <ListEdit items={lists.needs[g] ?? []} editing={editing} seek={seek} onOpen={(sense) => go({ name: 'sense', id: sense })} onChange={(xs) => saveLists({ ...lists, needs: { ...lists.needs, [g]: xs } })} />
         </div>
       ))}
       <Bar section="events">LAST NIGHT</Bar>
@@ -209,9 +212,15 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function ListEdit({ items, editing, onChange }: { items: string[]; editing: boolean; onChange: (xs: string[]) => void }) {
+/** A plain list of words. With seek, things Sensory seeks can be picked into it, and those rows open their sense. */
+function ListEdit({ items, editing, onChange, seek = [], onOpen }: { items: string[]; editing: boolean; onChange: (xs: string[]) => void; seek?: SenseEntry[]; onOpen?: (sense: string) => void }) {
   const [text, setText] = useState('')
-  if (!editing) return <Stripes cols={1} blocks={[items.map((x) => <div class="row" key={x}><Hold text={x} class="row-main"><span class="row-name">{x}</span></Hold></div>)]} />
+  if (!editing) return <Stripes cols={1} blocks={[items.map((x) => {
+    const from = seek.find((y) => norm(y.name) === norm(x))
+    return <div class="row" key={x}><Hold text={x} class="row-main" onTap={from && onOpen ? () => onOpen(from.sense) : undefined}><span class="row-name">{x}</span>
+      {from && <><span class="row-small">{from.sense}</span><span class="row-go" aria-hidden="true">›</span></>}</Hold></div>
+  })]} />
+  const left = seek.filter((x) => !items.some((y) => norm(y) === norm(x.name)))
   return (
     <div class="plain">
       {items.map((x, i) => (
@@ -224,6 +233,10 @@ function ListEdit({ items, editing, onChange }: { items: string[]; editing: bool
         <input class="edit-name" value={text} placeholder="Add" aria-label="Add" onInput={(e) => setText(e.currentTarget.value)} />
         <button class="x" aria-label="Add" disabled={!text.trim()}>+</button>
       </form>
+      {left.length > 0 && <select class="quiet-select from-seek" value="" aria-label="Add from Sensory" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) onChange([...items, v]) }}>
+        <option value="">From Sensory…</option>
+        {left.map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
+      </select>}
     </div>
   )
 }

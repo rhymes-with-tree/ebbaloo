@@ -5,8 +5,9 @@ import {
   DAY_LETTERS, DAY_NAMES, PRACTICE_GROUPS, VALUE_CARDS, WHEEL, dayOf, thisWeek, weekday, wordCol,
   type Exercise, type FeelingNote, type MyValue, type Practice, type Sort, type Values,
 } from './extras'
-import { newEvent, type Item } from './data'
-import { ForPats, PickItems, openItem, type Ctx } from './pages'
+import { eventsFelt, feelColor, feelKey, feelWord, feltLog, newEvent, setFeel, type Item } from './data'
+import { EventRows, ForPats, PickItems, openItem, type Ctx } from './pages'
+import { causeLines, needLine, sayIt } from './say'
 import { SECTIONS } from './theme'
 import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel, Stripes, fmtTime } from './ui'
 
@@ -385,11 +386,24 @@ function Feelings({ ctx }: { ctx: Ctx }) {
     }
   })
 
-  const logs = r.feelings ?? []
+  // Feelings added on their own and feelings in events, together.
+  const logs = feltLog(r)
   const today = dayOf(new Date().toISOString())
   const todays = logs.filter((x) => dayOf(x.at) === today)
-  const week = thisWeek()
-  const colorOf = (core: string) => WHEEL.find((w) => w.core === core)?.color ?? '#8C5A4A'
+  const [ago, setAgo] = useState(0)
+  const now = new Date()
+  const week = thisWeek(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7 * ago))
+  const older = logs.some((x) => dayOf(x.at) < week[0])
+  const inWeek = logs.filter((x) => dayOf(x.at) >= week[0] && dayOf(x.at) <= week[6])
+  const short = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase()
+  const row = (x: (typeof logs)[number], when: string) => {
+    const ev = x.ev && r.events.find((e) => e.id === x.ev)
+    return (
+      <div class="row" key={x.id}><Hold text={`I feel ${feelWord(x.key).toLowerCase()}`} class="row-main" onTap={ev ? () => go({ name: 'log', isNew: false, ev: structuredClone(ev) }) : undefined}>
+        <span class="fw-dot" style={`background:${feelColor(x.key)}`} /><span class="row-name">{feelWord(x.key)}</span><span class="row-small">{when}</span>{ev && <span class="row-go" aria-hidden="true">›</span>}</Hold>
+        {!ev && <button class="x" aria-label={`Remove ${feelWord(x.key)}`} onClick={() => set({ ...r, feelings: (r.feelings ?? []).filter((y) => y.id !== x.id) }, `${feelWord(x.key)} removed`)}>✕</button>}</div>
+    )
+  }
   return (
     <>
       <svg class="wheel" viewBox="-150 -150 300 300" role="img" aria-label="Feelings wheel">{parts}</svg>
@@ -398,71 +412,120 @@ function Feelings({ ctx }: { ctx: Ctx }) {
       {sel >= 0 && e > 0.9 && <div class="fw-scale"><span>a little</span><span>some</span><span>a lot</span></div>}
       {todays.length > 0 && <>
         <Bar>TODAY</Bar>
-        <Stripes cols={1} blocks={todays.map((x) => [
-          <div class="row" key={x.id}><Hold text={`I feel ${x.word.toLowerCase()}`} class="row-main">
-            <span class="fw-dot" style={`background:${colorOf(x.core)}`} /><span class="row-name">{x.word}</span><span class="row-small">{fmtTime(x.at)}</span></Hold>
-            <button class="x" aria-label={`Remove ${x.word}`} onClick={() => set({ ...r, feelings: logs.filter((y) => y.id !== x.id) }, `${x.word} removed`)}>✕</button></div>,
-        ])} />
+        <Stripes cols={1} blocks={todays.map((x) => [row(x, fmtTime(x.at))])} />
       </>}
       {logs.length > 0 && <>
-        <Bar>THIS WEEK</Bar>
+        <Bar right={<span class="week-nav">
+          <button class="bar-link" disabled={!older} aria-label="Week before" onClick={() => setAgo(ago + 1)}>‹</button>
+          <button class="bar-link" disabled={!ago} aria-label="Week after" onClick={() => setAgo(ago - 1)}>›</button>
+        </span>}>{ago ? `${short(week[0])} – ${short(week[6])}` : 'THIS WEEK'}</Bar>
         <div class="fw-week">{week.map((d, i) => (
           <div key={d} class="fw-day"><b>{DAY_LETTERS[i]}</b>
-            {logs.filter((x) => dayOf(x.at) === d).slice(0, 6).map((x) => <span key={x.id} class="fw-dot" style={`background:${colorOf(x.core)}`} title={x.word} />)}
+            {inWeek.filter((x) => dayOf(x.at) === d).slice(0, 6).map((x) => <span key={x.id} class="fw-dot" style={`background:${feelColor(x.key)}`} title={feelWord(x.key)} />)}
           </div>))}
         </div>
+        {ago > 0 && <Stripes cols={1} blocks={week.map((d, i) => inWeek.filter((x) => dayOf(x.at) === d).map((x) => row(x, DAY_NAMES[i])))} />}
       </>}
     </>
   )
 }
 
+/** Builds the whole sentence: the feeling, then a tap adds what's causing it and what's needed. It can be reworded before showing. */
+function SayPanel({ word, from, tools, onClose }: { word: string; from: Item[]; tools: Item[]; onClose: () => void }) {
+  const show = useContext(BigWord)
+  const [lines, setLines] = useState<string[]>([])
+  const [own, setOwn] = useState<string | null>(null)
+  const causes = [...new Set(from.filter((x) => x.kind === 'trigger').flatMap((x) => causeLines(x.name, x.sense)))]
+  const needs = tools.map((x) => needLine(x.name))
+  // Causes come before needs, whatever order they're tapped in.
+  const text = own ?? sayIt(word, [...causes, ...needs].filter((x) => lines.includes(x)))
+  const pick = (x: string) => (
+    <label class="row check" key={x}>
+      <input type="checkbox" checked={lines.includes(x)} onChange={() => { setOwn(null); setLines(lines.includes(x) ? lines.filter((y) => y !== x) : [...lines, x]) }} /><span>{x}</span>
+    </label>
+  )
+  return (
+    <Panel title="Say more" onClose={onClose}>
+      <textarea class="field type-box" rows={5} value={text} aria-label="What to show" onInput={(e) => setOwn(e.currentTarget.value)} />
+      <button class="btn-solid wide" disabled={!text.trim()} onClick={() => { show(text.trim()); onClose() }}>Show big</button>
+      <div class="panel-list">
+        {causes.length > 0 && <><Bar section="triggers">CAUSES</Bar><div class="plain">{causes.map(pick)}</div></>}
+        {needs.length > 0 && <><Bar section="tools">I NEED</Bar><div class="plain">{needs.map(pick)}</div></>}
+      </div>
+    </Panel>
+  )
+}
+
 /** One feeling word: show it big, log it, where it shows up in the body, the words close to it, and tools that help. */
 export function FeelingPage({ ctx, core, word }: { ctx: Ctx; core: string; word: string }) {
-  return <Page section="feelings" title={word} onBack={ctx.back} sub={<div class="pg-sub">part of {core}</div>}><FeelingWord ctx={ctx} core={core} word={word} /></Page>
+  return <Page section="feelings" title={word} onBack={ctx.back} sub={word !== core && <div class="pg-sub">part of {core}</div>}><FeelingWord ctx={ctx} core={core} word={word} /></Page>
 }
 
 function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string }) {
   const { r, set, go } = ctx
   const show = useContext(BigWord)
-  const key = `${core}:${word}`
+  const key = feelKey(core, word)
   const note = r.feelingNotes?.[key] ?? {}
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState(note.body ?? '')
-  const [picking, setPicking] = useState(false)
-  const save = (n: FeelingNote, r0 = r) => set({ ...r0, feelingNotes: { ...r0.feelingNotes, [key]: n } })
+  const [picking, setPicking] = useState<'bodyItems' | 'from' | 'tools' | null>(null)
+  const [saying, setSaying] = useState(false)
+  const save = (n: FeelingNote) => set({ ...r, feelingNotes: { ...r.feelingNotes, [key]: n } })
   const color = WHEEL.find((w) => w.core === core)?.color ?? SECTIONS.feelings.color
   const close = (wordCol(core, word) ?? []).filter((x) => x !== word)
-  const tools = (note.tools ?? []).map((id) => r.items.find((x) => x.id === id)).filter((x): x is Item => !!x)
-  const logs = r.feelings ?? []
+  const itemsOf = (ids: string[] = []) => ids.map((id) => r.items.find((x) => x.id === id)).filter((x): x is Item => !!x)
+  const tools = itemsOf(note.tools), from = itemsOf(note.from), signs = itemsOf(note.bodyItems)
+  const canSay = tools.length > 0 || from.some((x) => x.kind === 'trigger')
+  const evs = eventsFelt(r, key)
+  const itemRow = (x: Item, small = '') => (
+    <div class="row" key={x.id}><Hold text={x.name} class="row-main" onTap={() => openItem(ctx, x)}><span class="row-name">{x.name}</span><span class="row-small">{small}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>
+  )
   const lines = (note.body ?? '').split('\n').filter((x) => x.trim())
   return (
     <>
-      <div class="fw-actions">
+      <div class={`fw-actions${canSay ? ' four' : ''}`}>
         <button class="big-btn" onClick={() => show(`I feel ${word.toLowerCase()}`)}>Show big</button>
-        <button class="big-btn" onClick={() => go({ name: 'log', isNew: true, ev: { ...newEvent(), note: `Felt ${word.toLowerCase()}` } })}>Log it</button>
-        <button class="big-btn" onClick={() => set({ ...r, feelings: [{ id: newId(), at: new Date().toISOString(), word, core }, ...logs] }, `${word} added to today`)}>Add to today</button>
+        {canSay && <button class="big-btn" onClick={() => setSaying(true)}>Say more</button>}
+        <button class="big-btn" onClick={() => go({ name: 'log', isNew: true, ev: newEvent({ felt: [key] }) })}>Log it</button>
+        <button class="big-btn" onClick={() => set({ ...r, feelings: [{ id: newId(), at: new Date().toISOString(), word, core }, ...(r.feelings ?? [])] }, `${word} added to today`)}>Add to today</button>
       </div>
+      <Bar section="scan" right={<button class="bar-link" onClick={() => setPicking('bodyItems')}>Change</button>}>IN MY BODY</Bar>
+      {(signs.length > 0 || (lines.length > 0 && !editing)) && <Stripes cols={1} blocks={[[
+        ...signs.map((x) => itemRow(x, 'from Scan')),
+        ...(editing ? [] : lines).map((x, i) => <div class="row" key={i}><Hold text={x} class="row-main" onTap={() => setEditing(true)}><span class="row-name">{x}</span></Hold></div>),
+      ]]} />}
+      {editing
+        ? <>
+          <textarea class="field fw-body" rows={4} value={body} autoFocus aria-label="Where I feel it, in my own words" onInput={(e) => setBody(e.currentTarget.value)} />
+          <button class="plain-add" onClick={() => { save({ ...note, body: body.trim() }); setEditing(false) }}>Done</button>
+        </>
+        : <div class="add-pair">
+          {!signs.length && <button class="plain-add" onClick={() => setPicking('bodyItems')}>+ From Scan</button>}
+          {!lines.length && <button class="plain-add" onClick={() => setEditing(true)}>+ My own words</button>}
+        </div>}
+      <Bar section="triggers" right={<button class="bar-link" onClick={() => setPicking('from')}>Change</button>}>CAN COME FROM</Bar>
+      {from.length
+        ? <Stripes cols={1} blocks={[from.map((x) => itemRow(x, x.sense))]} />
+        : <button class="plain-add" onClick={() => setPicking('from')}>+ Add</button>}
+      <Bar section="tools" right={<button class="bar-link" onClick={() => setPicking('tools')}>Change</button>}>TOOLS THAT HELP</Bar>
+      {tools.length
+        ? <Stripes cols={1} blocks={[tools.map((x) => itemRow(x))]} />
+        : <button class="plain-add" onClick={() => setPicking('tools')}>+ Tools</button>}
       <div style={`--c:${color}`}>
-        <Bar right={<button class="bar-link" onClick={() => { if (editing) save({ ...note, body: body.trim() }); setEditing(!editing) }}>{editing ? 'Done' : 'Change'}</button>}>IN MY BODY</Bar>
-        {editing
-          ? <textarea class="field fw-body" rows={4} value={body} autoFocus aria-label="Where I feel it" onInput={(e) => setBody(e.currentTarget.value)} />
-          : lines.length
-            ? <Stripes cols={1} blocks={[lines.map((x, i) => <div class="row" key={i}><Hold text={x} class="row-main"><span class="row-name">{x}</span></Hold></div>)]} />
-            : <button class="plain-add" onClick={() => setEditing(true)}>+ Add</button>}
         {close.length > 0 && <>
           <Bar>CLOSE WORDS</Bar>
           <Stripes cols={1} blocks={[close.map((x) => <div class="row" key={x}><Hold text={x} class="row-main" onTap={() => go({ name: 'feeling', core, word: x })}><span class="row-name">{x}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>)]} />
         </>}
       </div>
-      <Bar section="tools" right={<button class="bar-link" onClick={() => setPicking(true)}>Change</button>}>TOOLS THAT HELP</Bar>
-      {tools.length
-        ? <Stripes cols={1} blocks={[tools.map((x) => <div class="row" key={x.id}><Hold text={x.name} class="row-main" onTap={() => openItem(ctx, x)}><span class="row-name">{x.name}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>)]} />
-        : <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}
-      {picking && <PickItems ctx={ctx} kind="tool" title={`${word} · tools`} chosen={note.tools ?? []}
-        onToggle={(item, on, r2) => {
-          const ids = note.tools ?? []
-          save({ ...note, tools: on ? [...ids.filter((x) => x !== item.id), item.id] : ids.filter((x) => x !== item.id) }, r2 ?? r)
-        }} onClose={() => setPicking(false)} />}
+      {evs.length > 0 && <>
+        <Bar section="events">EVENTS</Bar>
+        <EventRows ctx={ctx} evs={evs.slice(0, 8)} />
+      </>}
+      {saying && <SayPanel word={word} from={from} tools={tools} onClose={() => setSaying(false)} />}
+      {picking && <PickItems ctx={ctx} kind={picking === 'bodyItems' ? 'scan' : picking === 'from' ? 'trigger' : 'tool'}
+        title={`${word} · ${picking === 'bodyItems' ? 'in my body' : picking === 'from' ? 'can come from' : 'tools'}`}
+        only={picking === 'bodyItems' ? 'IN MY BODY' : undefined} senses={picking === 'from'} chosen={note[picking] ?? []}
+        onToggle={(item, on, r2) => set(setFeel(r2 ?? r, key, item, on, picking))} onClose={() => setPicking(null)} />}
     </>
   )
 }

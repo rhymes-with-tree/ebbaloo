@@ -371,3 +371,20 @@
 .sleep-note { white-space: pre-line; font-size: 15px; opacity: .8; }
 .row-main.on .row-name { color: var(--c); }
 .snd-credit { display: block; margin: 18px 4px 0; font-size: 13px; color: inherit; opacity: .6; text-align: center; }
+
+/* Links between Sensory, Feelings and everything else */
+.pg .sub-link { background: none; border: 0; padding: 6px 2px; margin: -6px 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.item-sense { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 18px; color: var(--c); font-size: 17px; font-weight: 600; }
+.pg .item-sense .quiet-select { width: auto; margin: 0; }
+.radar-log { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-dasharray: .1 6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.radar-key { display: flex; justify-content: center; gap: 22px; margin: 2px 16px 10px; color: var(--c); font-size: 15px; font-weight: 600; }
+.radar-key span { display: inline-flex; align-items: center; gap: 7px; }
+.radar-key i { width: 22px; border-top: 3px solid var(--c); }
+.radar-key i.dots { border-top: 3px dotted var(--ink); }
+.fw-actions.four { grid-template-columns: repeat(2, 1fr); }
+.add-pair { display: flex; flex-wrap: wrap; }
+.add-pair .plain-add { margin-right: 0; }
+.week-nav { display: inline-flex; gap: 14px; }
+.week-nav .bar-link { font-size: 22px; min-width: 32px; }
+.week-nav .bar-link:disabled { opacity: .4; }
+.for-feel { display: inline-flex; align-items: center; gap: 8px; }

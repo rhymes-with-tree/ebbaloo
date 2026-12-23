@@ -123,7 +123,10 @@ export const WHEEL: { core: string; color: string; cols: Strengths[] }[] = [
 ]
 /** The column a word sits in, so its page can show the words close to it. */
 export const wordCol = (core: string, word: string) => WHEEL.find((w) => w.core === core)?.cols.find((c) => c.includes(word))
-/** What someone notes about one feeling word: where they feel it, and the tools that help. Keyed core:word. */
-export interface FeelingNote { body?: string; tools?: string[] }
+/**
+ * What someone notes about one feeling word, keyed core:word. body is their own words for where they feel it, bodyItems
+ * the Scan items; from is what it can come from (triggers, or things they seek), tools what helps. All but body are item ids.
+ */
+export interface FeelingNote { body?: string; bodyItems?: string[]; from?: string[]; tools?: string[] }
 export interface FeelingLog { id: string; at: string; word: string; core: string }
 export const dayOf = (iso: string) => ymd(new Date(iso))

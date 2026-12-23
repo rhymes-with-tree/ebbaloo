@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import { defaultData } from '../model'
+import {
+  addItem, addPat, emptyRedesign, eventsFelt, feelKey, feelNamed, feelsOf, feltLog, likelyFeelings, linkNames, migrate, newEvent, removeItem,
+  senseItem, sensesThisMonth, setFeel, setLink, withRedesign, type Item, type Redesign,
+} from './data'
+import { WHEEL, sensoryFrom } from './extras'
+import { playable } from './playable'
+import { causeLines, needLine, sayIt } from './say'
+
+const named = (r: Redesign, kind: Item['kind'], name: string) => r.items.find((x) => x.kind === kind && x.name === name)!
+const over = feelKey('Scared', 'Overwhelmed')
+
+describe('senses', () => {
+  it('match starter items, for new and already saved data', () => {
+    expect(named(emptyRedesign(), 'scan', 'Loud').sense).toBe('Sound')
+    const old = migrate(defaultData())
+    const before: Redesign = { ...old, items: old.items.map(({ sense: _, ...x }) => x), fixes: ['nohelp'] }
+    const after = withRedesign({ ...defaultData(), redesign: before }).redesign
+    expect(named(after, 'symptom', 'Light sensitive').sense).toBe('Light')
+    expect(named(after, 'trigger', 'Stress').sense).toBeUndefined()
+  })
+  it('stay as the person set them once the fix has run', () => {
+    const d = withRedesign(defaultData())
+    const mine = { ...d, redesign: { ...d.redesign, items: d.redesign.items.map((x) => (x.name === 'Loud' ? { ...x, sense: undefined } : x)) } }
+    expect(withRedesign(mine)).toBe(mine)
+  })
+  it('come along when something avoided becomes a trigger, once', () => {
+    const s = sensoryFrom([{ sense: 'sound', name: 'Vacuum cleaner', pref: 'dislike' }])
+    const [r1, a] = senseItem(emptyRedesign(), s, s.items[0])
+    const [r2, b] = senseItem(r1, r1.sensory!, r1.sensory!.items[0])
+    expect(a).toMatchObject({ kind: 'trigger', sense: 'Sound', group: 'ENVIRONMENT' })
+    expect(b.id).toBe(a.id)
+    expect(r2.items.length).toBe(r1.items.length)
+    expect(r1.sensory!.items[0].trigger).toBe(a.id)
+  })
+  it('are counted once per event, this month only', () => {
+    const r = emptyRedesign(), now = new Date(2026, 11, 20)
+    const loud = named(r, 'scan', 'Loud').id, noise = named(r, 'trigger', 'Loud noise').id, bright = named(r, 'scan', 'Too bright').id
+    const at = (m: number, d: number) => new Date(2026, m, d, 12).toISOString()
+    const events = [newEvent({ at: at(11, 2), scan: [loud, bright], triggers: [noise] }), newEvent({ at: at(11, 3), scan: [loud] }), newEvent({ at: at(10, 3), scan: [loud] })]
+    expect(sensesThisMonth({ ...r, events }, now)).toEqual({ Sound: 2, Light: 1 })
+  })
+})
+
+describe('feelings', () => {
+  it('link both ways and clean up on delete', () => {
+    let r = emptyRedesign()
+    const noise = named(r, 'trigger', 'Loud noise'), phones = named(r, 'tool', 'Headphones'), heart = named(r, 'scan', 'Heartbeat')
+    for (const x of [noise, phones, heart]) r = setFeel(r, over, x, true)
+    expect(r.feelingNotes![over]).toEqual({ from: [noise.id], tools: [phones.id], bodyItems: [heart.id] })
+    expect(feelsOf(r, heart)).toEqual([over])
+    const [r2, p] = addPat(r, 'Migraine')
+    expect(linkNames(setLink(r2, p.id, noise, true), noise)).toBe('Migraine, Overwhelmed')
+    expect(removeItem(r, phones.id).feelingNotes![over].tools).toEqual([])
+    expect(feelsOf(setFeel(r, over, noise, false), noise)).toEqual([])
+  })
+  it('are suggested in a log from its body signs and triggers', () => {
+    const r0 = emptyRedesign(), heart = named(r0, 'scan', 'Heartbeat')
+    expect(likelyFeelings(setFeel(r0, over, heart, true), newEvent({ scan: [heart.id] }))).toEqual([over])
+  })
+  it('show events with the feeling before, after, or as a symptom of the same name', () => {
+    const r = emptyRedesign(), anxious = feelKey('Scared', 'Anxious')
+    const events = [newEvent({ felt: [anxious] }), newEvent({ then: [anxious] }), newEvent({ symptoms: [{ id: named(r, 'symptom', 'Anxious').id }] }), newEvent()]
+    expect(eventsFelt({ ...r, events }, anxious)).toHaveLength(3)
+    // Tired as a symptom is about the body, not the feeling under Sad.
+    expect(eventsFelt({ ...r, events: [newEvent({ symptoms: [{ id: named(r, 'symptom', 'Tired').id }] })] }, feelKey('Sad', 'Tired'))).toEqual([])
+  })
+  it('list ones added on their own and ones in events together', () => {
+    const r = { ...emptyRedesign(), feelings: [{ id: 'f', at: '2026-12-01T10:00:00Z', core: 'Calm', word: 'Cozy' }], events: [newEvent({ at: '2026-12-02T10:00:00Z', felt: [over], then: [over] })] }
+    expect(feltLog(r).map((x) => x.key)).toEqual([over, 'Calm:Cozy'])
+  })
+  it('have words that each appear once on the wheel', () => {
+    const words = WHEEL.flatMap((w) => [w.core, ...w.cols.flat()])
+    expect(new Set(words).size).toBe(words.length)
+  })
+  it('replace the note older versions left, and nothing else', () => {
+    const r0 = migrate(defaultData())
+    const redesign: Redesign = { ...r0, fixes: ['nohelp'], events: [newEvent({ id: 'a', note: 'Felt frustrated' }), newEvent({ id: 'b', note: 'Felt weird' }), newEvent({ id: 'c', note: 'Felt frustrated at lunch' })] }
+    const [a, b, c] = withRedesign({ ...defaultData(), redesign }).redesign.events
+    expect(a.felt).toEqual([feelNamed('Frustrated')])
+    expect(a.note).toBeUndefined()
+    expect([b.note, c.note]).toEqual(['Felt weird', 'Felt frustrated at lunch'])
+  })
+})
+
+describe('say more', () => {
+  it('builds the sentence', () => {
+    const [r, x] = addItem(emptyRedesign(), 'tool', 'Headphones', 'LESS NOISE')
+    expect(r.items).toContain(x)
+    expect(causeLines('Loud restaurant', 'Sound')).toEqual(['It’s too loud.', 'Loud restaurant.'])
+    expect(sayIt('Overwhelmed', ['It’s too loud.', needLine(x.name)])).toBe('I feel overwhelmed.\n\nIt’s too loud.\n\nI need headphones.')
+    expect(sayIt('Overwhelmed', [])).toBe('I feel overwhelmed')
+  })
+  it('fits how a tool is worded', () => {
+    expect(['Lie down', 'Dark room', 'Take a break', 'Water', 'My blanket'].map(needLine)).toEqual(['I need to lie down.', 'I need a dark room.', 'I need to take a break.', 'I need water.', 'I need my blanket.'])
+  })
+})
+
+it('plays rain and fire only as sounds', () => {
+  expect(playable('Rain', 'Sound')).toEqual({ sound: 'rain' })
+  expect(playable('Cat purring', 'Sound')).toEqual({ sound: 'purr' })
+  expect(playable('Campfire smell', 'Smell')).toBeNull()
+  expect(playable('Fireflies', 'Sound')).toEqual({ stim: 'fireflies' })
+})
