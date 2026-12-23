@@ -21,7 +21,7 @@ export function playable(name: string, sense?: SenseName): { sound: SoundId; col
   if (/breath/.test(n)) return { stim: 'breathe' }
   if (/bubble/.test(n)) return { stim: 'bubbles' }
   if (/firefl/.test(n)) return { stim: 'fireflies' }
-  if (/raindrop|dropophone/.test(n)) return { stim: 'drops' }
+  if (/raindrop|dropophone|birdsong/.test(n)) return { stim: 'drops' }
   if (/ripple/.test(n)) return { stim: 'ripples' }
   if (/spin/.test(n)) return { stim: 'spin' }
   return null

@@ -1,14 +1,17 @@
 /**
- * Raindrops: shapes already laid out to tap. Tap one and it plays its note, then again every loop (6 seconds to start)
- * from when you tapped it, so taps layer into a little tune; tap it again to stop it. Each shape sits at its note's
- * height on faint staff lines (no clef), so musical people can read the notes and nobody else has to.
- * The Scale dropdown picks major, minor, a mode or a pentatonic. Modes use the white keys from their own starting
- * note (Dorian from D, and so on), so the staff stays true without sharps or flats.
- * The colored circles along the bottom choose the instrument a shape plays when you turn it on.
+ * Birdsong (id 'drops'; it began as Raindrops): songbirds on the wires of a staff, already out to tap. Tap one and it
+ * sings its note, then again every loop (6 seconds to start) from when you tapped it, so taps layer into a little tune;
+ * tap it again to stop it. A bird sitting on a wire is a line note, a bird flying between wires is a space note, and
+ * above and below the staff they sit on short twigs where ledger lines go. There's no clef: musical people can read
+ * the notes, and nobody else has to.
+ * Birds stay gray until they're on; then they turn pale with a chest in their instrument's color.
+ * The Scale dropdown changes what the birds sing, all on C: major, minor, the modes or a pentatonic (birds a
+ * pentatonic leaves out fly off). A flat or sharp note shows a small faint ♭ or ♯ beside its bird.
  * The sounds are made here (no recordings), through a soft room echo.
  */
 import { audioCtx } from './sound'
 import type { Opts, Stim } from './stims'
+
 
 export interface Instrument { id: string; name: string; color: string }
 export const INSTRUMENTS: Instrument[] = [
@@ -19,38 +22,42 @@ export const INSTRUMENTS: Instrument[] = [
   { id: 'soft', name: 'Flute', color: '#C7B8F0' },
 ]
 
+
 /* ---------- notes and scales ---------- */
 
-/** Staff steps count white keys from middle C (0 = C4, 2 = E4 bottom line, 10 = F5 top line, -2 = A3). */
+/** Staff steps count white keys from middle C (0 = C4, 2 = E4 bottom line, 10 = F5 top line). */
 const LETTERS = 'CDEFGAB'
 const mod7 = (n: number) => ((n % 7) + 7) % 7
 export const letterOf = (step: number) => LETTERS[mod7(step)]
-/** Pitch of a staff step in Hz (white keys). */
-export const freqOf = (step: number) => {
-  const midi = 60 + Math.floor(step / 7) * 12 + [0, 2, 4, 5, 7, 9, 11][mod7(step)]
-  return 440 * 2 ** ((midi - 69) / 12)
-}
+/** The birds run from the A below the staff to the C two ledger lines above it. */
+export const LOW = -2, HIGH = 14
+export const STEPS = [...Array(HIGH - LOW + 1)].map((_, i) => LOW + i)
 
-/** Each scale: the staff step it starts on (kept near the staff) and which white-key steps it uses in an octave. */
-export const SCALES: Record<string, { from: number; use: number[] }> = {
-  Major: { from: 0, use: [0, 1, 2, 3, 4, 5, 6] },
-  Minor: { from: -2, use: [0, 1, 2, 3, 4, 5, 6] },
-  Dorian: { from: 1, use: [0, 1, 2, 3, 4, 5, 6] },
-  Phrygian: { from: 2, use: [0, 1, 2, 3, 4, 5, 6] },
-  Lydian: { from: -4, use: [0, 1, 2, 3, 4, 5, 6] },
-  Mixolydian: { from: -3, use: [0, 1, 2, 3, 4, 5, 6] },
-  Locrian: { from: -1, use: [0, 1, 2, 3, 4, 5, 6] },
-  'Major pentatonic': { from: 0, use: [0, 1, 2, 4, 5] },
-  'Minor pentatonic': { from: -2, use: [0, 2, 3, 4, 6] },
+/**
+ * Each scale is on C. shift: semitones to move each letter (C D E F G A B) from the white key; null leaves that
+ * letter out (a pentatonic's gaps).
+ */
+export const SCALES: Record<string, (number | null)[]> = {
+  Major: [0, 0, 0, 0, 0, 0, 0],
+  Minor: [0, 0, -1, 0, 0, -1, -1],
+  Dorian: [0, 0, -1, 0, 0, 0, -1],
+  Phrygian: [0, -1, -1, 0, 0, -1, -1],
+  Lydian: [0, 0, 0, 1, 0, 0, 0],
+  Mixolydian: [0, 0, 0, 0, 0, 0, -1],
+  Locrian: [0, -1, -1, 0, -1, -1, -1],
+  'Major pentatonic': [0, 0, 0, null, 0, 0, null],
+  'Minor pentatonic': [0, null, -1, 0, 0, null, -1],
 }
 export const SCALE_NAMES = Object.keys(SCALES)
-/** How many shapes there are: a whole octave of a seven-note scale, home note to home note. */
-export const COUNT = 8
-/** The staff steps of the shapes, low to high. */
-export function stepsOf(scale: string) {
-  const s = SCALES[scale] ?? SCALES.Major, out: number[] = []
-  for (let oct = 0; out.length < COUNT; oct++) for (const k of s.use) if (out.length < COUNT) out.push(s.from + oct * 7 + k)
-  return out
+const shiftOf = (scale: string, step: number) => (SCALES[scale] ?? SCALES.Major)[mod7(step)]
+/** Whether a bird is in the scale (pentatonics leave two letters out). */
+export const inScale = (scale: string, step: number) => shiftOf(scale, step) !== null
+/** ♭, ♯ or nothing for a bird in this scale. */
+export const markOf = (scale: string, step: number) => { const s = shiftOf(scale, step); return s === -1 ? '♭' : s === 1 ? '♯' : '' }
+/** Pitch of a bird in Hz. */
+export const freqOf = (step: number, scale = 'Major') => {
+  const midi = 60 + Math.floor(step / 7) * 12 + [0, 2, 4, 5, 7, 9, 11][mod7(step)] + (shiftOf(scale, step) ?? 0)
+  return 440 * 2 ** ((midi - 69) / 12)
 }
 
 /* ---------- the instruments ---------- */
@@ -147,56 +154,79 @@ export function note(v: Voices, inst: string, f: number, t: number) {
 
 /* ---------- the stim ---------- */
 
-/** A raindrop shape, round at the bottom with a point on top, centered on its line or space. */
-function drop(x: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
-  x.beginPath()
-  x.moveTo(cx, cy - r * 1.9)
-  x.bezierCurveTo(cx + r * 0.35, cy - r * 1.25, cx + r, cy - r * 0.75, cx + r, cy)
-  x.arc(cx, cy, r, 0, Math.PI)
-  x.bezierCurveTo(cx - r, cy - r * 0.75, cx - r * 0.35, cy - r * 1.25, cx, cy - r * 1.9)
-  x.fill()
+const OFF = '#5B6F80', OFF_CHEST = '#6E8293', PALE = '#EEF2F4', BEAK = '#E8A95A'
+
+/** A songbird. Perched: its feet touch y = 0 (the wire). Flying: centered on y = 0. k scales it; facing right. */
+function bird(x: CanvasRenderingContext2D, perched: boolean, k: number, on: string | null, glow: number) {
+  const body = on ? PALE : OFF
+  x.save()
+  if (on && glow) { x.shadowColor = on; x.shadowBlur = glow }
+  x.fillStyle = body
+  if (perched) {
+    x.translate(0, -10 * k)
+    x.beginPath(); x.ellipse(0, 0, 11 * k, 8 * k, -0.25, 0, 7); x.fill()
+    x.beginPath(); x.moveTo(-8 * k, 3 * k); x.lineTo(-26 * k, 9 * k); x.lineTo(-24 * k, 12 * k); x.lineTo(-6 * k, 7 * k); x.fill()
+    x.beginPath(); x.arc(9 * k, -7 * k, 5.5 * k, 0, 7); x.fill()
+    x.shadowBlur = 0
+    x.fillStyle = on ?? OFF_CHEST; x.beginPath(); x.ellipse(5 * k, 2 * k, 6 * k, 5.5 * k, -0.4, 0, 7); x.fill()
+    x.fillStyle = on ? BEAK : body; x.beginPath(); x.moveTo(13.5 * k, -8 * k); x.lineTo(19 * k, -6.5 * k); x.lineTo(13.5 * k, -5 * k); x.fill()
+    x.fillStyle = '#1d2a33'; x.beginPath(); x.arc(10.5 * k, -8 * k, 1.1 * k, 0, 7); x.fill()
+    x.strokeStyle = body; x.lineWidth = 1.2 * k
+    x.beginPath(); x.moveTo(-1 * k, 7 * k); x.lineTo(-1 * k, 10 * k); x.moveTo(3 * k, 7 * k); x.lineTo(3 * k, 10 * k); x.stroke()
+  } else {
+    x.beginPath(); x.ellipse(0, 0, 11 * k, 6 * k, 0, 0, 7); x.fill()
+    x.beginPath(); x.moveTo(-8 * k, 0); x.lineTo(-24 * k, -3 * k); x.lineTo(-24 * k, 3 * k); x.fill()
+    x.beginPath(); x.arc(11 * k, -2 * k, 5 * k, 0, 7); x.fill()
+    x.beginPath(); x.moveTo(-2 * k, -3 * k); x.quadraticCurveTo(-10 * k, -20 * k, 4 * k, -22 * k); x.quadraticCurveTo(2 * k, -10 * k, 6 * k, -3 * k); x.fill()
+    x.shadowBlur = 0
+    x.fillStyle = on ?? OFF_CHEST; x.beginPath(); x.ellipse(5 * k, 2 * k, 6 * k, 3.5 * k, 0, 0, 7); x.fill()
+    x.fillStyle = on ? BEAK : body; x.beginPath(); x.moveTo(15.5 * k, -3 * k); x.lineTo(21 * k, -1.5 * k); x.lineTo(15.5 * k, 0); x.fill()
+    x.fillStyle = '#1d2a33'; x.beginPath(); x.arc(12.5 * k, -3 * k, 1 * k, 0, 7); x.fill()
+  }
+  x.restore()
 }
 
-/** Shapes are mixed up across the screen, so neighbors in pitch aren't neighbors on screen. */
-const COLS = [0, 4, 1, 6, 2, 5, 3, 7]
+/** Birds are mixed up across the screen, so neighbors in pitch aren't neighbors on screen. */
+const COUNT = STEPS.length
+const COL = STEPS.map((_, i) => (i * 7) % COUNT)
 
-/** One shape. on: playing, with the instrument it plays, and the audio time of its next play. */
+/** One bird. on: singing, with its instrument and the audio time of its next note. */
 interface Item { on: boolean; inst: number; next: number; lit: number; plays: number[] }
 
 const num = (o: Opts, k: string) => Number(o[k])
 
 export const drops: Stim = {
-  id: 'drops', name: 'Raindrops', group: 'DO',
+  id: 'drops', name: 'Birdsong', group: 'DO',
   options: [
     { kind: 'pick', key: 'scale', label: 'Scale', choices: SCALE_NAMES },
     { kind: 'step', key: 'Loop', label: 'Loop', min: 2, max: 16, unit: 's' },
     { kind: 'step', key: 'Volume', label: 'Volume', min: 1, max: 10 },
     { kind: 'check', key: 'names', label: 'Note names' },
-    { kind: 'swatches', key: 'bg', label: 'Background', choices: ['#1B2A38', '#16242A', '#000000', '#2C4A55', '#4E7A80', '#F1F0EC'] },
-    { kind: 'swatches', key: 'fg', label: 'Lines', choices: ['#A9CBD0', '#FFFFFF', '#F2C46D', '#C7B8F0', '#56705F', '#1E2A30'] },
+    { kind: 'swatches', key: 'bg', label: 'Background', choices: ['#24384A', '#16242A', '#000000', '#2C4A55', '#4E7A80', '#3B3550'] },
+    { kind: 'swatches', key: 'fg', label: 'Wires', choices: ['#C9D6DE', '#FFFFFF', '#F2C46D', '#C7B8F0', '#9FD3A8', '#8FA3B3'] },
   ],
-  defaults: { scale: 'Major', Loop: 6, Volume: 6, names: false, bg: '#1B2A38', fg: '#A9CBD0' },
+  defaults: { scale: 'Major', Loop: 6, Volume: 6, names: false, bg: '#24384A', fg: '#C9D6DE' },
   make(x, W, H, o, tile) {
     const u = tile ? Math.min(W / 180, H / 128) : Math.min(W / 390, H / 700)
     let inst = 0, t = 0, v: Voices | null = null
-    const items: Item[] = [...Array(COUNT)].map(() => ({ on: false, inst: 0, next: 0, lit: 0, plays: [] }))
-    if (tile) [1, 4, 6].forEach((i, k) => { items[i].on = true; items[i].inst = k; items[i].next = k * 0.9 })
+    const items: Item[] = STEPS.map(() => ({ on: false, inst: 0, next: 0, lit: 0, plays: [] }))
+    if (tile) [4, 8, 11, 14].forEach((i, k) => { items[i].on = true; items[i].inst = k; items[i].next = k * 0.8 })
 
     // where things go
     const pickY = H - (tile ? 0 : 150 * u)
-    const top = tile ? 8 * u : 80 * u, bottom = tile ? H - 8 * u : pickY - 50 * u
-    const xL = (tile ? 16 : 40) * u, xR = W - (tile ? 16 : 40) * u
-    const colX = (i: number) => xL + (COLS[i] * (xR - xL)) / (COUNT - 1)
+    const top = tile ? 4 * u : 70 * u, bottom = tile ? H - 4 * u : pickY - 50 * u
+    const half = Math.min((bottom - top) / (COUNT + 3), 20 * u)
+    const mid = (top + bottom) / 2, center = (LOW + HIGH) / 2
+    const yOf = (s: number) => mid - (s - center) * half
+    const k = half / 16
+    // room for a tail on the left and a beak on the right
+    const xL = (tile ? 4 : 14) * u + 26 * k, xR = W - (tile ? 4 : 14) * u - 22 * k
+    const colX = (i: number) => xL + (COL[i] * (xR - xL)) / (COUNT - 1)
     const picks = INSTRUMENTS.length + 1, gap = Math.min(60 * u, (W - 20 * u) / picks)
     const pickX = (i: number) => W / 2 + (i - (picks - 1) / 2) * gap
     const PR = Math.min(20 * u, gap * 0.34)
-    /** Fits the scale's lowest and highest notes and the five staff lines in the space, centered. */
-    const layout = (steps: number[]) => {
-      const lo = Math.min(steps[0], 2) - 1.5, hi = Math.max(steps[steps.length - 1], 10) + 1.5
-      const half = Math.min((bottom - top) / (hi - lo), 26 * u)
-      const mid = (top + bottom) / 2, c = (lo + hi) / 2
-      return { half, yOf: (s: number) => mid - (s - c) * half }
-    }
+    /** Where a bird's body is, for tapping and its ring. */
+    const bodyY = (s: number) => yOf(s) - (s % 2 === 0 ? 10 * k : 0)
 
     const sound = () => {
       const a = audioCtx()
@@ -207,54 +237,53 @@ export const drops: Stim = {
 
     return {
       frame(dt) {
-        const P = o(), L = num(P, 'Loop') || 6, fg = String(P.fg), bg = String(P.bg)
-        const steps = stepsOf(String(P.scale)), { half, yOf } = layout(steps)
-        const R = Math.min(half * 0.95, ((xR - xL) / (COUNT - 1)) * 0.42)
+        const P = o(), L = num(P, 'Loop') || 6, fg = String(P.fg), bg = String(P.bg), scale = String(P.scale)
         t += dt
-        // sound: each playing shape is scheduled a little ahead on the audio clock, so it lands on time
+        // a bird a pentatonic leaves out stops singing
+        items.forEach((it, i) => { if (it.on && !inScale(scale, STEPS[i])) { it.on = false; it.plays = [] } })
+        // each singing bird is scheduled a little ahead on the audio clock, so it lands on time
         if (tile) {
           items.forEach((it) => { if (it.on && t >= it.next) { it.lit = 1; it.next += 3.2 } })
         } else if (v) {
           const now = v.a.currentTime
           items.forEach((it, i) => {
             if (!it.on) return
-            while (it.next <= now + 0.1) { note(v!, INSTRUMENTS[it.inst].id, freqOf(steps[i]), Math.max(now, it.next)); it.plays.push(it.next); it.next += L }
+            while (it.next <= now + 0.1) { note(v!, INSTRUMENTS[it.inst].id, freqOf(STEPS[i], scale), Math.max(now, it.next)); it.plays.push(it.next); it.next += L }
             while (it.plays.length && it.plays[0] <= now) { it.plays.shift(); it.lit = 1 }
           })
         }
         items.forEach((it) => (it.lit = Math.max(0, it.lit - dt * 1.3)))
 
         x.fillStyle = bg; x.fillRect(0, 0, W, H)
-        // faint staff lines, no clef
-        x.strokeStyle = fg; x.lineWidth = Math.max(1, 1.4 * u); x.globalAlpha = 0.3
+        // the wires (a staff, though nothing says so)
+        x.strokeStyle = fg; x.lineWidth = Math.max(1, 1.3 * u); x.globalAlpha = 0.4
         for (let s = 2; s <= 10; s += 2) { x.beginPath(); x.moveTo(0, yOf(s)); x.lineTo(W, yOf(s)); x.stroke() }
-        // note names down the right edge, for those who want them
-        if (P.names && !tile) {
-          x.globalAlpha = 0.7; x.fillStyle = fg
-          x.font = `700 ${Math.min(14 * u, half * 0.9)}px 'Baloo 2', system-ui, sans-serif`
-          x.textAlign = 'center'; x.textBaseline = 'middle'
-          steps.forEach((s, i) => x.fillText(letterOf(s), colX(i), yOf(s) + R * 1.55))
-        }
-        steps.forEach((s, i) => {
-          const it = items[i], cx = colX(i), cy = yOf(s)
-          // short ledger lines for notes above or below the staff
-          x.globalAlpha = 0.3; x.strokeStyle = fg; x.lineWidth = Math.max(1, 1.4 * u)
-          for (let l = s % 2 === 0 ? s : s + (s < 2 ? 1 : -1); s < 2 ? l < 2 : l > 10; l += s < 2 ? 2 : -2) {
-            x.beginPath(); x.moveTo(cx - R * 1.5, yOf(l)); x.lineTo(cx + R * 1.5, yOf(l)); x.stroke()
+        x.font = `700 ${Math.max(9, 12 * k)}px 'Baloo 2', system-ui, sans-serif`
+        x.textAlign = 'center'; x.textBaseline = 'middle'
+        STEPS.forEach((s, i) => {
+          if (!inScale(scale, s)) return
+          const it = items[i], cx = colX(i), cy = yOf(s), perched = s % 2 === 0
+          // twigs where ledger lines go, under a perched bird and for the lines between it and the staff
+          x.strokeStyle = fg; x.globalAlpha = 0.45; x.lineWidth = Math.max(1, 1.3 * u)
+          if (s < 2 || s > 10) for (let l = s < 2 ? (perched ? s : s + 1) : (perched ? s : s - 1); s < 2 ? l < 2 : l > 10; l += s < 2 ? 2 : -2) {
+            x.beginPath(); x.moveTo(cx - 17 * k, yOf(l)); x.lineTo(cx + 17 * k, yOf(l)); x.stroke()
           }
-          const c = it.on ? INSTRUMENTS[it.inst].color : fg
-          if (it.lit > 0) {
+          const c = it.on ? INSTRUMENTS[it.inst].color : null
+          const by = bodyY(s)
+          if (it.lit > 0 && c) {
             x.strokeStyle = c; x.globalAlpha = it.lit * 0.8; x.lineWidth = 2 * u
-            x.beginPath(); x.ellipse(cx, cy, R * (1 + (1 - it.lit) * 2), R * (0.5 + (1 - it.lit)), 0, 0, 7); x.stroke()
+            x.beginPath(); x.arc(cx, by, 14 * k * (1 + (1 - it.lit) * 1.4), 0, 7); x.stroke()
           }
-          x.globalAlpha = it.on ? 1 : 0.35; x.fillStyle = c
-          x.shadowColor = c; x.shadowBlur = tile || !it.on ? 0 : (6 + 18 * it.lit) * u
-          drop(x, cx, cy, R * (1 + 0.15 * it.lit))
-          x.shadowBlur = 0
-          if (it.on) {
-            x.fillStyle = 'rgba(255,255,255,0.55)'
-            x.beginPath(); x.ellipse(cx - R * 0.35, cy - R * 0.2, R * 0.16, R * 0.26, -0.4, 0, 7); x.fill()
-          }
+          x.globalAlpha = 1
+          x.save(); x.translate(cx, cy + (perched ? 0 : -0.5 * k))
+          const hop = it.lit > 0 ? Math.sin(it.lit * Math.PI) * 3 * k : 0
+          x.translate(0, -hop)
+          bird(x, perched, k, c, tile ? 0 : (6 + 14 * it.lit) * u)
+          x.restore()
+          // a faint ♭ or ♯ just left of the bird, for musical eyes
+          const m = markOf(scale, s)
+          if (m && !tile && !P.names) { x.globalAlpha = 0.5; x.fillStyle = fg; x.fillText(m, cx - 30 * k, by) }
+          if (P.names && !tile) { x.globalAlpha = 0.75; x.fillStyle = fg; x.fillText(letterOf(s) + m, cx, by + 19 * k) }
         })
         // instrument circles, then Clear
         if (!tile) {
@@ -277,20 +306,23 @@ export const drops: Stim = {
         x.globalAlpha = 1
       },
       down(px, py) {
+        const scale = String(o().scale)
         // instrument circles and Clear
         if (Math.abs(py - pickY) < PR + 22 * u) {
           for (let i = 0; i < picks; i++) if (Math.abs(px - pickX(i)) < gap / 2) {
-            if (i < INSTRUMENTS.length) { inst = i; navigator.vibrate?.(8); const s = sound(); note(s, INSTRUMENTS[i].id, freqOf(stepsOf(String(o().scale))[0]), s.a.currentTime + 0.01) }
+            if (i < INSTRUMENTS.length) { inst = i; navigator.vibrate?.(8); const s = sound(); note(s, INSTRUMENTS[i].id, freqOf(0, scale), s.a.currentTime + 0.01) }
             else items.forEach((it) => { it.on = false; it.plays = [] })
             return
           }
           return
         }
-        // tap a shape to start it looping, tap again to stop it
-        const steps = stepsOf(String(o().scale)), { half, yOf } = layout(steps)
-        const R = Math.min(half * 0.95, ((xR - xL) / (COUNT - 1)) * 0.42)
-        let best = -1, bd = R * 1.6
-        steps.forEach((s, i) => { const d = Math.hypot(colX(i) - px, yOf(s) - R * 0.4 - py); if (d < bd) { bd = d; best = i } })
+        // the nearest bird to the finger, if it's close enough: tap to start it singing, tap again to stop
+        let best = -1, bd = Math.max(26 * k, 24 * u)
+        STEPS.forEach((s, i) => {
+          if (!inScale(scale, s)) return
+          const d = Math.hypot(colX(i) - px, bodyY(s) - py)
+          if (d < bd) { bd = d; best = i }
+        })
         if (best < 0) return
         const it = items[best]
         navigator.vibrate?.(8)

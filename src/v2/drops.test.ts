@@ -1,28 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { COUNT, SCALE_NAMES, freqOf, letterOf, stepsOf } from './drops'
+import { SCALE_NAMES, STEPS, freqOf, inScale, letterOf, markOf } from './drops'
 
-const names = (scale: string) => stepsOf(scale).map(letterOf).join('')
+const names = (scale: string) => STEPS.filter((s) => s >= 0 && s < 7 && inScale(scale, s)).map((s) => letterOf(s) + markOf(scale, s)).join(' ')
 
-describe('Raindrops scales', () => {
-  it('pitches are the white keys around middle C', () => {
-    expect(freqOf(5)).toBeCloseTo(440, 6)
-    expect(freqOf(0)).toBeCloseTo(261.63, 1)
+describe('Birdsong notes', () => {
+  it('17 birds from the A below the staff to the C above it', () => {
+    expect(STEPS.length).toBe(17)
+    expect(letterOf(STEPS[0]) + letterOf(STEPS[16])).toBe('AC')
     expect(freqOf(-2)).toBeCloseTo(220, 6)
-    expect(letterOf(-2)).toBe('A')
+    expect(freqOf(5)).toBeCloseTo(440, 6)
+    expect(freqOf(14)).toBeCloseTo(1046.5, 1)
   })
-  it('each mode runs home note to home note on its own white keys', () => {
-    expect(names('Major')).toBe('CDEFGABC')
-    expect(names('Minor')).toBe('ABCDEFGA')
-    expect(names('Dorian')).toBe('DEFGABCD')
-    expect(names('Lydian')).toBe('FGABCDEF')
-    expect(names('Major pentatonic')).toBe('CDEGACDE')
-    expect(names('Minor pentatonic')).toBe('ACDEGACD')
+  it('scales are on C', () => {
+    expect(names('Major')).toBe('C D E F G A B')
+    expect(names('Minor')).toBe('C D E♭ F G A♭ B♭')
+    expect(names('Dorian')).toBe('C D E♭ F G A B♭')
+    expect(names('Lydian')).toBe('C D E F♯ G A B')
+    expect(names('Major pentatonic')).toBe('C D E G A')
+    expect(names('Minor pentatonic')).toBe('C E♭ F G B♭')
+    expect(freqOf(2, 'Minor')).toBeCloseTo(311.13, 1)
   })
-  it('every scale has the same number of shapes, rising', () => {
-    for (const s of SCALE_NAMES) {
-      const st = stepsOf(s)
-      expect(st.length).toBe(COUNT)
-      expect(st.every((v, i) => i === 0 || v > st[i - 1])).toBe(true)
-    }
+  it('every scale keeps C', () => {
+    for (const s of SCALE_NAMES) expect(inScale(s, 0) && markOf(s, 0) === '').toBe(true)
   })
 })
