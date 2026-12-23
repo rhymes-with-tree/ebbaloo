@@ -12,6 +12,7 @@ import { FeelDot, FeelFold, FeelPanel, FeelRow, FeltBar, MightFeel, openFeel } f
 import { playable } from './playable'
 import { SOUNDS, type SoundId } from './sound'
 import { STIMS } from './stims'
+import { shelf, songsOf } from './melodies'
 import { SoundButton } from './sounds'
 import { STONES, notYet, question } from './onboard'
 import { STONE_PAGE, StepCard, Stones } from './firstVisits'
@@ -57,13 +58,16 @@ const PAGES: [SectionId, Screen][] = [
   ['values', { name: 'values' }], ['meals', { name: 'meals' }], ['sleep', { name: 'sleep' }],
 ]
 
+/** Birdsong's saved melodies, as things to open (each plays its melody). */
+const melodyThings = (): AppThing[] => songsOf(shelf.opts ?? {}).map((x) => ({ name: `Birdsong · ${x.name}`, link: { name: 'stimFull', id: `drops:song:${x.id}` } }))
+
 /** Everything elsewhere in the app that can be a tool, under the section it lives in. */
-function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
+export function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
   const { r, app } = ctx
   return ([
     ['sensory', 'SENSORY · SEEK', app.sensory.items.filter((x) => x.side === 'seek').map((x) => ({ name: x.name, link: { name: 'sense', id: x.sense }, sense: x.id }))],
     ['practice', 'PRACTICE EXERCISES', (r.practice?.exs ?? []).map((x) => ({ name: x.name, link: { name: 'exercise', id: x.id } }))],
-    ['stim', 'SOOTHE AND PLAY', [...STIMS.map((x) => ({ name: x.name, link: { name: 'stimFull', id: x.id } })), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
+    ['stim', 'SOOTHE AND PLAY', [...STIMS.flatMap((x) => [{ name: x.name, link: { name: 'stimFull', id: x.id } }, ...(x.id === 'drops' ? melodyThings() : [])]), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
     ['routines', 'ROUTINES', routinesOf(r).map((x) => ({ name: x.name, link: { name: 'routine', id: x.id } }))],
     // one fold per Favorites list, with each thing in it on its own (a list as a whole isn't a tool)
     ...app.favs.map((l) => ['favorites', `FAVORITES · ${l.name.toUpperCase()}`, [...l.items, ...(l.groups ?? []).flatMap((g) => g.items)]
@@ -100,15 +104,30 @@ function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
  * from there too (the same link as ticking it on the pattern). compact is one line, for the stim options panel.
  */
 
-export function ForPats({ ctx, thing, compact, label = 'For' }: { ctx: Ctx; thing: AppThing; compact?: boolean; label?: string }) {
+/** What something is tagged for, by name: patterns, symptoms, feelings (Birdsong shows a scale's beside its name). */
+export function forNames(ctx: Ctx, thing: AppThing): string[] {
+  return tagNames(ctx.r, tagsOf(ctx.r, toolFor(ctx, thing)))
+}
+
+/**
+ * The row that tags something for patterns, symptoms or feelings. word adds a box at the top of its panel for a word of
+ * your own (Birdsong's mood word for a scale), shown first on the row.
+ */
+export function ForPats({ ctx, thing, compact, label = 'For', word }: {
+  ctx: Ctx; thing: AppThing; compact?: boolean; label?: string
+  word?: { value: string; set: (s: string) => void }
+}) {
   const { r } = ctx
   const [open, setOpen] = useState(false)
   const item = toolFor(ctx, thing)
   const tags = tagsOf(r, item)
-  const panel = open && <ToolTagPanel ctx={ctx} title={`${thing.name} · for`} tool={item} make={(base) => makeTool(ctx, thing, base)} onClose={() => setOpen(false)} />
+  const top = word && <label class="for-word"><span>Your own word</span>
+    <input class="field" value={word.value} onInput={(e) => word.set(e.currentTarget.value)} aria-label="Your own word" />
+  </label>
+  const panel = open && <ToolTagPanel ctx={ctx} title={`${thing.name} · for`} tool={item} top={top} make={(base) => makeTool(ctx, thing, base)} onClose={() => setOpen(false)} />
   if (compact) return <>
     <div class="sp-row"><span>{label}</span>
-      <button class="sp-for" onClick={() => setOpen(true)}>{tagNames(r, tags).join(', ') || '+ Pattern, symptom or feeling'}</button>
+      <button class="sp-for" onClick={() => setOpen(true)}>{[...(word?.value.trim() ? [word.value.trim()] : []), ...tagNames(r, tags)].join(', ') || '+ Pattern, symptom or feeling'}</button>
     </div>
     {panel}
   </>

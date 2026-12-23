@@ -1,4 +1,4 @@
-import { Fragment } from 'preact'
+import { Fragment, type ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import {
   addPat, byGroup, feelWord, feelsOf, norm, setFeel, setForSymptom, setLink, symptomFeel,
@@ -56,14 +56,17 @@ export function toggleTag(r: Redesign, t: Tags, kind: TagKind, id: string, on: b
  * The panel for what something is a tool for: patterns (with a box for a new one), then symptoms and feelings, each
  * folded under its bar. base is the data to build on when the change needs a new pattern saved first.
  */
-export function TagPanel({ ctx, title, tags, onToggle, onClose }: {
+export function TagPanel({ ctx, title, tags, onToggle, onClose, top }: {
   ctx: Ctx; title: string; tags: Tags; onClose: () => void
+  /** Shown first in the panel (Birdsong's own word for a scale). */
+  top?: ComponentChildren
   onToggle: (kind: TagKind, id: string, on: boolean, base?: Redesign) => void
 }) {
   const { r } = ctx
   const [name, setName] = useState('')
   return (
     <Panel title={title} onClose={onClose}>
+      {top}
       <div class="panel-list">
         {r.pats.map((p) => {
           const on = tags.pats.includes(p.id)
@@ -118,11 +121,11 @@ function SymptomFold({ r, tags, onToggle }: { r: Redesign; tags: Tags; onToggle:
 }
 
 /** The tag panel for a tool that is saved (or made the first time it's tagged, by make). */
-export function ToolTagPanel({ ctx, title, tool, make, onClose }: {
-  ctx: Ctx; title: string; tool?: Item; make: (r: Redesign) => [Redesign, Item]; onClose: () => void
+export function ToolTagPanel({ ctx, title, tool, make, onClose, top }: {
+  ctx: Ctx; title: string; tool?: Item; make: (r: Redesign) => [Redesign, Item]; onClose: () => void; top?: ComponentChildren
 }) {
   const { r, set } = ctx
-  return <TagPanel ctx={ctx} title={title} tags={tagsOf(r, tool)} onClose={onClose}
+  return <TagPanel ctx={ctx} title={title} tags={tagsOf(r, tool)} onClose={onClose} top={top}
     onToggle={(kind, id, on, base = r) => {
       if (!on) { if (tool) set(applyTag(base, tool, kind, id, false)); return }
       const [r2, t] = make(base)

@@ -4,7 +4,8 @@ export type TimerStyle = 'Pie' | 'Bar' | 'Dots' | 'Ring'
 export interface SetStep { id: string; name: string; min: number; color: string }
 export interface TimerPrefs { style: TimerStyle; color: string; min: number; sec: number; steps: SetStep[]; rounds: number }
 
-export interface RoutineStep { id: string; name: string; min: number }
+/** One step of a routine. link is a page elsewhere in the app it opens (Birdsong, a saved melody, Breathe, a sound...). */
+export interface RoutineStep { id: string; name: string; min: number; link?: { name: string; id?: string } }
 export interface Routine { id: string; name: string; steps: RoutineStep[] }
 
 export interface Meal { id: string; name: string; group: string; min: number }
