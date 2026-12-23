@@ -1,9 +1,9 @@
 import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
-import { EFFECTS, SEVERITIES, type Effect, type Severity } from '../model'
+import { EFFECTS, SEVERITIES, type Effect, type FavoriteList, type Severity } from '../model'
 import {
   addItem, addPat, byGroup, countThisMonth, didntHelp, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
-  feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, blocks as itemBlocks, subgroupsOf, renameSubgroup, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
+  feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, blocks as itemBlocks, subgroupsOf, renameSubgroup, symptomsFor, toolsForSymptom, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
 } from './data'
 import { routinesOf } from './daily'
 import { SENSE_NAMES, type SenseEntry, type SenseName, type Sensory } from './extras'
@@ -16,6 +16,7 @@ import { SoundButton } from './sounds'
 import { STONES, notYet, question } from './onboard'
 import { STONE_PAGE, StepCard, Stones } from './firstVisits'
 import { KIND_SECTION, SECTIONS, type SectionId } from './theme'
+import { ToolTagPanel, tagNames, tagsOf } from './tags'
 import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtTime } from './ui'
 
 export type Screen =
@@ -42,7 +43,7 @@ export interface Ctx {
   go: (s: Screen) => void
   back: () => void
   /** Lists kept outside the redesign's data that other pages can link to. */
-  app: { favs: { id: string; name: string }[]; sensory: Sensory }
+  app: { favs: FavoriteList[]; sensory: Sensory }
 }
 
 /** Opens an item: a tool from elsewhere in the app opens that page, anything else (Sensory's included) its own page. */
@@ -64,7 +65,9 @@ function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
     ['practice', 'PRACTICE EXERCISES', (r.practice?.exs ?? []).map((x) => ({ name: x.name, link: { name: 'exercise', id: x.id } }))],
     ['stim', 'SOOTHE AND PLAY', [...STIMS.map((x) => ({ name: x.name, link: { name: 'stimFull', id: x.id } })), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
     ['routines', 'ROUTINES', routinesOf(r).map((x) => ({ name: x.name, link: { name: 'routine', id: x.id } }))],
-    ['favorites', 'FAVORITES', app.favs.map((x) => ({ name: x.name, link: { name: 'favorite', id: x.id } }))],
+    // one fold per Favorites list, with each thing in it on its own (a list as a whole isn't a tool)
+    ...app.favs.map((l) => ['favorites', `FAVORITES · ${l.name.toUpperCase()}`, [...l.items, ...(l.groups ?? []).flatMap((g) => g.items)]
+      .map((x) => ({ name: x, link: { name: 'favorite', id: l.id, item: x } }))]),
     ['patterns', 'OTHER PAGES', PAGES.map(([sec, to]) => ({ name: SECTIONS[sec].name, link: to as AppLink }))],
   ] as [SectionId, string, AppThing[]][]).filter(([, , xs]) => xs.length > 0)
 }
@@ -98,63 +101,46 @@ function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
  */
 
 export function ForPats({ ctx, thing, compact, label = 'For' }: { ctx: Ctx; thing: AppThing; compact?: boolean; label?: string }) {
-  const { r, set } = ctx
+  const { r } = ctx
   const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
   const item = toolFor(ctx, thing)
-  const pats = item ? r.pats.filter((p) => p.tools.includes(item.id)) : []
-  const feels = item ? feelsOf(r, item) : []
-  const flipFeel = (k: string, on: boolean) => {
-    if (!on) { if (item) set(setFeel(r, k, item, false)); return }
-    const [r2, it] = makeTool(ctx, thing)
-    set(setFeel(r2, k, it, true))
-  }
-  const flip = (p: Pat, on: boolean) => {
-    if (!on) { if (item) set(setLink(r, p.id, item, false)); return }
-    const [r2, it] = makeTool(ctx, thing)
-    set(setLink(r2, p.id, it, true))
-  }
-  const panel = open && (
-    <Panel title={`${thing.name} · for`} onClose={() => setOpen(false)}>
-      <div class="panel-list">
-        {r.pats.map((p) => {
-          const on = pats.includes(p)
-          return (
-            <label class="row check" key={p.id}>
-              <input type="checkbox" checked={on} onChange={() => flip(p, !on)} /><span>{p.name}</span>
-            </label>
-          )
-        })}
-      </div>
-      <form class="inline-add" onSubmit={(e) => {
-        e.preventDefault()
-        if (!name.trim()) return
-        const [r1, p] = addPat(r, name)
-        const [r2, it] = makeTool(ctx, thing, r1)
-        set(setLink(r2, p.id, it, true))
-        setName('')
-      }}>
-        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="New pattern" aria-label="New pattern" />
-        <button class="btn-solid" disabled={!name.trim()}>Add</button>
-      </form>
-      <FeelFold ctx={ctx} chosen={feels} onToggle={flipFeel} />
-    </Panel>
-  )
+  const tags = tagsOf(r, item)
+  const panel = open && <ToolTagPanel ctx={ctx} title={`${thing.name} · for`} tool={item} make={(base) => makeTool(ctx, thing, base)} onClose={() => setOpen(false)} />
   if (compact) return <>
     <div class="sp-row"><span>{label}</span>
-      <button class="sp-for" onClick={() => setOpen(true)}>{[...pats.map((p) => p.name), ...feels.map(feelWord)].join(', ') || '+ Pattern or feeling'}</button>
+      <button class="sp-for" onClick={() => setOpen(true)}>{tagNames(r, tags).join(', ') || '+ Pattern, symptom or feeling'}</button>
     </div>
     {panel}
   </>
   return <>
-    <Bar section="patterns" right={(pats.length > 0 || feels.length > 0) && <button class="bar-link" onClick={() => setOpen(true)}>Change</button>}>FOR</Bar>
-    <div class="plain">
-      {pats.map((p) => <PatRow key={p.id} p={p} ctx={ctx} />)}
-      {feels.map((k) => <FeelRow key={k} ctx={ctx} k={k} />)}
-      {!pats.length && !feels.length && <button class="plain-add" onClick={() => setOpen(true)}>+ Pattern or feeling</button>}
-    </div>
+    <Bar section="patterns" right={item && tagNames(r, tags).length > 0 && <button class="bar-link" onClick={() => setOpen(true)}>Change</button>}>FOR</Bar>
+    {item ? <TagRows ctx={ctx} item={item} onAdd={() => setOpen(true)} /> : <div class="plain"><button class="plain-add" onClick={() => setOpen(true)}>+ Pattern, symptom or feeling</button></div>}
     {panel}
   </>
+}
+
+/** What a tool is for, one row each: its patterns, symptoms and feelings. */
+function TagRows({ ctx, item, onAdd }: { ctx: Ctx; item: Item; onAdd: () => void }) {
+  const { r } = ctx
+  const pats = patsOf(r, item), syms = symptomsFor(r, item), feels = feelsOf(r, item)
+  return (
+    <div class="plain">
+      {pats.map((p) => <PatRow key={p.id} p={p} ctx={ctx} />)}
+      {syms.map((x) => <ItemRow key={x.id} ctx={ctx} x={x} />)}
+      {feels.map((k) => <FeelRow key={k} ctx={ctx} k={k} />)}
+      {!pats.length && !syms.length && !feels.length && <button class="plain-add" onClick={onAdd}>+ Pattern, symptom or feeling</button>}
+    </div>
+  )
+}
+
+function ItemRow({ ctx, x }: { ctx: Ctx; x: Item }) {
+  return (
+    <div class="row">
+      <Hold text={x.name} onTap={() => openItem(ctx, x)} class="row-main">
+        <span class="row-name">{x.name}</span><span class="row-go" aria-hidden="true">›</span>
+      </Hold>
+    </div>
+  )
 }
 
 const sentence = (s: string) => (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bi\b/g, 'I')
@@ -420,6 +406,8 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const section = KIND_SECTION[item.kind]
   const linked = patsOf(r, item)
   const feels = item.kind === 'symptom' ? [] : feelsOf(r, item)
+  const syms = item.kind === 'tool' ? symptomsFor(r, item) : []
+  const tools = item.kind === 'symptom' ? toolsForSymptom(r, item) : []
   // A symptom that is also a word on the wheel (Anxious) links to that feeling, unless it's about the body (Tired).
   const same = item.kind === 'symptom' && !item.sense ? feelNamed(item.name) : undefined
   const play = item.sub === 'sensory' && item.sense ? playable(item.name, item.sense) : null
@@ -454,12 +442,16 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
         </div>
       )}
       {item.kind !== 'scan' && <>
-        <Bar section="patterns" right={(linked.length > 0 || feels.length > 0) && <button class="bar-link" onClick={() => setLinking(true)}>Change</button>}>{LINK_WORD[item.kind as LinkKind]}</Bar>
-        <div class="plain">
+        <Bar section="patterns" right={(linked.length > 0 || syms.length > 0 || feels.length > 0) && <button class="bar-link" onClick={() => setLinking(true)}>Change</button>}>{LINK_WORD[item.kind as LinkKind]}</Bar>
+        {item.kind === 'tool' ? <TagRows ctx={ctx} item={item} onAdd={() => setLinking(true)} /> : <div class="plain">
           {linked.map((p) => <PatRow key={p.id} p={p} ctx={ctx} />)}
           {feels.map((k) => <FeelRow key={k} ctx={ctx} k={k} />)}
           {!linked.length && !feels.length && <button class="plain-add" onClick={() => setLinking(true)}>{item.kind === 'symptom' ? '+ Pattern' : '+ Pattern or feeling'}</button>}
-        </div>
+        </div>}
+      </>}
+      {tools.length > 0 && <>
+        <Bar section="tools">TOOLS</Bar>
+        <div class="plain">{tools.map((x) => <ItemRow key={x.id} ctx={ctx} x={x} />)}</div>
       </>}
       {item.kind === 'scan' && <MightFeel ctx={ctx} item={item} />}
       {evs.length > 0 && <>
@@ -478,7 +470,9 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
       <div class="item-end">
         <button class="plain-delete" onClick={() => { set(removeItem(r, item.id), `${item.name} deleted`); back() }}>Delete</button>
       </div>
-      {linking && <LinkPats ctx={ctx} item={item} onClose={() => setLinking(false)} />}
+      {linking && (item.kind === 'tool'
+        ? <ToolTagPanel ctx={ctx} title={`${item.name} · for`} tool={item} make={(base) => [base, item]} onClose={() => setLinking(false)} />
+        : <LinkPats ctx={ctx} item={item} onClose={() => setLinking(false)} />)}
     </Page>
   )
 }
@@ -754,10 +748,10 @@ export function PickItems({ ctx, kind, title, chosen, first, senses, only, onTog
           )
         })}
         {things.map(([sec, label, ts]) => {
-          const isOpen = open.includes(sec)
+          const isOpen = open.includes(label)
           return (
-            <Fragment key={sec}>
-              <Bar section={sec} onClick={() => setOpen(isOpen ? open.filter((x) => x !== sec) : [...open, sec])}
+            <Fragment key={label}>
+              <Bar section={sec} onClick={() => setOpen(isOpen ? open.filter((x) => x !== label) : [...open, label])}
                 right={<span class="bar-fold" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>}>{label}</Bar>
               {isOpen && <div class="plain">{ts.map(thing)}</div>}
             </Fragment>

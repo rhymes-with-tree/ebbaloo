@@ -13,15 +13,19 @@ export type Kind = 'scan' | 'trigger' | 'symptom' | 'tool'
  */
 export interface Item { id: string; kind: Kind; name: string; group: string; sub?: string; link?: AppLink; sense?: SenseName
   /** A subgroup the person named inside the group ("Foods" under WHAT I TOOK IN): one stripe with its name on top. */
-  subgroup?: string }
+  subgroup?: string
+  /** On a tool: the symptoms it's a tool for, by id (a symptom named like a feeling is stored as that feeling instead). */
+  forSymptoms?: string[] }
 
 /** A page elsewhere in the app (a stim, an exercise, a routine...). A tool with a link opens that page. */
-export interface AppLink { name: string; id?: string }
+export interface AppLink { name: string; id?: string
+  /** One thing inside that page, by name: a single book in the Books list (the link opens its list). */
+  item?: string }
 
 /** The Tools bar that tools picked from elsewhere in the app go under. */
 export const IN_APP = 'IN THIS APP'
 
-export const sameLink = (a?: AppLink, b?: AppLink) => !!a && !!b && a.name === b.name && (a.id ?? '') === (b.id ?? '')
+export const sameLink = (a?: AppLink, b?: AppLink) => !!a && !!b && a.name === b.name && (a.id ?? '') === (b.id ?? '') && (a.item ?? '') === (b.item ?? '')
 
 /** A named pattern, like Migraine: the triggers that can lead to it, the symptoms that are part of it, the tools to try. */
 export interface Pat {
@@ -246,7 +250,7 @@ export function removeItem(r: Redesign, id: string): Redesign {
   if (!gone) return r
   return {
     ...r,
-    items: r.items.filter((x) => x.id !== id),
+    items: r.items.filter((x) => x.id !== id).map((x) => (x.forSymptoms?.includes(id) ? { ...x, forSymptoms: x.forSymptoms.filter((y) => y !== id) } : x)),
     pats: r.pats.map((p) => ({ ...p, triggers: p.triggers.filter((x) => x !== id), symptoms: p.symptoms.filter((x) => x !== id), tools: p.tools.filter((x) => x !== id) })),
     events: r.events,
     ...(r.feelingNotes ? {
@@ -279,10 +283,11 @@ export function mergeItems(r: Redesign, id: string, other: string, name: string)
   }
   const most = <T,>(order: T[], x: T, y: T) => (order.indexOf(x) >= order.indexOf(y) ? x : y)
   const place = norm(name) === norm(b.name) && norm(name) !== norm(a.name) ? { group: b.group, sub: b.sub, subgroup: b.subgroup } : {}
-  const merged: Item = { ...a, ...place, name: name.trim(), sense: a.sense ?? b.sense, link: a.link ?? b.link }
+  const forSymptoms = [...new Set([...(a.forSymptoms ?? []), ...(b.forSymptoms ?? [])])]
+  const merged: Item = { ...a, ...place, name: name.trim(), sense: a.sense ?? b.sense, link: a.link ?? b.link, ...(forSymptoms.length ? { forSymptoms } : {}) }
   return {
     ...r,
-    items: r.items.filter((x) => x.id !== other).map((x) => (x.id === id ? merged : x)),
+    items: r.items.filter((x) => x.id !== other).map((x) => (x.id === id ? merged : x.forSymptoms?.includes(other) ? { ...x, forSymptoms: ids(x.forSymptoms) } : x)),
     pats: r.pats.map((p) => {
       const tools = ids(p.tools)
       return {
@@ -365,8 +370,42 @@ export function setFeel(r: Redesign, key: string, item: Item, on: boolean, field
   return { ...r, feelingNotes: { ...r.feelingNotes, [key]: next } }
 }
 
-/** Names of everything an item is linked to: patterns first, then feelings. */
-export const linkNames = (r: Redesign, item: Item) => [...patsOf(r, item).map((p) => p.name), ...feelsOf(r, item).map(feelWord)].join(', ')
+/** A symptom that is also a word on the wheel (Anxious) is that feeling, unless it's about the body (Tired). */
+export const symptomFeel = (item: Item) => (item.kind === 'symptom' && !item.sense ? feelNamed(item.name) : undefined)
+
+/** The symptoms a tool is a tool for (ones named like a feeling are in feelsOf instead). */
+export const symptomsFor = (r: Redesign, tool: Item): Item[] =>
+  (tool.forSymptoms ?? []).map((id) => r.items.find((x) => x.id === id)).filter((x): x is Item => !!x)
+
+/**
+ * Tags a tool for a symptom, or takes that back. A symptom named like a feeling is tagged as that feeling, so the
+ * same word is one tag wherever it's picked.
+ */
+export function setForSymptom(r: Redesign, tool: Item, sym: Item, on: boolean): Redesign {
+  const k = symptomFeel(sym)
+  if (k) return setFeel(r, k, tool, on, 'tools')
+  return {
+    ...r, items: r.items.map((x) => {
+      if (x.id !== tool.id) return x
+      const rest = (x.forSymptoms ?? []).filter((y) => y !== sym.id)
+      const next = on ? [...rest, sym.id] : rest
+      const y: Item = { ...x, forSymptoms: next }
+      if (!next.length) delete y.forSymptoms
+      return y
+    }),
+  }
+}
+
+/** The tools for a symptom: tagged for it, or for the feeling of the same name. */
+export function toolsForSymptom(r: Redesign, sym: Item): Item[] {
+  const k = symptomFeel(sym)
+  const ids = k ? r.feelingNotes?.[k]?.tools ?? [] : []
+  return r.items.filter((x) => x.kind === 'tool' && (x.forSymptoms?.includes(sym.id) || ids.includes(x.id)))
+}
+
+/** Names of everything an item is linked to: patterns first, then symptoms, then feelings. */
+export const linkNames = (r: Redesign, item: Item) =>
+  [...patsOf(r, item).map((p) => p.name), ...symptomsFor(r, item).map((x) => x.name), ...feelsOf(r, item).map(feelWord)].join(', ')
 
 /**
  * Events a feeling was part of. A symptom with the same name (Anxious) counts, so it never has to be logged twice;
@@ -703,7 +742,55 @@ export function addExample(r: Redesign, ex: Example): Redesign {
 /** One-time fixes, in order. */
 const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [
   ['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt], ['examples', (_d, r) => newApp(r)], ['activities', (_d, r) => fixActivities(r)],
+  ['favItems', (d, r) => favTagsToItems(r, d.favorites ?? [])],
 ]
+
+// ---------- single favorites as tools ----------
+
+/** The link for one thing in a Favorites list. */
+export const favLink = (list: string, item: string): AppLink => ({ name: 'favorite', id: list, item })
+
+/** After a favorite is renamed: its tool keeps its tags under the new name. */
+export const renameFavTool = (r: Redesign, list: string, from: string, to: string): Redesign =>
+  from === to ? r : {
+    ...r, items: r.items.map((x) => (x.kind === 'tool' && sameLink(x.link, favLink(list, from)) ? { ...x, name: to, link: favLink(list, to) } : x)),
+  }
+
+/** After a favorite (or, with no item, a whole list) is deleted: its tools go too. */
+export function dropFavTools(r: Redesign, list: string, item?: string): Redesign {
+  const gone = r.items.filter((x) => x.kind === 'tool' && x.link?.name === 'favorite' && x.link.id === list && (item === undefined || x.link.item === item))
+  return gone.reduce((acc, x) => removeItem(acc, x.id), r)
+}
+
+/**
+ * Favorites used to be tagged a whole list at a time (Books is for Migraine); now each thing in a list is tagged on its
+ * own (Stellyn, 2026-12-23). A list's tags are copied to every thing in it so none are lost, and the list's own tool
+ * goes unless a logged event used it. An empty list keeps its tool, since there's nothing to copy to.
+ */
+export function favTagsToItems(r: Redesign, lists: { id: string; items: string[]; groups?: { items: string[] }[] }[]): Redesign {
+  let out = r
+  for (const old of r.items.filter((x) => x.kind === 'tool' && x.link?.name === 'favorite' && !x.link.item)) {
+    const list = lists.find((l) => l.id === old.link!.id)
+    const names = list ? [...list.items, ...(list.groups ?? []).flatMap((g) => g.items)] : []
+    if (!names.length) continue
+    const pats = out.pats.filter((p) => p.tools.includes(old.id)).map((p) => p.id)
+    const feels = Object.entries(out.feelingNotes ?? {}).filter(([, n]) => n.tools?.includes(old.id)).map(([k]) => k)
+    for (const name of names) {
+      const [r2, t] = linkTool(out, name, favLink(list!.id, name))
+      out = pats.reduce((acc, p) => setLink(acc, p, t, true), r2)
+      out = feels.reduce((acc, k) => setFeel(acc, k, t, true, 'tools'), out)
+      if (old.forSymptoms?.length) out = { ...out, items: out.items.map((x) => (x.id === t.id ? { ...x, forSymptoms: [...new Set([...(x.forSymptoms ?? []), ...old.forSymptoms!])] } : x)) }
+    }
+    const used = out.events.some((e) => e.tools.some((x) => x.id === old.id))
+    if (!used) out = removeItem(out, old.id)
+    else {
+      // kept for its past events, but no longer tagged: the tags are on the things in the list now
+      out = pats.reduce((acc, p) => setLink(acc, p, old, false), out)
+      out = feels.reduce((acc, k) => setFeel(acc, k, old, false), out)
+    }
+  }
+  return out
+}
 
 /**
  * Gives an app made before Activities existed the new group: the starter Exercise, Lifting and Sitting a long time move

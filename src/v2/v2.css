@@ -499,3 +499,6 @@
 /* Birdsong's loop under ♪: a dimmed play dot until there are notes, and a small dropdown of saved melodies */
 .play-dot.off { display: inline-flex; align-items: center; justify-content: center; opacity: 0.35; cursor: default; }
 .snd-song { display: block; margin: 6px 0 0 48px; max-width: calc(100% - 48px); font: inherit; font-size: 15px; font-weight: 700; color: var(--c, #4E7A80); background: #fff; border: 2px solid var(--c, #4E7A80); border-radius: 10px; padding: 4px 8px; min-height: 36px; }
+
+/* a favorite with nothing tagged yet: a faint + where its tags would go */
+.row-small.faint { opacity: .45; font-size: 18px; }
