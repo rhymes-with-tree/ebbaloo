@@ -1,16 +1,21 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { STIMS, type Opts, type Stim } from './stims'
+import { STIMS, type Opts, type Runner, type Stim } from './stims'
 import { Page } from './ui'
 import { HearList, SoundButton } from './sounds'
 import type { SoundId } from './sound'
 
 /** A canvas running one stim. Tiles run at low resolution; full screen uses the phone's pixels. */
-function StimCanvas({ stim, opts, tile, onLabel }: { stim: Stim; opts: Opts; tile?: boolean; onLabel?: (s: string) => void }) {
+function StimCanvas({ stim, opts, tile, onLabel, runnerRef }: {
+  stim: Stim; opts: Opts; tile?: boolean; onLabel?: (s: string) => void
+  /** Lets the full screen reach the running stim (for Erase). */
+  runnerRef?: { current: Runner | null }
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const optsRef = useRef(opts)
   optsRef.current = opts
-  const runner = useRef<ReturnType<Stim['make']> | null>(null)
+  const own = useRef<Runner | null>(null)
+  const runner = runnerRef ?? own
   useEffect(() => {
     const cv = ref.current!
     const dpr = tile ? 1 : Math.min(2, devicePixelRatio || 1)
@@ -41,10 +46,11 @@ function StimCanvas({ stim, opts, tile, onLabel }: { stim: Stim; opts: Opts; til
   }
   return (
     <canvas ref={ref} class={tile ? 'stim-tile-cv' : 'stim-cv'}
-      onPointerDown={tile ? undefined : (e) => { (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId); runner.current?.down?.(...at(e)) }}
-      onPointerMove={tile ? undefined : (e) => runner.current?.move?.(...at(e))}
-      onPointerUp={tile ? undefined : () => runner.current?.up?.()}
-      onPointerCancel={tile ? undefined : () => runner.current?.up?.()} />
+      onPointerDown={tile ? undefined : (e) => { (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId); runner.current?.down?.(...at(e), e.pointerId) }}
+      onPointerMove={tile ? undefined : (e) => runner.current?.move?.(...at(e), e.pointerId)}
+      onPointerUp={tile ? undefined : (e) => runner.current?.up?.(e.pointerId)}
+      onPointerCancel={tile ? undefined : (e) => runner.current?.up?.(e.pointerId)}
+      onWheel={tile ? undefined : (e) => { if (runner.current?.wheel) { e.preventDefault(); runner.current.wheel(e.deltaY) } }} />
   )
 }
 
@@ -66,7 +72,7 @@ export function StimHome({ saved, open, openSound, back }: { saved?: Record<stri
   )
 }
 
-/** One stim filling the screen. Swipe (Watch) or ‹ › to go to the next one; Options opens and closes its settings. */
+/** One stim filling the screen. Swipe (Watch, except Spin) or ‹ › to go to the next one; Options opens and closes its settings. */
 export function StimFull({ id, saved, setOpts, go, close, extra }: {
   id: string; saved?: Record<string, Opts>; setOpts: (id: string, o: Opts) => void; go: (id: string) => void; close: () => void
   /** Shown at the end of the Options panel (which patterns this stim is a tool for). */
@@ -77,24 +83,28 @@ export function StimFull({ id, saved, setOpts, go, close, extra }: {
   const opts = optsFor(saved, stim)
   const [panel, setPanel] = useState(false)
   const [label, setLabel] = useState('')
+  const running = useRef<Runner | null>(null)
   const swipe = useRef<{ x: number; y: number } | null>(null)
+  // Swipe goes to the next stim only on Watch stims where dragging doesn't do anything else (Spin turns instead).
+  const swipes = stim.group === 'WATCH' && !stim.handlesDrag
   const step = (by: number) => go(STIMS[(i + by + STIMS.length) % STIMS.length].id)
   const set = (k: string, v: Opts[string]) => setOpts(stim.id, { ...opts, [k]: v })
   return (
     <div class="stim-full"
-      onPointerDown={stim.group === 'WATCH' ? (e) => { swipe.current = { x: e.clientX, y: e.clientY } } : undefined}
-      onPointerUp={stim.group === 'WATCH' ? (e) => {
+      onPointerDown={swipes ? (e) => { swipe.current = { x: e.clientX, y: e.clientY } } : undefined}
+      onPointerUp={swipes ? (e) => {
         const s = swipe.current
         swipe.current = null
         if (s && Math.abs(e.clientX - s.x) > 60 && Math.abs(e.clientX - s.x) > Math.abs(e.clientY - s.y) * 1.5) step(e.clientX < s.x ? 1 : -1)
       } : undefined}>
-      <StimCanvas key={stim.id} stim={stim} opts={opts} onLabel={setLabel} />
+      <StimCanvas key={stim.id} stim={stim} opts={opts} onLabel={setLabel} runnerRef={running} />
       {stim.id === 'breathe' && <div class="stim-label" style={`color:${opts.fg}`}>{label}</div>}
       <div class="stim-snd"><SoundButton dark /></div>
       <button class="stim-close" onClick={close} aria-label="Back to Stim Support">✕</button>
       <div class="stim-nav">
         <button class="stim-pill" onClick={() => step(-1)} aria-label="Previous">‹</button>
         <button class="stim-pill" onClick={() => setPanel(!panel)}>{panel ? 'Close' : 'Options'}</button>
+        {stim.erasable && <button class="stim-pill" onClick={() => running.current?.clear?.()}>Erase</button>}
         <button class="stim-pill" onClick={() => step(1)} aria-label="Next">›</button>
       </div>
       {panel && (
@@ -106,7 +116,7 @@ export function StimFull({ id, saved, setOpts, go, close, extra }: {
               <div class="sp-row" key={op.key}><span>{op.label}</span>
                 <span class="sp-step">
                   <button onClick={() => set(op.key, Math.max(op.min, Number(v) - 1))} aria-label={`Less ${op.label}`}>−</button>
-                  <b>{String(v)}{op.unit ?? ''}</b>
+                  <b>{op.minWord && Number(v) === op.min ? op.minWord : `${v}${op.unit ?? ''}`}</b>
                   <button onClick={() => set(op.key, Math.min(op.max, Number(v) + 1))} aria-label={`More ${op.label}`}>+</button>
                 </span>
               </div>

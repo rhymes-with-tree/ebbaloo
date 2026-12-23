@@ -73,7 +73,12 @@ export interface Redesign {
   wordOrder?: string[]
   /** One-time fixes already run on this data. */
   fixes?: string[]
+  /** A new person's first visits, a step at a time. Left out for anyone who started before it existed. */
+  onboard?: Onboard
 }
+
+/** Where a new person is in their first visits. step counts the stones reached; done ends it (also when they chose Everything now). */
+export interface Onboard { step: number; day: string; done?: boolean; asked?: string[] }
 
 export type Data2 = Data & { redesign?: Redesign }
 
@@ -89,25 +94,25 @@ export const STARTER: Record<Kind, Starter> = {
       ['Clothing', 'Furniture texture'], ['Hungry', 'Thirsty', 'Bathroom'], ['Sleepy', 'Fatigued'], ['Numb', 'Itchy', 'Buzzy', 'Tingling']]],
   ],
   trigger: [
-    ['WHAT I TOOK IN', [['Caffeine', 'Alcohol', 'Sugar'], ['New medicine', 'Missed medicine']]],
-    ['HOW I\'VE BEEN', [['Slept poorly', 'Went to bed late'], ['Skipped meal', 'Dehydrated'], ['Stress', 'Busy day'], ['Getting sick', 'Skin injury', 'Exercise']]],
-    ['ENVIRONMENT', [['Bright light', 'Loud noise'], ['Strong smell', 'Weather change'], ['Crowds'], ['Pollen', 'Dust', 'Smoke', 'Cold air']]],
+    ['WHAT I TOOK IN', [['Caffeine', 'Alcohol', 'Sugar'], ['Spicy food', 'Hot drinks', 'Big meal', 'Ate late'], ['New medicine', 'Missed medicine'], ['New skin product']]],
+    ['HOW I\'VE BEEN', [['Slept poorly', 'Went to bed late'], ['Skipped meal', 'Dehydrated'], ['Stress', 'Busy day'], ['Getting sick', 'Skin injury', 'Exercise'], ['Period'], ['Sitting a long time', 'Lifting']]],
+    ['ENVIRONMENT', [['Bright light', 'Loud noise'], ['Strong smell', 'Weather change'], ['Crowds'], ['Pollen', 'Dust', 'Pets', 'Smoke', 'Cold air'], ['Sun']]],
     ['PEOPLE AND PLANS', [['Plans changed', 'Social event'], ['Conflict', 'Too many tasks', 'Masking']]],
   ],
   symptom: [
     ['HEAD', [['Headache', 'Aura', 'Dizzy', 'Foggy']]],
     ['SENSES', [['Light sensitive', 'Sound sensitive', 'Smell sensitive']]],
-    ['BREATHING', [['Wheezing', 'Short of breath', 'Tight chest', 'Coughing']]],
-    ['STOMACH', [['Nausea', 'No appetite']]],
-    ['BODY', [['Tired', 'Tense muscles', 'Shaky']]],
-    ['JOINTS AND SKIN', [['Joint pain', 'Stiff joints', 'Swollen joints'], ['Skin flare']]],
+    ['BREATHING', [['Wheezing', 'Short of breath', 'Tight chest', 'Coughing'], ['Sneezing', 'Runny nose', 'Itchy eyes']]],
+    ['STOMACH', [['Nausea', 'No appetite'], ['Heartburn', 'Sour taste'], ['Stomach pain', 'Bloating']]],
+    ['BODY', [['Tired', 'Tense muscles', 'Shaky'], ['Back pain']]],
+    ['JOINTS AND SKIN', [['Joint pain', 'Stiff joints', 'Swollen joints'], ['Skin flare', 'Itchy skin', 'Dry skin', 'Flushing', 'Breakout']]],
     ['MIND AND MOOD', [['Irritable', 'Anxious', 'Racing thoughts'], ['Overload', 'Shutdown', 'Hard to talk']]],
   ],
   tool: [
     ['LESS LIGHT', [['Dark room', 'Sunglasses']]],
     ['LESS NOISE', [['Headphones', 'Earplugs', 'Quiet room']]],
-    ['MEDICINE', [['Pain reliever', 'Rescue inhaler', 'Daily medicine']]],
-    ['BODY', [['Water', 'Snack', 'Stretch', 'Cold pack'], ['Heat pack', 'Gentle movement', 'Moisturizer'], ['Sit upright', 'Slow breathing']]],
+    ['MEDICINE', [['Pain reliever', 'Rescue inhaler', 'Daily medicine', 'Antacid', 'Allergy medicine']]],
+    ['BODY', [['Water', 'Snack', 'Stretch', 'Cold pack'], ['Heat pack', 'Gentle movement'], ['Moisturizer', 'Sunscreen', 'Gentle face wash'], ['Sit upright', 'Slow breathing']]],
     ['REST', [['Lie down', 'Nap', 'Take a break', 'Alone time']]],
   ],
 }
@@ -559,10 +564,64 @@ export const EXAMPLE_PATS: { name: string; triggers: string[]; symptoms: string[
     tools: ['Rescue inhaler', 'Sit upright', 'Slow breathing', 'Daily medicine'],
   },
   {
-    name: 'Psoriatic arthritis',
-    triggers: ['Stress', 'Getting sick', 'Missed medicine', 'Skin injury', 'Weather change', 'Slept poorly', 'Alcohol'],
-    symptoms: ['Joint pain', 'Stiff joints', 'Swollen joints', 'Skin flare', 'Tired'],
-    tools: ['Heat pack', 'Cold pack', 'Gentle movement', 'Daily medicine', 'Moisturizer', 'Take a break'],
+    name: 'Psoriasis',
+    triggers: ['Stress', 'Getting sick', 'Skin injury', 'Weather change', 'Missed medicine', 'Alcohol'],
+    symptoms: ['Skin flare', 'Itchy skin', 'Dry skin'],
+    tools: ['Moisturizer', 'Daily medicine', 'Cold pack'],
+  },
+  {
+    name: 'Arthritis',
+    triggers: ['Weather change', 'Stress', 'Getting sick', 'Missed medicine', 'Slept poorly'],
+    symptoms: ['Joint pain', 'Stiff joints', 'Swollen joints', 'Tired'],
+    tools: ['Heat pack', 'Cold pack', 'Gentle movement', 'Pain reliever', 'Daily medicine', 'Take a break'],
+  },
+  {
+    name: 'Rosacea',
+    triggers: ['Sun', 'Alcohol', 'Hot drinks', 'Spicy food', 'Stress', 'Weather change', 'Exercise'],
+    symptoms: ['Flushing', 'Skin flare'],
+    tools: ['Sunscreen', 'Cold pack', 'Moisturizer', 'Daily medicine'],
+  },
+  {
+    name: 'Acne',
+    triggers: ['Stress', 'Period', 'Slept poorly', 'Sugar', 'New skin product'],
+    symptoms: ['Breakout'],
+    tools: ['Gentle face wash', 'Moisturizer', 'Daily medicine'],
+  },
+  {
+    name: 'Reflux',
+    triggers: ['Big meal', 'Ate late', 'Spicy food', 'Caffeine', 'Alcohol', 'Stress'],
+    symptoms: ['Heartburn', 'Sour taste', 'Nausea', 'Coughing'],
+    tools: ['Antacid', 'Sit upright', 'Water', 'Daily medicine'],
+  },
+  {
+    name: 'Allergies',
+    triggers: ['Pollen', 'Dust', 'Pets', 'Strong smell'],
+    symptoms: ['Sneezing', 'Runny nose', 'Itchy eyes', 'Coughing'],
+    tools: ['Allergy medicine', 'Water'],
+  },
+  {
+    name: 'Eczema',
+    triggers: ['Cold air', 'Weather change', 'Stress', 'New skin product', 'Slept poorly'],
+    symptoms: ['Itchy skin', 'Dry skin', 'Skin flare'],
+    tools: ['Moisturizer', 'Cold pack', 'Daily medicine'],
+  },
+  {
+    name: 'IBS',
+    triggers: ['Stress', 'Big meal', 'Skipped meal', 'Caffeine', 'Alcohol', 'Spicy food', 'Period'],
+    symptoms: ['Stomach pain', 'Bloating', 'Nausea'],
+    tools: ['Heat pack', 'Water', 'Lie down', 'Daily medicine'],
+  },
+  {
+    name: 'Back pain',
+    triggers: ['Sitting a long time', 'Lifting', 'Slept poorly', 'Stress', 'Exercise'],
+    symptoms: ['Back pain', 'Tense muscles'],
+    tools: ['Heat pack', 'Stretch', 'Gentle movement', 'Pain reliever', 'Lie down'],
+  },
+  {
+    name: 'Anxiety',
+    triggers: ['Stress', 'Caffeine', 'Too many tasks', 'Conflict', 'Slept poorly', 'Social event'],
+    symptoms: ['Anxious', 'Racing thoughts', 'Shaky', 'Tense muscles', 'Short of breath'],
+    tools: ['Slow breathing', 'Take a break', 'Alone time', 'Gentle movement', ['Breathe', { name: 'stimFull', id: 'breathe' }]],
   },
   {
     name: 'Autistic shutdown',
@@ -578,24 +637,36 @@ function starterGroup(kind: Kind, name: string): string {
   return OTHER
 }
 
-/** Adds the example patterns, making any item they need that isn't there yet. Only for an app with no patterns or events. */
-export function withExamples(r: Redesign): Redesign {
-  if (r.pats.length || r.events.length) return r
+/** Adds the example patterns (or only the ones named), making any item they need that isn't there yet. */
+export function withExamples(r: Redesign, only?: string[]): Redesign {
+  if (!only && (r.pats.length || r.events.length)) return r
   for (const ex of EXAMPLE_PATS) {
-    const ids = (kind: LinkKind, names: string[]) => names.map((n) => { const [r2, x] = addItem(r, kind, n, starterGroup(kind, n)); r = r2; return x.id })
-    const triggers = ids('trigger', ex.triggers), symptoms = ids('symptom', ex.symptoms)
-    const tools = ex.tools.map((t) => {
-      const [r2, x] = typeof t === 'string' ? addItem(r, 'tool', t, starterGroup('tool', t)) : linkTool(r, t[0], t[1])
-      r = r2
-      return x.id
-    })
-    r = { ...r, pats: [...r.pats, { id: newId(), name: ex.name, triggers, symptoms, tools }] }
+    if (only && (!only.includes(ex.name) || r.pats.some((p) => norm(p.name) === norm(ex.name)))) continue
+    r = addExample(r, ex)
   }
   return r
 }
 
+export type Example = (typeof EXAMPLE_PATS)[number]
+export const toolName = (t: ExampleTool) => (typeof t === 'string' ? t : t[0])
+
+/** Adds one example pattern as given (the first visit passes only the parts the person confirmed). */
+export function addExample(r: Redesign, ex: Example): Redesign {
+  const ids = (kind: LinkKind, names: string[]) => names.map((n) => { const [r2, x] = addItem(r, kind, n, starterGroup(kind, n)); r = r2; return x.id })
+  const triggers = ids('trigger', ex.triggers), symptoms = ids('symptom', ex.symptoms)
+  const tools = ex.tools.map((t) => {
+    const [r2, x] = typeof t === 'string' ? addItem(r, 'tool', t, starterGroup('tool', t)) : linkTool(r, t[0], t[1])
+    r = r2
+    return x.id
+  })
+  return { ...r, pats: [...r.pats, { id: newId(), name: ex.name, triggers, symptoms, tools }] }
+}
+
 /** One-time fixes, in order. */
-const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt], ['examples', (_d, r) => withExamples(r)]]
+const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt], ['examples', (_d, r) => newApp(r)]]
+
+/** A brand-new app starts on the first-visit questions, which pick its example patterns. */
+const newApp = (r: Redesign): Redesign => (r.pats.length || r.events.length ? r : { ...r, onboard: { step: 0, day: '' } })
 
 /** Word Help's I feel group, which holds the Feelings Wheel. */
 export const feelGroup = (cats: WordCategory[] = []) => cats.find((c) => c.id === 'feel') ?? cats.find((c) => /feel/i.test(c.name))

@@ -140,9 +140,23 @@ describe('example patterns', () => {
     const [r] = addPat(emptyRedesign(), 'Mine')
     expect(withExamples(r)).toBe(r)
   })
-  it('fresh data gets them through the one-time fixes', () => {
+  it('fresh data starts on the first-visit questions instead of getting every example', () => {
     const d = withRedesign(defaultData())
-    expect(d.redesign.pats.map((p) => p.name)).toEqual(['Migraines', 'Asthma', 'Psoriatic arthritis', 'Autistic shutdown'])
+    expect(d.redesign.pats).toEqual([])
+    expect(d.redesign.onboard).toEqual({ step: 0, day: '' })
     expect(withRedesign(d)).toBe(d)
+  })
+  it('adds an example with only the parts the person confirmed', async () => {
+    const { EXAMPLE_PATS, addExample } = await import('./data')
+    const ex = EXAMPLE_PATS.find((e) => e.name === 'Migraines')!
+    const r = addExample(emptyRedesign(), { ...ex, triggers: ['Slept poorly'], symptoms: [], tools: ['Dark room'] })
+    const p = r.pats[0], name = (id: string) => r.items.find((x) => x.id === id)?.name
+    expect([p.triggers.map(name), p.symptoms, p.tools.map(name)]).toEqual([['Slept poorly'], [], ['Dark room']])
+  })
+  it('adds only the examples picked, once each', async () => {
+    const { withExamples } = await import('./data')
+    const r = withExamples(emptyRedesign(), ['Asthma', 'Migraines'])
+    expect(r.pats.map((p) => p.name)).toEqual(['Migraines', 'Asthma'])
+    expect(withExamples(r, ['Asthma'])).toBe(r)
   })
 })

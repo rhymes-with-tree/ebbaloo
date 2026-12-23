@@ -14,6 +14,8 @@ import { backedUp, type Data } from '../model'
 import { load, save } from '../store'
 import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
 import { EventLog, ForPats, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
+import { FirstVisit } from './firstVisits'
+import { onFirstVisit, onVisit, restart } from './onboard'
 import './v2.css'
 
 /** How many pages to keep on the next back step, when jumping back several at once. */
@@ -28,7 +30,10 @@ export function App() {
 
   useEffect(() => {
     load().then((d) => {
-      const full = withRedesign(d)
+      let full = withRedesign(d)
+      // A new day brings a new person's next stepping stone.
+      const o = full.redesign.onboard
+      if (o && onVisit(o) !== o) full = { ...full, redesign: { ...full.redesign, onboard: onVisit(o) } }
       if (full !== d) save(full)
       setData(full)
     })
@@ -72,7 +77,7 @@ export function App() {
 
   const view = (() => {
     switch (screen.name) {
-      case 'home': return <Home go={go} r={data.redesign} set={setR} />
+      case 'home': return onFirstVisit(data.redesign.onboard) ? <FirstVisit r={data.redesign} set={setR} /> : <Home ctx={ctx} />
       case 'list': return <ItemList key={screen.kind} ctx={ctx} kind={screen.kind} />
       case 'item': return <ItemPage key={screen.id} ctx={ctx} id={screen.id} />
       case 'patterns': return <Patterns ctx={ctx} />
@@ -118,7 +123,9 @@ export function App() {
       case 'feelings': return <FeelingsPage ctx={ctx} />
       case 'body': return <BodyPage ctx={ctx} />
       case 'feeling': return <FeelingPage key={screen.core + screen.word} ctx={ctx} core={screen.core} word={screen.word} />
-      case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); back() }} /></div>
+      case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); back() }}>
+        <button class="secondary" onClick={() => { setR(restart(data.redesign)); setStack([{ name: 'home' }]) }}>Show the first-visit steps</button>
+      </Backup></div>
     }
   })()
 
