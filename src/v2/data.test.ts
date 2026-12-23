@@ -140,9 +140,10 @@ describe('example patterns', () => {
     const [r] = addPat(emptyRedesign(), 'Mine')
     expect(withExamples(r)).toBe(r)
   })
-  it('fresh data gets them through the one-time fixes', () => {
+  it('fresh data gets them through the one-time fixes', async () => {
+    const { EXAMPLE_PATS } = await import('./data')
     const d = withRedesign(defaultData())
-    expect(d.redesign.pats.map((p) => p.name)).toEqual(['Migraines', 'Asthma', 'Psoriasis', 'Arthritis', 'Autistic shutdown'])
+    expect(d.redesign.pats.map((p) => p.name)).toEqual(EXAMPLE_PATS.map((p) => p.name))
     expect(withRedesign(d)).toBe(d)
   })
 })
