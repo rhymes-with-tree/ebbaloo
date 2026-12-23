@@ -594,3 +594,10 @@
 .tool-circles .wheel { margin-top: 30px; }
 .mini-label { text-align: center; color: var(--c); font-size: 13px; letter-spacing: .6px; text-transform: uppercase; margin-top: 4px; }
 .mini-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 6px 12px 12px; }
+
+/* Home grouped by when you need it: Right now, Every day, Keep track, About me (2026-12-23). */
+.home .cluster { margin-bottom: 14px; }
+.home-lbl { margin: 0 4px -2px; font-size: 13px; font-weight: 800; letter-spacing: .08em; color: #77767A; }
+.tile-plus .tile.log-tile { width: 100%; height: 100%; }
+.home:not(.editing) .tile-plus .tile.log-tile { padding-right: 44px; }
+.tile-plus .tile.log-tile + .tile-add { width: 36px; height: 36px; font-size: 24px; right: 10px; }

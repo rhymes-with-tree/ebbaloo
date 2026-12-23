@@ -222,9 +222,14 @@ export function Home({ ctx }: { ctx: Ctx }) {
   const row = (tiles: [Tile, string][]) => {
     const shown = tiles.filter(([t]) => editing || !hidden.includes(t.id))
     if (!shown.length) return null
-    return <div class="row3" style={`grid-template-columns:repeat(${shown.length},1fr)`}>{shown.map(([t, cls]) => tile(t, cls))}</div>
+    return <div class="row3" style={`grid-template-columns:repeat(${shown.length},1fr)`}>{shown.map(([t, cls]) => t.id === 'events'
+      ? <div class="tile-plus" key="events">{tile(t, cls)}
+        {!editing && <button class="tile-add" aria-label="Log" onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>+</button>}</div>
+      : tile(t, cls))}</div>
   }
-  const cluster = (rows: (preact.JSX.Element | null)[]) => rows.some(Boolean) ? <div class="cluster">{rows}</div> : null
+  // Home is grouped by when you need it (Stellyn, 2026-12-23): a small gray label, then rows of no more than three.
+  const group = (label: string, rows: (preact.JSX.Element | null)[]) => rows.some(Boolean)
+    ? <section class="cluster" aria-label={sentence(label)}><h2 class="home-lbl">{label}</h2>{rows}</section> : null
   return (
     <main class={`home${editing ? ' editing' : ''}`}>
       <div class="home-top"><Motto r={r} set={set} />
@@ -232,20 +237,21 @@ export function Home({ ctx }: { ctx: Ctx }) {
       </div>
       {r.onboard && !r.onboard.done && !editing && <Stones ctx={ctx} onOpen={(s) => (s === STONES[r.onboard!.step] ? setReopen(s.id) : go(STONE_PAGE[s.id]))} />}
       {stone && !editing && <StepCard key={stone.id} ctx={{ ...ctx, set: (r2, u) => { setReopen(null); set(r2, u) } }} stone={stone} />}
-      {cluster([
-        row([[{ id: 'scan', go: { name: 'list', kind: 'scan' } }, 'mid'], [{ id: 'triggers', go: { name: 'list', kind: 'trigger' } }, 'mid'], [{ id: 'symptoms', go: { name: 'list', kind: 'symptom' } }, 'mid']]),
-        row([[{ id: 'patterns', go: { name: 'patterns' } }, 'mid full']]),
-        <div class="tile-plus" key="events">
-          {row([[{ id: 'events', go: { name: 'events' } }, 'mid full']])}
-          {!editing && !hidden.includes('events') && <button class="tile-add" aria-label="Log" onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>+</button>}
-        </div>,
-        row([[{ id: 'tools', go: { name: 'tools' } }, 'mid full']]),
+      {group('RIGHT NOW', [
+        row([[{ id: 'tools', go: { name: 'tools' } }, 'mid'], [{ id: 'skills', go: { name: 'skills' } }, 'mid']]),
+        row([[{ id: 'words', go: { name: 'words' }, two: true }, 'mid'], [{ id: 'stim', go: { name: 'stim' }, two: true }, 'mid'], [{ id: 'timer', go: { name: 'timer' }, two: true }, 'mid']]),
+        row([[{ id: 'scan', go: { name: 'list', kind: 'scan' } }, 'mid'], [{ id: 'feelings', go: { name: 'feelings' } }, 'mid']]),
       ])}
-      {cluster([row([[{ id: 'words', go: { name: 'words' }, two: true }, 'mid'], [{ id: 'stim', go: { name: 'stim' }, two: true }, 'mid'], [{ id: 'timer', go: { name: 'timer' }, two: true }, 'mid']])])}
-      {cluster([row([[{ id: 'routines', go: { name: 'routines' } }, 'small'], [{ id: 'meals', go: { name: 'meals' }, two: true }, 'small'], [{ id: 'sleep', go: { name: 'sleep' } }, 'small']])])}
-      {cluster([
-        row([[{ id: 'sensory', go: { name: 'senses' } }, 'tiny'], [{ id: 'values', go: { name: 'values' } }, 'tiny'], [{ id: 'favorites', go: { name: 'favorites' } }, 'tiny']]),
-        row([[{ id: 'practice', go: { name: 'practice' } }, 'tiny'], [{ id: 'feelings', go: { name: 'feelings' } }, 'tiny'], [{ id: 'skills', go: { name: 'skills' } }, 'tiny']]),
+      {group('EVERY DAY', [
+        row([[{ id: 'routines', go: { name: 'routines' } }, 'small'], [{ id: 'meals', go: { name: 'meals' } }, 'small']]),
+        row([[{ id: 'sleep', go: { name: 'sleep' } }, 'small'], [{ id: 'practice', go: { name: 'practice' } }, 'small']]),
+      ])}
+      {group('KEEP TRACK', [
+        row([[{ id: 'triggers', go: { name: 'list', kind: 'trigger' } }, 'small'], [{ id: 'symptoms', go: { name: 'list', kind: 'symptom' } }, 'small']]),
+        row([[{ id: 'patterns', go: { name: 'patterns' }, two: true }, 'small'], [{ id: 'events', go: { name: 'events' } }, 'small log-tile']]),
+      ])}
+      {group('ABOUT ME', [
+        row([[{ id: 'sensory', go: { name: 'senses' } }, 'small'], [{ id: 'values', go: { name: 'values' } }, 'small'], [{ id: 'favorites', go: { name: 'favorites' }, two: true }, 'small']]),
       ])}
       <div class="home-end">
         {editing
