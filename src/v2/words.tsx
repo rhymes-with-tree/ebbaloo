@@ -53,6 +53,7 @@ const readClosed = (): string[] => { try { return JSON.parse(localStorage.getIte
 /** The other pages Word Help links to. They sit among the groups and move up and down like them. */
 const LINKS = {
   'link:feelings': { name: 'Feelings Wheel', color: SECTIONS.feelings.color, to: { name: 'feelings' } as Screen },
+  'link:body': { name: 'Body', color: SECTIONS.symptoms.color, to: { name: 'body' } as Screen },
   'link:triggers': { name: 'Triggers', color: SECTIONS.triggers.color, to: { name: 'list', kind: 'trigger' } as Screen },
   'link:tools': { name: 'Tools', color: SECTIONS.tools.color, to: { name: 'tools' } as Screen },
 }
@@ -64,10 +65,12 @@ export function wordOrder(catIds: string[], catNames: string[], saved?: string[]
   if (!saved) {
     const feel = catNames.findIndex((n) => /feel/i.test(n))
     const out = [...catIds]
-    out.splice(feel >= 0 ? feel + 1 : out.length, 0, 'link:feelings')
+    out.splice(feel >= 0 ? feel + 1 : out.length, 0, 'link:feelings', 'link:body')
     return [...out, 'link:triggers', 'link:tools']
   }
   const out = saved.filter((id) => isLink(id) || catIds.includes(id))
+  // Body came later: it goes in next to the Feelings Wheel.
+  if (!out.includes('link:body') && out.includes('link:feelings')) out.splice(out.indexOf('link:feelings') + 1, 0, 'link:body')
   for (const k of Object.keys(LINKS)) if (!out.includes(k)) out.push(k)
   const missing = catIds.filter((id) => !out.includes(id))
   if (missing.length) {

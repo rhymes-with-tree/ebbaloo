@@ -25,10 +25,10 @@ describe('thisWeek', () => {
 
 describe('Word Help order', () => {
   it('starts with the wheel after the first feel group and Triggers, Tools last', () => {
-    expect(wordOrder(['q', 'n', 'f'], ['Quick', 'I need', 'I feel'])).toEqual(['q', 'n', 'f', 'link:feelings', 'link:triggers', 'link:tools'])
+    expect(wordOrder(['q', 'n', 'f'], ['Quick', 'I need', 'I feel'])).toEqual(['q', 'n', 'f', 'link:feelings', 'link:body', 'link:triggers', 'link:tools'])
   })
   it('keeps a saved order and puts new groups after the last group', () => {
     expect(wordOrder(['q', 'f', 'x'], ['Quick', 'I feel', 'New'], ['link:tools', 'q', 'link:feelings', 'f', 'link:triggers']))
-      .toEqual(['link:tools', 'q', 'link:feelings', 'f', 'x', 'link:triggers'])
+      .toEqual(['link:tools', 'q', 'link:feelings', 'link:body', 'f', 'x', 'link:triggers'])
   })
 })
