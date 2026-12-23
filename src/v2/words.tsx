@@ -1,6 +1,6 @@
 import { Fragment } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
-import { addWord, addWordCategory, editWord, moveWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, type Word } from '../model'
+import { addWord, addWordCategory, editWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, setWordParent, wordAndInside, moveWordInside, type Word } from '../model'
 import { addItem, feelGroup, groupsOf, stripes, subgroupsOf, type Data2, type Kind } from './data'
 import { Wheel } from './inner'
 import { BodyPicker } from './bodyPage'
@@ -102,9 +102,35 @@ export function phrase(lead: string | undefined, word: string): string {
 }
 
 /** A Word Help group's words as circles, all one shade of plum. Tapping one shows the whole phrase big. */
-function WordCircles({ ws, label }: { ws: Word[]; label: string }) {
+function WordCircles({ ws, label, path, setPath }: { ws: Word[]; label: string; path: string[]; setPath: (p: string[]) => void }) {
   const show = useContext(BigWord)
-  return <Honey label={label} circles={ws.map((w) => ({ text: w.text, bg: tint('#7A4E68', 24), tap: () => show(phrase(label, w.text)) }))} />
+  const ids = new Set(ws.map((w) => w.id))
+  // A word inside a word that's gone counts as on top.
+  const parentOf = (w: Word) => (w.parent && ids.has(w.parent) ? w.parent : undefined)
+  const inside = (id: string) => ws.filter((w) => parentOf(w) === id).length
+  const here = [...path].reverse().find((id) => ids.has(id))
+  const at = ws.find((w) => w.id === here)
+  const circles = ws.filter((w) => parentOf(w) === here).map((w) => {
+    const n = inside(w.id)
+    return { text: w.text, bg: tint('#7A4E68', 24), dots: n,
+      tap: () => (n ? setPath([...path.slice(0, path.indexOf(here ?? '') + 1), w.id]) : show(phrase(label, w.text))) }
+  })
+  // Words inside words open like the Feelings Wheel: the open word goes to the corner, its words come out after it.
+  if (at) return <Honey label={at.text} circles={[{ text: at.text, bg: deep('#7A4E68'), dark: true, tap: () => setPath(path.slice(0, path.indexOf(at.id))) }, ...circles]} />
+  return <Honey label={label} circles={circles} />
+}
+
+/** Words in tree order (each word, then the words inside it), with how deep each one is. */
+export function wordTree(ws: Word[]): { w: Word; depth: number }[] {
+  const ids = new Set(ws.map((w) => w.id))
+  const out: { w: Word; depth: number }[] = []
+  const walk = (parent: string | undefined, depth: number) => {
+    for (const w of ws) if ((w.parent && ids.has(w.parent) ? w.parent : undefined) === parent && !out.some((o) => o.w.id === w.id)) {
+      out.push({ w, depth }); walk(w.id, depth + 1)
+    }
+  }
+  walk(undefined, 0)
+  return out
 }
 
 /**
@@ -162,16 +188,19 @@ const tabIds = (data: Data2, order: string[]) => {
 }
 
 /** The open tab and, on After or Helps, the open group. Kept in WordHelp so Add knows where you are. */
-interface Where { open: string | null; setOpen: (id: string) => void; group: string | null; setGroup: (g: string | null) => void }
+interface Where { open: string | null; setOpen: (id: string) => void; group: string | null; setGroup: (g: string | null) => void
+  /** The words opened on a word tab, outermost first (Home, then Sam). */
+  path: string[]; setPath: (p: string[]) => void }
 
 function Doors({ data, order, where }: { data: Data2; order: string[]; where: Where }) {
   const cats = data.words ?? []
   const feel = feelGroup(cats)?.id
   const ids = tabIds(data, order)
-  const { open, setOpen, group, setGroup } = where
+  const { open, setOpen, group, setGroup, path, setPath } = where
   const look = (id: string): [string, string] => isLink(id) ? DOOR[id] : [cats.find((c) => c.id === id)?.name ?? '', id === feel ? SECTIONS.feelings.color : SECTIONS.words.color]
   const c = open && !isLink(open) ? cats.find((x) => x.id === open) : undefined
-  const nums = c ? c.words.filter(isNum) : [], rest = c ? c.words.filter((w) => !isNum(w)) : []
+  const top = c ? c.words.filter((w) => !w.parent || !c.words.some((x) => x.id === w.parent)) : []
+  const nums = top.filter(isNum), rest = c ? c.words.filter((w) => !nums.includes(w)) : []
   return <>
     <div class="word-tabs" role="tablist" aria-label="Word groups">
       {ids.map((id) => {
@@ -187,7 +216,7 @@ function Doors({ data, order, where }: { data: Data2; order: string[]; where: Wh
     {c && <>
       {c.id === feel && <WordWheel />}
       {nums.length > 0 && <NumberRow ws={nums} />}
-      {rest.length > 0 && <WordCircles ws={rest} label={c.name} />}
+      {rest.length > 0 && <WordCircles ws={rest} label={c.name} path={path} setPath={setPath} />}
     </>}
   </>
 }
@@ -203,10 +232,14 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
   const [openRaw, setOpenRaw] = useState<string | null>(() => localStorage.getItem(OPEN))
   const open = openRaw && ids.includes(openRaw) ? openRaw : ids[0] ?? null
   const [group, setGroup] = useState<string | null>(null)
-  const where: Where = { open, group, setGroup, setOpen: (id) => { setOpenRaw(id); setGroup(null); localStorage.setItem(OPEN, id) } }
+  const [path, setPath] = useState<string[]>([])
+  const where: Where = { open, group, setGroup, path, setPath, setOpen: (id) => { setOpenRaw(id); setGroup(null); setPath([]); localStorage.setItem(OPEN, id) } }
   // Add starts where you are: on a word tab, that group; on After or Helps, a trigger or tool in the open group.
   const addKind: Kind | null = open === 'link:triggers' ? 'trigger' : open === 'link:tools' ? 'tool' : null
   const openCat = cats.find((c) => c.id === open)
+  // Add starts inside the word that's open, if one is.
+  const [inside, setInside] = useState('')
+  const startAdd = () => { setInside([...path].reverse().find((id) => openCat?.words.some((w) => w.id === id)) ?? ''); setAdding(true) }
   const move = (i: number, by: number) => {
     const j = i + by
     if (j < 0 || j >= order.length) return
@@ -224,7 +257,7 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
     setNewGroup('')
   }
   const footer = editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
-    : <><FootBtn onClick={() => setTyping(true)}>Type</FootBtn><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>
+    : <><FootBtn onClick={() => setTyping(true)}>Type</FootBtn><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={startAdd}>Add</FootBtn></>
   // Links next to each other share a row.
   const runs: (string | LinkId[])[] = []
   for (const id of order) {
@@ -248,18 +281,30 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
                   onChange={(e) => update(renameWordCategory(data, c.id, e.currentTarget.value))} />
                   {arrows(i, c.name)}
                   <button class="bar-link" onClick={() => undoable(removeWordCategory(data, c.id), `${c.name} deleted`)} aria-label={`Delete ${c.name}`}>✕</button></div>
-            <div class="plain">{c.words.map((w, wi) => (
-                <div class="row edit" key={w.id}>
+            <div class="plain">{wordTree(c.words).map(({ w, depth }) => {
+              const sibs = c.words.filter((x) => (x.parent ?? '') === (w.parent ?? ''))
+              const wi = sibs.indexOf(w)
+              const can = c.words.filter((x) => !wordAndInside(c.words, w.id).includes(x.id))
+              return (
+                <div class={`row edit${depth ? ' in' : ''}`} key={w.id} style={depth > 1 ? `padding-left:${(depth - 1) * 12}px` : undefined}>
+                  {depth > 0 && <span class="edit-inside" aria-hidden="true">↳</span>}
                   <textarea class="edit-name" rows={w.text.includes('\n') ? 2 : 1} value={w.text} aria-label="Word"
                     onChange={(e) => update(editWord(data, c.id, w.id, e.currentTarget.value, w.glyph))} />
-                  <select class="edit-group" value={c.id} aria-label="Group" onChange={(e) => update(moveWordTo(data, c.id, w.id, e.currentTarget.value))}>
-                    {cats.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                  {/* One dropdown moves a word to another group, or inside another word of this group, or back out. */}
+                  <select class="edit-group" value={w.parent ? `in:${w.parent}` : c.id} aria-label="Group or inside"
+                    onChange={(e) => {
+                      const v = e.currentTarget.value
+                      update(v.startsWith('in:') ? setWordParent(data, c.id, w.id, v.slice(3)) : v === c.id ? setWordParent(data, c.id, w.id) : moveWordTo(data, c.id, w.id, v))
+                    }}>
+                    <optgroup label="Group">{cats.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</optgroup>
+                    {can.length > 0 && <optgroup label="Inside">{can.map((x) => <option key={x.id} value={`in:${x.id}`}>{x.text}</option>)}</optgroup>}
                   </select>
-                  <button class="x" disabled={wi === 0} onClick={() => update(moveWord(data, c.id, w.id, -1))} aria-label={`Move ${w.text} up`}>↑</button>
-                  <button class="x" disabled={wi === c.words.length - 1} onClick={() => update(moveWord(data, c.id, w.id, 1))} aria-label={`Move ${w.text} down`}>↓</button>
+                  <button class="x" disabled={wi === 0} onClick={() => update(moveWordInside(data, c.id, w.id, -1))} aria-label={`Move ${w.text} up`}>↑</button>
+                  <button class="x" disabled={wi === sibs.length - 1} onClick={() => update(moveWordInside(data, c.id, w.id, 1))} aria-label={`Move ${w.text} down`}>↓</button>
                   <button class="x" onClick={() => undoable(removeWord(data, c.id, w.id), `${w.text} deleted`)} aria-label={`Delete ${w.text}`}>✕</button>
                 </div>
-              ))}</div>
+              )
+            })}</div>
           </Fragment>
         )
       })}
@@ -278,6 +323,12 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
           setAdding(false)
         }} />}
       {adding && !addKind && <AddPanel title="Add a word" groups={cats.map((c) => c.name.toUpperCase())} group={openCat?.name.toUpperCase()} onClose={() => setAdding(false)}
+        extra={openCat && openCat.words.length > 0 && <label class="panel-label sub-pick">Inside
+          <select class="quiet-select inline" value={inside} onChange={(e) => setInside(e.currentTarget.value)}>
+            <option value="">Nothing</option>
+            {wordTree(openCat.words).map(({ w, depth }) => <option key={w.id} value={w.id}>{'\u2003'.repeat(depth) + w.text}</option>)}
+          </select>
+        </label>}
         onAdd={(text, group) => {
           let d = data
           let cat = cats.find((c) => c.name.toUpperCase() === group)
@@ -285,7 +336,8 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
             d = addWordCategory(d, group.charAt(0) + group.slice(1).toLowerCase())
             cat = (d.words ?? []).find((c) => c.name.toUpperCase() === group)
           }
-          if (cat) update(addWord(d, cat.id, text))
+          // Inside only counts in the group it belongs to.
+          if (cat) update(addWord(d, cat.id, text, cat.id === openCat?.id ? inside || undefined : undefined))
           setAdding(false)
         }} />}
     </Page>

@@ -465,6 +465,8 @@ export function upgrade(d: Data): Data {
  */
 export interface Word {
   id: string; text: string; glyph: string; color?: string; group?: boolean; space?: boolean; size?: string; fill?: boolean; even?: boolean
+  /** The word this one sits inside, in the same category (Home > Sam). Words inside words can go as deep as you like. */
+  parent?: string
 }
 
 /** Text sizes a word's tile can have, as a scale of the normal size. */
@@ -563,10 +565,29 @@ const mapCats = (d: Data, f: (cs: WordCategory[]) => WordCategory[]): Data => ({
 const mapCat = (d: Data, cat: string, f: (c: WordCategory) => WordCategory): Data =>
   mapCats(d, (cs) => cs.map((c) => (c.id === cat ? f(c) : c)))
 
-/** Adds a word to the end of a category, skipping one that's already there. */
-export const addWord = (d: Data, cat: string, text: string): Data => mapCat(d, cat, (c) => {
+/** Adds a word to the end of a category, or inside another word, skipping one that's already there. */
+export const addWord = (d: Data, cat: string, text: string, parent?: string): Data => mapCat(d, cat, (c) => {
   const t = text.trim()
-  return !t || c.words.some((w) => sameName(w.text, t)) ? c : { ...c, words: [...c.words, { id: newId(), text: t, glyph: '' }] }
+  const p = parent && c.words.some((w) => w.id === parent) ? parent : undefined
+  return !t || c.words.some((w) => (w.parent ?? undefined) === p && sameName(w.text, t)) ? c
+    : { ...c, words: [...c.words, { id: newId(), text: t, glyph: '', ...(p ? { parent: p } : {}) }] }
+})
+
+/** The word and every word inside it, however deep. */
+export function wordAndInside(words: Word[], id: string): string[] {
+  const out = [id]
+  for (let i = 0; i < out.length; i++) for (const w of words) if (w.parent === out[i] && !out.includes(w.id)) out.push(w.id)
+  return out
+}
+
+/** Puts a word inside another word of the same category, or back out (no parent). Never inside itself or a word inside it. */
+export const setWordParent = (d: Data, cat: string, id: string, parent?: string): Data => mapCat(d, cat, (c) => {
+  if (parent && (!c.words.some((w) => w.id === parent) || wordAndInside(c.words, id).includes(parent))) return c
+  return { ...c, words: c.words.map((w) => {
+    if (w.id !== id) return w
+    const { parent: _old, ...rest } = w
+    return parent ? { ...rest, parent } : rest
+  }) }
 })
 
 /** Changes a word's text or glyph; an empty text keeps the old one. */
@@ -606,8 +627,28 @@ export function wordGroups(words: Word[]): Word[][] {
   return out
 }
 
+/** Removes a word. Words inside it move up to where it was, so nothing else is lost. */
 export const removeWord = (d: Data, cat: string, id: string): Data =>
-  mapCat(d, cat, (c) => ({ ...c, words: c.words.filter((w) => w.id !== id) }))
+  mapCat(d, cat, (c) => {
+    const gone = c.words.find((w) => w.id === id)
+    return { ...c, words: c.words.filter((w) => w.id !== id).map((w) => {
+      if (w.parent !== id) return w
+      const { parent: _old, ...rest } = w
+      return gone?.parent ? { ...rest, parent: gone.parent } : rest
+    }) }
+  })
+
+/** Moves a word one place earlier (-1) or later (+1) among the words next to it: those inside the same word, or on top. */
+export const moveWordInside = (d: Data, cat: string, id: string, by: -1 | 1): Data => mapCat(d, cat, (c) => {
+  const w = c.words.find((x) => x.id === id)
+  if (!w) return c
+  const sibs = c.words.filter((x) => (x.parent ?? '') === (w.parent ?? ''))
+  const other = sibs[sibs.indexOf(w) + by]
+  if (!other) return c
+  const words = [...c.words], i = words.indexOf(w), j = words.indexOf(other);
+  [words[i], words[j]] = [words[j], words[i]]
+  return { ...c, words }
+})
 
 /** Moves a word one place earlier (-1) or later (+1) in its category. */
 export const moveWord = (d: Data, cat: string, id: string, by: -1 | 1): Data =>
@@ -617,7 +658,8 @@ export const moveWord = (d: Data, cat: string, id: string, by: -1 | 1): Data =>
 export function moveWordTo(d: Data, from: string, id: string, to: string): Data {
   const w = (d.words ?? []).find((c) => c.id === from)?.words.find((x) => x.id === id)
   if (!w || from === to || !(d.words ?? []).some((c) => c.id === to)) return d
-  return mapCat(removeWord(d, from, id), to, (c) => ({ ...c, words: [...c.words, w] }))
+  const { parent: _old, ...moved } = w
+  return mapCat(removeWord(d, from, id), to, (c) => ({ ...c, words: [...c.words, moved] }))
 }
 
 /** Adds a category, unless one already has that name. */
