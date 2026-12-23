@@ -4,7 +4,7 @@
  */
 
 export type Opt =
-  | { kind: 'step'; key: string; label: string; min: number; max: number; unit?: string }
+  | { kind: 'step'; key: string; label: string; min: number; max: number; unit?: string; /** Shown instead of the number at min (Mirror: Speed 0 = "Stay"). */ minWord?: string }
   | { kind: 'color'; key: string; label: string }
   | { kind: 'colors'; key: string; label: string; max: number }
   | { kind: 'check'; key: string; label: string }
@@ -14,9 +14,14 @@ export type Opts = Record<string, number | string | string[] | boolean>
 
 export interface Runner {
   frame: (dt: number) => void
-  down?: (x: number, y: number) => void
-  move?: (x: number, y: number) => void
-  up?: () => void
+  /** Pointer events in canvas pixels; id tells fingers apart for two-finger gestures. */
+  down?: (x: number, y: number, id: number) => void
+  move?: (x: number, y: number, id: number) => void
+  up?: (id: number) => void
+  /** Mouse wheel or trackpad pinch (dy > 0 = zoom out). */
+  wheel?: (dy: number) => void
+  /** Wipes the drawing (Mirror's Erase). */
+  clear?: () => void
   /** For Breathe: the phase name and seconds left, shown over the canvas. */
   label?: () => string
 }
@@ -25,6 +30,10 @@ export interface Stim {
   id: string
   name: string
   group: 'WATCH' | 'DO'
+  /** True when dragging does something (so a swipe doesn't jump to the next stim). */
+  handlesDrag?: boolean
+  /** Shows an Erase button beside Options. */
+  erasable?: boolean
   options: Opt[]
   defaults: Opts
   make: (x: CanvasRenderingContext2D, W: number, H: number, o: () => Opts, tile: boolean) => Runner
@@ -74,7 +83,7 @@ const breathe: Stim = {
 }
 
 const spin: Stim = {
-  id: 'spin', name: 'Spin', group: 'WATCH',
+  id: 'spin', name: 'Spin', group: 'WATCH', handlesDrag: true,
   options: [
     { kind: 'step', key: 'Rings', label: 'Rings', min: 1, max: 8 },
     { kind: 'step', key: 'Dots', label: 'Dots', min: 3, max: 16 },
@@ -85,17 +94,27 @@ const spin: Stim = {
   ],
   defaults: { Rings: 4, Dots: 8, Speed: 4, Size: 5, pal: ['#a9cbd0', '#f2c46d', '#e59a8c', '#c7b8f0', '#9fd3a8'], bg: '#1e2a30' },
   make(x, W, H, o, tile) {
-    let t = 0
+    // t runs the rings' own motion; rot is the turn you give it with a finger, vel keeps it going after a flick.
+    let t = 0, rot = 0, vel = 0, zoom = 1, lastMove = 0
+    const fingers = new Map<number, { x: number; y: number }>()
+    const ang = (p: { x: number; y: number }) => Math.atan2(p.y - H / 2, p.x - W / 2)
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+    const pair = () => {
+      const [a, b] = [...fingers.values()]
+      return { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) }
+    }
+    const setZoom = (z: number) => { zoom = Math.min(4, Math.max(0.35, z)) }
     return {
       frame(dt) {
         const P = o(), pal = P.pal as string[]
         t += 0.24 * dt * num(P, 'Speed')
+        if (!fingers.size) { rot += vel * dt; vel *= Math.exp(-0.6 * dt) }
         x.fillStyle = str(P, 'bg'); x.fillRect(0, 0, W, H)
-        const z = num(P, 'Size') / 5 * scaleOf(W, H) * (tile ? 0.75 : 1)
+        const z = num(P, 'Size') / 5 * scaleOf(W, H) * (tile ? 0.75 : 1) * zoom
         for (let r = 0; r < num(P, 'Rings'); r++) {
           const R = (40 + r * 45) * z, dir = r % 2 ? -1 : 1, n = num(P, 'Dots') + r * 2
           for (let i = 0; i < n; i++) {
-            const a = dir * t * (1 + r * 0.25) + (i * 2 * Math.PI) / n, pulse = 1 + 0.35 * Math.sin(t * 3 + i + r)
+            const a = rot + dir * t * (1 + r * 0.25) + (i * 2 * Math.PI) / n, pulse = 1 + 0.35 * Math.sin(t * 3 + i + r)
             x.fillStyle = pal[(i + r) % pal.length]
             x.globalAlpha = 0.85
             x.beginPath(); x.arc(W / 2 + R * Math.cos(a), H / 2 + R * Math.sin(a), (7 + r * 1.5) * z * pulse, 0, 7); x.fill()
@@ -103,6 +122,40 @@ const spin: Stim = {
         }
         x.globalAlpha = 1
       },
+      down(px, py, id) {
+        fingers.set(id, { x: px, y: py })
+        vel = 0; lastMove = performance.now()
+      },
+      move(px, py, id) {
+        const was = fingers.get(id)
+        if (!was) return
+        const now = performance.now()
+        if (fingers.size >= 2) {
+          // two fingers: pinch to zoom, twist to turn
+          const before = pair()
+          fingers.set(id, { x: px, y: py })
+          const after = pair()
+          if (before.d > 10) setZoom(zoom * (after.d / before.d))
+          rot += wrap(after.a - before.a)
+          vel = 0
+        } else {
+          // one finger: turn it like a wheel; far from the middle so the center doesn't jump
+          const p = { x: px, y: py }
+          fingers.set(id, p)
+          if (Math.hypot(px - W / 2, py - H / 2) < 20 || Math.hypot(was.x - W / 2, was.y - H / 2) < 20) return
+          const da = wrap(ang(p) - ang(was)), dts = Math.max(0.008, (now - lastMove) / 1000)
+          rot += da
+          vel = Math.max(-25, Math.min(25, 0.6 * vel + 0.4 * (da / dts)))
+        }
+        lastMove = now
+      },
+      up(id) {
+        fingers.delete(id)
+        // a finger held still before letting go stops the spin instead of flinging it
+        if (performance.now() - lastMove > 120) vel = 0
+        if (fingers.size) vel = 0
+      },
+      wheel(dy) { setZoom(zoom * Math.exp(-dy * 0.002)) },
     }
   },
 }
@@ -241,11 +294,26 @@ type Pt = { x: number; y: number; a: number; h: number }
 
 function tracing(id: string, name: string, mode: 'eight' | 'spiral' | 'lab' | 'mirror'): Stim {
   return {
-    id, name, group: 'DO', options: mode === 'mirror' ? tracingOpts.filter((x) => x.key !== 'dot' && x.key !== 'path') : tracingOpts.filter((x) => x.key !== 'rainbow'),
+    id, name, group: 'DO', erasable: mode === 'mirror',
+    options: mode === 'mirror'
+      ? tracingOpts.filter((x) => x.key !== 'dot' && x.key !== 'path').map((x) => (x.key === 'Speed' ? { ...x, min: 0, minWord: 'Stay' } : x))
+      : tracingOpts.filter((x) => x.key !== 'rainbow'),
     defaults: tracingDefaults,
     make(x, W, H, o, tile) {
       const CX = W / 2, CY = H / 2, base = scaleOf(W, H) * (tile ? 0.9 : 1)
       let ph = 0, t = 0, trail: Pt[] = [], mirror: { a: Pt; b: Pt; h: number; al: number }[] = [], last: Pt | null = null, auto = 0
+      // Mirror only: two fingers turn (twist) and zoom (pinch) the whole drawing; a flick keeps it turning.
+      // Mirror lines are kept in drawing space: around the middle, before the turn and zoom.
+      let rot = 0, vel = 0, zoom = 1, lastTwist = 0
+      const fingers = new Map<number, { x: number; y: number }>()
+      const pair = () => {
+        const [a, b] = [...fingers.values()]
+        return { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) }
+      }
+      const toDrawing = (px: number, py: number): Pt => {
+        const dx = (px - CX) / zoom, dy = (py - CY) / zoom, c = Math.cos(-rot), sn = Math.sin(-rot)
+        return { x: dx * c - dy * sn, y: dx * sn + dy * c, a: 1, h: (t * 40) % 360 }
+      }
       const lab = (sc: number) => {
         const P: { x: number; y: number }[] = [], rings = [220, 180, 140, 100, 60].map((r) => r * sc)
         let a0 = Math.PI / 2, dir = 1
@@ -309,18 +377,34 @@ function tracing(id: string, name: string, mode: 'eight' | 'spiral' | 'lab' | 'm
             if (tile) {
               // a tile draws by itself so it's already moving
               auto += dt
-              const p: Pt = { x: CX + 60 * base * Math.cos(auto * 1.3), y: CY + 40 * base * Math.sin(auto * 2.1), a: 1, h: (t * 40) % 360 }
+              const p: Pt = { x: 60 * base * Math.cos(auto * 1.3), y: 40 * base * Math.sin(auto * 2.1), a: 1, h: (t * 40) % 360 }
               if (last) mirror.push({ a: last, b: p, h: p.h, al: 1 })
               last = p
             }
-            x.save(); x.translate(CX, CY)
+            if (fingers.size < 2) { rot += vel * dt; vel *= Math.exp(-0.5 * dt) }
+            // Speed 0 = lines stay (a tile always fades so it doesn't fill up)
+            const fade = tile ? Math.max(sp, 1 / 6) : sp
+            // Same-colored lines go in one path so a drawing that stays doesn't slow the phone down.
+            const groups = new Map<string, typeof mirror>()
             mirror.forEach((m) => {
-              m.al -= 0.005 * sp * k
-              const c = P.rainbow ? `hsla(${m.h},75%,70%,${Math.max(0, m.al)})` : hexA(str(P, 'line'), Math.max(0, m.al))
-              x.strokeStyle = c; x.lineWidth = 6 * sc; x.shadowColor = c; x.shadowBlur = tile ? 0 : 12
+              m.al -= 0.005 * fade * k
+              if (m.al <= 0) return
+              const al = Math.ceil(m.al * 20) / 20
+              const c = P.rainbow ? `hsla(${Math.round(m.h / 10) * 10},75%,70%,${al})` : hexA(str(P, 'line'), al)
+              const g = groups.get(c)
+              if (g) g.push(m); else groups.set(c, [m])
+            })
+            x.save(); x.translate(CX, CY); x.rotate(rot); x.scale(zoom, zoom)
+            x.lineWidth = 6 * sc; x.shadowBlur = tile ? 0 : 12
+            groups.forEach((segs, c) => {
+              x.strokeStyle = c; x.shadowColor = c
               for (let j = 0; j < 6; j++) {
                 x.save(); x.rotate((j * Math.PI) / 3)
-                for (const sg of [1, -1]) { x.save(); x.scale(1, sg); x.beginPath(); x.moveTo(m.a.x - CX, m.a.y - CY); x.lineTo(m.b.x - CX, m.b.y - CY); x.stroke(); x.restore() }
+                for (const sg of [1, -1]) {
+                  x.save(); x.scale(1, sg); x.beginPath()
+                  segs.forEach((m) => { x.moveTo(m.a.x, m.a.y); x.lineTo(m.b.x, m.b.y) })
+                  x.stroke(); x.restore()
+                }
                 x.restore()
               }
             })
@@ -328,15 +412,47 @@ function tracing(id: string, name: string, mode: 'eight' | 'spiral' | 'lab' | 'm
             mirror = mirror.filter((m) => m.al > 0)
           }
         },
-        down(px, py) { last = { x: px, y: py, a: 1, h: (t * 40) % 360 } },
-        move(px, py) {
-          if (!last) return
-          const p: Pt = { x: px, y: py, a: 1, h: (t * 40) % 360 }
-          if (mode === 'mirror') mirror.push({ a: last, b: p, h: p.h, al: 1 })
-          else trail.push(p)
-          last = p
+        down(px, py, id) {
+          if (mode !== 'mirror') { last = { x: px, y: py, a: 1, h: (t * 40) % 360 }; return }
+          fingers.set(id, { x: px, y: py })
+          if (fingers.size === 1) { last = toDrawing(px, py); vel = 0 }
+          else { last = null; vel = 0; lastTwist = performance.now() } // a second finger stops drawing and starts turning
         },
-        up() { last = null },
+        move(px, py, id) {
+          if (mode === 'mirror' && fingers.size >= 2) {
+            if (!fingers.has(id)) return
+            const before = pair()
+            fingers.set(id, { x: px, y: py })
+            const after = pair(), now = performance.now()
+            if (before.d > 10) zoom = Math.min(4, Math.max(0.35, zoom * (after.d / before.d)))
+            const da = Math.atan2(Math.sin(after.a - before.a), Math.cos(after.a - before.a))
+            rot += da
+            vel = Math.max(-20, Math.min(20, 0.6 * vel + 0.4 * (da / Math.max(0.008, (now - lastTwist) / 1000))))
+            lastTwist = now
+            return
+          }
+          if (!last) return
+          if (mode === 'mirror') {
+            fingers.set(id, { x: px, y: py })
+            const p = toDrawing(px, py)
+            mirror.push({ a: last, b: p, h: p.h, al: 1 })
+            last = p
+          } else {
+            const p: Pt = { x: px, y: py, a: 1, h: (t * 40) % 360 }
+            trail.push(p)
+            last = p
+          }
+        },
+        up(id) {
+          last = null
+          if (mode !== 'mirror') return
+          const twisting = fingers.size >= 2
+          fingers.delete(id)
+          // let go mid-twist: keep turning; held still first: stop
+          if (twisting && performance.now() - lastTwist > 120) vel = 0
+        },
+        wheel(dy) { if (mode === 'mirror') zoom = Math.min(4, Math.max(0.35, zoom * Math.exp(-dy * 0.002))) },
+        clear() { mirror = []; last = null; vel = 0 },
       }
     },
   }
