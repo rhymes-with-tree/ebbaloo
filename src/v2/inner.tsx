@@ -1,11 +1,13 @@
 import { Fragment } from 'preact'
-import { useContext, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { newId } from '../model'
 import {
   DAY_LETTERS, DAY_NAMES, PRACTICE_GROUPS, VALUE_CARDS, WHEEL, dayOf, thisWeek, weekday, wordCol,
   type Exercise, type FeelingNote, type MyValue, type Practice, type Sort, type Values,
 } from './extras'
-import { eventsFelt, feelColor, feelKey, feelWord, feltLog, newEvent, setFeel, type Item } from './data'
+import { eventsFelt, feelColor, feelKey, feelOf, feelWord, feltLog, newEvent, setFeel, setValueFeel, type Item } from './data'
+import { FeelDot, FeelPanel, openFeel } from './feel'
+import { MEANING, newWord } from './meanings'
 import { EventRows, ForPats, PickItems, openItem, type Ctx } from './pages'
 import { causeLines, needLine, sayIt } from './say'
 import { SECTIONS } from './theme'
@@ -22,7 +24,9 @@ export function ValuesPage({ ctx }: { ctx: Ctx }) {
   const { r, set, go, back } = ctx
   const v = valuesOf(ctx)
   const [open, setOpen] = useState<string | null>(null)
+  const [feeling, setFeeling] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const feelFor = v.mine.find((x) => x.name === feeling)
   const save = (next: Values, undo?: string) => set({ ...r, values: next }, undo)
   const cur = v.mine.find((x) => x.name === open)
   return (
@@ -34,9 +38,14 @@ export function ValuesPage({ ctx }: { ctx: Ctx }) {
           <Stripes cols={1} blocks={[
             [<div class="row value-line" key="l"><Hold text={m.looks || m.name} class="row-main"><span class="row-name"><small>Looks like:</small> {m.looks}</span></Hold></div>],
             [<div class="row value-line" key="s"><Hold text={m.step || m.name} class="row-main"><span class="row-name"><small>Small step:</small> {m.step}</span></Hold></div>],
+            [<div class="value-line value-feels" key="f"><small>Feelings:</small>
+              {(m.feelings ?? []).map((k) => <Hold key={k} text={feelWord(k)} class="value-feel" onTap={() => openFeel(ctx, k)}><FeelDot k={k} />{feelWord(k)}</Hold>)}
+              <button class="link" aria-label={`Feelings for ${m.name}`} onClick={() => setFeeling(m.name)}>{m.feelings?.length ? 'Change' : '+ Add'}</button></div>],
           ]} />
         </Fragment>
       ))}
+      {feelFor && <FeelPanel title={`${feelFor.name} · feelings`} r={r} chosen={feelFor.feelings ?? []} onClose={() => setFeeling(null)}
+        onToggle={(k, on) => set(setValueFeel(r, feelFor.name, k, on))} />}
       {cur && <ValuePanel value={cur} onClose={() => setOpen(null)}
         onSave={(x) => { save({ ...v, mine: v.mine.map((y) => y.name === cur.name ? x : y) }); setOpen(null) }}
         onRemove={() => { save({ ...v, mine: v.mine.filter((y) => y.name !== cur.name), sort: { ...v.sort, [cur.name]: 'some' } }, `${cur.name} removed`); setOpen(null) }} />}
@@ -76,7 +85,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
   const pick = (k: Sort) => {
     const [n] = card
     const has = v.mine.some((x) => x.name === n)
-    const mine = k === 'very' ? (has ? v.mine : [...v.mine, { name: n }]) : v.mine.filter((x) => x.name !== n || x.looks || x.step)
+    const mine = k === 'very' ? (has ? v.mine : [...v.mine, { name: n }]) : v.mine.filter((x) => x.name !== n || x.looks || x.step || x.feelings?.length)
     set({ ...r, values: { sort: { ...v.sort, [n]: k }, mine } })
     setI(i + 1)
   }
@@ -315,18 +324,42 @@ function WheelCircle({ text, x, y, r, size, color, mix, main, tap }: Circle) {
 /**
  * The Feelings Wheel as circles, every word upright: eight core feelings, then the one tapped in the middle with six
  * words around it, then that word from a little to a lot. Tapping the core feeling goes back a step. Also in Word Help.
- * onWord is what tapping a word at the end does.
+ * onWord is what tapping a word at the end does. With onSpin, the middle spins the circles round to the word it
+ * returns, and shows what that word means.
  */
-export function Wheel({ onWord }: { onWord: (core: string, word: string) => void }) {
+export function Wheel({ onWord, onSpin }: { onWord: (core: string, word: string) => void; onSpin?: () => string }) {
   const [sel, setSel] = useState(-1)
   const [col, setCol] = useState(-1)
+  const [turn, setTurn] = useState(0)
+  const [spinning, setSpinning] = useState(false)
+  const [learned, setLearned] = useState<string | null>(null)
+  const raf = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(raf.current), [])
+  const spin = () => {
+    if (!onSpin || spinning) return
+    const key = onSpin()
+    const i = WHEEL.findIndex((x) => x.core === feelOf(key).core)
+    const land = () => { setTurn(0); setSpinning(false); setCol(-1); setSel(i); setLearned(key) }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { land(); return }
+    setLearned(null); setSel(-1); setCol(-1); setSpinning(true)
+    // Three times round, slowing down, until the word's core feeling is at the top.
+    const end = 3 + (WHEEL.length - i) / WHEEL.length, t0 = performance.now(), ms = 2200
+    const step = (t: number) => {
+      const f = Math.min(1, Math.max(0, t - t0) / ms)
+      setTurn(end * (1 - (1 - f) ** 3))
+      if (t - t0 < ms + 350) raf.current = requestAnimationFrame(step); else land()
+    }
+    raf.current = requestAnimationFrame(step)
+  }
   const ring = (i: number, n: number, d: number) => {
-    const a = (i / n) * 2 * Math.PI - Math.PI / 2
+    const a = (i / n + turn) * 2 * Math.PI - Math.PI / 2
     return { x: d * Math.cos(a), y: d * Math.sin(a) }
   }
   const w = WHEEL[sel]
   // The core feeling and the word keep their keys from step to step, so they glide to their new places.
-  const circles: Circle[] = !w
+  const circles: Circle[] = w && learned
+    ? [{ text: w.core, x: -122, y: -122, r: 44, size: 22, color: w.color, main: true, tap: () => setLearned(null) }]
+    : !w
     ? WHEEL.map((c, i) => ({ text: c.core, ...ring(i, WHEEL.length, 125), r: 46, size: 17.5, color: c.color, mix: 60, tap: () => setSel(i) }))
     : col < 0
       ? [
@@ -342,8 +375,17 @@ export function Wheel({ onWord }: { onWord: (core: string, word: string) => void
       ]
   return (
     <div class="wheel" role="group" aria-label="Feelings wheel">
-      <div class="fw-box">
-        {!w && <span class="fw-mid" aria-hidden="true">I feel</span>}
+      <div class={`fw-box${spinning ? ' spinning' : ''}`}>
+        {!w && (onSpin
+          ? <button class="fw-mid fw-spin" disabled={spinning} onClick={spin}>Spin</button>
+          : <span class="fw-mid" aria-hidden="true">I feel</span>)}
+        {w && learned && <>
+          <Hold key={learned} text={feelWord(learned)} class="fw-circle fw-learn" onTap={() => onWord(w.core, feelWord(learned))}
+            style={`background:color-mix(in srgb, ${w.color} 45%, #fff);color:#2c211d`}>
+            <b>{feelWord(learned)}</b><span>{MEANING[feelWord(learned)]}</span>
+          </Hold>
+          <button class="fw-again" onClick={spin}>Spin again</button>
+        </>}
         {circles.map((c) => <WheelCircle key={c.text} {...c} />)}
         {circles.map((c) => c.label && (
           <span key={c.label} class="fw-label" style={`left:${((BOX / 2 + c.x) / BOX) * 100}%;top:${((BOX / 2 + c.y + c.r + 4) / BOX) * 100}%`}>{c.label}</span>
@@ -380,7 +422,7 @@ function Feelings({ ctx }: { ctx: Ctx }) {
   }
   return (
     <>
-      <Wheel onWord={(core, word) => go({ name: 'feeling', core, word })} />
+      <Wheel onWord={(core, word) => go({ name: 'feeling', core, word })} onSpin={() => { const { key, spun } = newWord(r); set({ ...r, spun }); return key }} />
       {todays.length > 0 && <>
         <Bar>TODAY</Bar>
         <Stripes cols={1} blocks={todays.map((x) => [row(x, fmtTime(x.at))])} />
@@ -427,9 +469,39 @@ function SayPanel({ word, from, tools, onClose }: { word: string; from: Item[]; 
   )
 }
 
+/** On a feeling: which of My values go with it, with a box to add a value. */
+function ValuePick({ ctx, k, onClose }: { ctx: Ctx; k: string; onClose: () => void }) {
+  const { r, set } = ctx
+  const [name, setName] = useState('')
+  const v = valuesOf(ctx)
+  const add = (e: Event) => {
+    e.preventDefault()
+    const n = name.trim()
+    if (!n) return
+    const have = v.mine.find((x) => x.name.toLowerCase() === n.toLowerCase())
+    const r2 = have ? r : { ...r, values: { sort: { ...v.sort, [n]: 'very' as Sort }, mine: [...v.mine, { name: n }] } }
+    set(setValueFeel(r2, have?.name ?? n, k, true))
+    setName('')
+  }
+  return (
+    <Panel title={`${feelWord(k)} · values`} onClose={onClose}>
+      <form class="inline-add" onSubmit={add}>
+        <input class="field" value={name} placeholder="New value" aria-label="New value" onInput={(e) => setName(e.currentTarget.value)} />
+        <button class="btn-solid" disabled={!name.trim()}>Add</button>
+      </form>
+      <div class="panel-list"><div class="plain">
+        {v.mine.map((m) => {
+          const on = !!m.feelings?.includes(k)
+          return <label class="row check" key={m.name}><input type="checkbox" checked={on} onChange={() => set(setValueFeel(r, m.name, k, !on))} /><span>{m.name}</span></label>
+        })}
+      </div></div>
+    </Panel>
+  )
+}
+
 /** One feeling word: show it big, log it, where it shows up in the body, the words close to it, and tools that help. */
 export function FeelingPage({ ctx, core, word }: { ctx: Ctx; core: string; word: string }) {
-  return <Page section="feelings" title={word} onBack={ctx.back} sub={word !== core && <div class="pg-sub">part of {core}</div>}><FeelingWord ctx={ctx} core={core} word={word} /></Page>
+  return <Page section="feelings" title={word} onBack={ctx.back} sub={<>{word !== core && <div class="pg-sub">part of {core}</div>}{MEANING[word] && <div class="pg-sub meaning">{MEANING[word]}</div>}</>}><FeelingWord ctx={ctx} core={core} word={word} /></Page>
 }
 
 function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string }) {
@@ -440,6 +512,8 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState(note.body ?? '')
   const [picking, setPicking] = useState<'bodyItems' | 'from' | 'tools' | null>(null)
+  const [valuing, setValuing] = useState(false)
+  const values = (r.values?.mine ?? []).filter((m) => m.feelings?.includes(key))
   const [saying, setSaying] = useState(false)
   const save = (n: FeelingNote) => set({ ...r, feelingNotes: { ...r.feelingNotes, [key]: n } })
   const color = WHEEL.find((w) => w.core === core)?.color ?? SECTIONS.feelings.color
@@ -482,6 +556,10 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
       {tools.length
         ? <Stripes cols={1} blocks={[tools.map((x) => itemRow(x))]} />
         : <button class="plain-add" onClick={() => setPicking('tools')}>+ Tools</button>}
+      <Bar section="values" right={<button class="bar-link" onClick={() => setValuing(true)}>Change</button>}>VALUES</Bar>
+      {values.length
+        ? <Stripes cols={1} blocks={[values.map((m) => <div class="row" key={m.name}><Hold text={m.name} class="row-main" onTap={() => go({ name: 'values' })}><span class="row-name">{m.name}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>)]} />
+        : <button class="plain-add" onClick={() => setValuing(true)}>+ Value</button>}
       <div style={`--c:${color}`}>
         {close.length > 0 && <>
           <Bar>CLOSE WORDS</Bar>
@@ -492,6 +570,7 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
         <Bar section="events">EVENTS</Bar>
         <EventRows ctx={ctx} evs={evs.slice(0, 8)} />
       </>}
+      {valuing && <ValuePick ctx={ctx} k={key} onClose={() => setValuing(false)} />}
       {saying && <SayPanel word={word} from={from} tools={tools} onClose={() => setSaying(false)} />}
       {picking && <PickItems ctx={ctx} kind={picking === 'bodyItems' ? 'scan' : picking === 'from' ? 'trigger' : 'tool'}
         title={`${word} · ${picking === 'bodyItems' ? 'in my body' : picking === 'from' ? 'can come from' : 'tools'}`}

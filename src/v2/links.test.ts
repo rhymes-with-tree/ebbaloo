@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { defaultData } from '../model'
 import {
-  addItem, addPat, emptyRedesign, eventsFelt, feelKey, feelNamed, feelsOf, feltLog, likelyFeelings, linkNames, mergeItems, mergeable, migrate, newEvent, removeItem,
-  senseItem, sensesThisMonth, setFeel, setLink, withRedesign, type Item, type Redesign,
+  addItem, addPat, emptyRedesign, eventsFelt, feelKey, feelNamed, feelsOf, feltLog, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, migrate, newEvent, removeItem,
+  senseItem, sensesThisMonth, setFeel, setLink, setValueFeel, withRedesign, type Item, type Redesign,
 } from './data'
 import { WHEEL, sensoryFrom } from './extras'
+import { MEANING, newWord } from './meanings'
 import { playable } from './playable'
 import { causeLines, needLine, sayIt } from './say'
 
@@ -152,5 +153,44 @@ describe('the wheel in Word Help', () => {
     expect(once.words!.find((c) => c.id === 'need')).toBe(d.words!.find((c) => c.id === 'need'))
     const again = { ...once, words: once.words!.map((c) => (c.id === 'feel' ? { ...c, words: [{ id: 's', text: 'Sad', glyph: '' }] } : c)) }
     expect(feel(withRedesign(again))).toEqual(['Sad'])
+  })
+})
+
+describe('merging patterns', () => {
+  it('moves everything onto one pattern, keeping tools that help either', () => {
+    let r = emptyRedesign(), p, q
+    ;[r, p] = addPat(r, 'Migraine');[r, q] = addPat(r, 'Bad headache')
+    const nap = named(r, 'tool', 'Nap'), foggy = named(r, 'symptom', 'Foggy'), dizzy = named(r, 'symptom', 'Dizzy')
+    r = setLink(setLink(setLink(setLink(r, p.id, foggy, true), q.id, foggy, true), q.id, dizzy, true), q.id, nap, true)
+    r = {
+      ...r, pats: r.pats.map((x) => (x.id === p.id ? { ...x, nohelp: [nap.id] } : { ...x, feelings: [over] })),
+      events: [newEvent({ id: 'a', pat: q.id }), newEvent({ id: 'b', pat: p.id }), newEvent({ id: 'c' })],
+    }
+    const m = mergePats(r, p.id, q.id, ' Migraines ')
+    expect(m.pats).toEqual([{ id: p.id, name: 'Migraines', triggers: [], symptoms: [foggy.id, dizzy.id], tools: [nap.id], nohelp: [], feelings: [over] }])
+    expect(m.events.map((e) => e.pat)).toEqual([p.id, p.id, undefined])
+    expect(mergePats(r, p.id, p.id, 'x')).toBe(r)
+  })
+})
+
+describe('values and new words', () => {
+  it('links a value to a feeling and back', () => {
+    const r: Redesign = { ...emptyRedesign(), values: { sort: {}, mine: [{ name: 'Rest' }, { name: 'Fun' }] } }
+    const on = setValueFeel(r, 'Rest', over, true)
+    expect(on.values!.mine).toEqual([{ name: 'Rest', feelings: [over] }, { name: 'Fun' }])
+    expect(setValueFeel(on, 'Rest', over, false).values!.mine[0].feelings).toEqual([])
+  })
+  it('has a meaning for every word on the wheel, and no others', () => {
+    expect(Object.keys(MEANING).sort()).toEqual(WHEEL.flatMap((w) => [w.core, ...w.cols.flat()]).sort())
+  })
+  it('spins to each new word once before repeating, skipping ones already used', () => {
+    let r: Redesign = { ...emptyRedesign(), feelings: [{ id: 'f', at: '2026-12-01T10:00:00Z', core: 'Calm', word: 'Cozy' }] }
+    const got: string[] = []
+    for (let i = 0; i < 143; i++) { const n = newWord(r); got.push(n.key); r = { ...r, spun: n.spun } }
+    expect(new Set(got).size).toBe(143)
+    expect(got).not.toContain('Calm:Cozy')
+    const next = newWord(r)
+    expect(next.key).not.toBe(got[142])
+    expect(next.spun).toEqual([next.key])
   })
 })

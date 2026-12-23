@@ -63,6 +63,8 @@ export interface Redesign {
   feelings?: FeelingLog[]
   /** Notes per feeling word (core:word): where it shows up in the body, what it can come from, tools that help. */
   feelingNotes?: Record<string, FeelingNote>
+  /** Words that came up when spinning the Feelings Wheel, so each spin brings a new one. */
+  spun?: string[]
   /** The words at the top of Home; undefined means the starting words. */
   motto?: string
   /** Word Help's groups and links (link:feelings, link:triggers, link:tools) in page order. */
@@ -356,6 +358,29 @@ export function addPat(r: Redesign, name: string): [Redesign, Pat] {
 }
 
 export const renamePat = (r: Redesign, id: string, name: string): Redesign => ({ ...r, pats: r.pats.map((p) => p.id === id ? { ...p, name: name.trim() } : p) })
+
+/** Merges the other pattern into the one with this id: its triggers, symptoms, feelings, tools and events all move over. */
+export function mergePats(r: Redesign, id: string, other: string, name: string): Redesign {
+  const a = r.pats.find((p) => p.id === id), b = r.pats.find((p) => p.id === other)
+  if (!a || !b || a === b || !name.trim()) return r
+  const both = (x: string[] = [], y: string[] = []) => [...new Set([...x, ...y])]
+  const tools = both(a.tools, b.tools)
+  const merged: Pat = {
+    ...a, name: name.trim(), tools, triggers: both(a.triggers, b.triggers), symptoms: both(a.symptoms, b.symptoms),
+    // A tool that helps with either one helps with the merged pattern.
+    ...(a.nohelp || b.nohelp ? { nohelp: both(a.nohelp, b.nohelp).filter((x) => !tools.includes(x)) } : {}),
+    ...(a.feelings || b.feelings ? { feelings: both(a.feelings, b.feelings) } : {}),
+  }
+  return {
+    ...r, pats: r.pats.filter((p) => p.id !== other).map((p) => (p.id === id ? merged : p)),
+    events: r.events.map((e) => (e.pat === other ? { ...e, pat: id } : e)),
+  }
+}
+
+/** Links one of My values to a feeling, or takes that back. */
+export const setValueFeel = (r: Redesign, name: string, key: string, on: boolean): Redesign => !r.values ? r : {
+  ...r, values: { ...r.values, mine: r.values.mine.map((m) => (m.name !== name ? m : { ...m, feelings: [...(m.feelings ?? []).filter((k) => k !== key), ...(on ? [key] : [])] })) },
+}
 
 /** Removing a pattern keeps its events; they move to "Not sure yet". */
 export const removePat = (r: Redesign, id: string): Redesign => ({
