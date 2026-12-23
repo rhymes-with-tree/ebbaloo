@@ -205,13 +205,16 @@ export function Home({ go, r, set }: { go: (s: Screen) => void; r: Redesign; set
   return (
     <main class={`home${editing ? ' editing' : ''}`}>
       <div class="home-top"><Motto r={r} set={set} />
-        <button class="home-log" onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>+ Log</button>
         <SoundButton />
       </div>
       {cluster([
         row([[{ id: 'scan', go: { name: 'list', kind: 'scan' } }, 'mid'], [{ id: 'triggers', go: { name: 'list', kind: 'trigger' } }, 'mid'], [{ id: 'symptoms', go: { name: 'list', kind: 'symptom' } }, 'mid']]),
-        row([[{ id: 'patterns', go: { name: 'patterns' } }, 'tall'], [{ id: 'tools', go: { name: 'tools' } }, 'tall']]),
-        row([[{ id: 'events', go: { name: 'events' } }, 'mid full']]),
+        row([[{ id: 'patterns', go: { name: 'patterns' } }, 'mid full']]),
+        <div class="tile-plus" key="events">
+          {row([[{ id: 'events', go: { name: 'events' } }, 'mid full']])}
+          {!editing && !hidden.includes('events') && <button class="tile-add" aria-label="Log" onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>+</button>}
+        </div>,
+        row([[{ id: 'tools', go: { name: 'tools' } }, 'mid full']]),
       ])}
       {cluster([row([[{ id: 'words', go: { name: 'words' }, two: true }, 'mid'], [{ id: 'stim', go: { name: 'stim' }, two: true }, 'mid'], [{ id: 'timer', go: { name: 'timer' }, two: true }, 'mid']])])}
       {cluster([row([[{ id: 'routines', go: { name: 'routines' } }, 'small'], [{ id: 'meals', go: { name: 'meals' }, two: true }, 'small'], [{ id: 'sleep', go: { name: 'sleep' } }, 'small']])])}
