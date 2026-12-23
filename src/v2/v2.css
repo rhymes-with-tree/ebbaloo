@@ -509,3 +509,10 @@
 /* "… is a tool for" rows: when the sentence and its button don't fit on one line, the button moves under it, on the right */
 .sp-row:has(> .sp-for) { flex-wrap: wrap; row-gap: 6px; }
 .sp-row > .sp-for { margin-left: auto; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Word Help: every group is a tab; the open one's words show below. Tabs wrap to a second row on a phone. */
+.word-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 6px; margin: 8px 12px 4px; }
+.pg .word-tab { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 2px solid var(--d); background: #fff; color: var(--d); font-size: 16px; font-weight: 700; cursor: pointer; }
+.pg .word-tab.on { background: var(--d); color: #fff; }
+.honey { margin-top: 14px; }
+.word-body { margin-top: 8px; }
+.pg .round-word { padding: 0 7%; text-wrap: balance; white-space: pre-line; line-height: 1.05; }
