@@ -11,7 +11,9 @@ export type Kind = 'scan' | 'trigger' | 'symptom' | 'tool'
  * sub puts items that belong together in the same light stripe. Items added later get sub 'mine'.
  * sense is the sense it belongs to, if any: the item's page links to it and the sense's page lists the item.
  */
-export interface Item { id: string; kind: Kind; name: string; group: string; sub?: string; link?: AppLink; sense?: SenseName }
+export interface Item { id: string; kind: Kind; name: string; group: string; sub?: string; link?: AppLink; sense?: SenseName
+  /** A subgroup the person named inside the group ("Foods" under WHAT I TOOK IN): one stripe with its name on top. */
+  subgroup?: string }
 
 /** A page elsewhere in the app (a stim, an exercise, a routine...). A tool with a link opens that page. */
 export interface AppLink { name: string; id?: string }
@@ -86,6 +88,11 @@ export const KINDS: Kind[] = ['scan', 'trigger', 'symptom', 'tool']
 
 type Starter = [group: string, subs: string[][]][]
 
+/** Triggers' Activities group (added 2026-12-23). Exercise, Lifting and Sitting a long time moved here from HOW I'VE BEEN. */
+const ACTIVITIES = 'ACTIVITIES'
+const ACTIVITY_SUBS = [['Exercise', 'Lifting', 'Long walk'], ['Sitting a long time', 'Standing a long time'], ['Screen time', 'Reading', 'Driving'],
+  ['Cleaning', 'Cooking', 'Shopping'], ['Swimming', 'Gardening'], ['Travel']]
+
 /** Starter lists, in the groups Stellyn sketched. Everything can be renamed, moved or deleted. */
 export const STARTER: Record<Kind, Starter> = {
   scan: [
@@ -95,7 +102,8 @@ export const STARTER: Record<Kind, Starter> = {
   ],
   trigger: [
     ['WHAT I TOOK IN', [['Caffeine', 'Alcohol', 'Sugar'], ['Spicy food', 'Hot drinks', 'Big meal', 'Ate late'], ['New medicine', 'Missed medicine'], ['New skin product']]],
-    ['HOW I\'VE BEEN', [['Slept poorly', 'Went to bed late'], ['Skipped meal', 'Dehydrated'], ['Stress', 'Busy day'], ['Getting sick', 'Skin injury', 'Exercise'], ['Period'], ['Sitting a long time', 'Lifting']]],
+    ['HOW I\'VE BEEN', [['Slept poorly', 'Went to bed late'], ['Skipped meal', 'Dehydrated'], ['Stress', 'Busy day'], ['Getting sick', 'Skin injury'], ['Period']]],
+    [ACTIVITIES, ACTIVITY_SUBS],
     ['ENVIRONMENT', [['Bright light', 'Loud noise'], ['Strong smell', 'Weather change'], ['Crowds'], ['Pollen', 'Dust', 'Pets', 'Smoke', 'Cold air'], ['Sun']]],
     ['PEOPLE AND PLANS', [['Plans changed', 'Social event'], ['Conflict', 'Too many tasks', 'Masking']]],
   ],
@@ -160,13 +168,36 @@ export function groupsOf(r: Redesign, kind: Kind): string[] {
 
 /** Items of one group, split into stripes (items sharing a sub), in list order. */
 export function stripes(r: Redesign, kind: Kind, group: string): Item[][] {
-  const out = new Map<string, Item[]>()
-  for (const x of r.items) {
-    if (x.kind !== kind || x.group !== group) continue
-    const k = x.sub ?? 'mine'
-    out.set(k, [...(out.get(k) ?? []), x])
+  return blocks(r.items.filter((x) => x.kind === kind && x.group === group)).map((b) => b.items)
+}
+
+/** One stripe: items that belong together, with the subgroup's name when the person made one. */
+export interface Block { subgroup?: string; items: Item[] }
+
+/**
+ * Items (all in one group) split into stripes in list order: unnamed stripes first, as before,
+ * then the person's own subgroups, each one stripe with its name.
+ */
+export function blocks(items: Item[]): Block[] {
+  const plain = new Map<string, Item[]>(), named = new Map<string, Item[]>()
+  for (const x of items) {
+    const m = x.subgroup ? named : plain, k = x.subgroup ?? x.sub ?? 'mine'
+    m.set(k, [...(m.get(k) ?? []), x])
   }
-  return [...out.values()]
+  return [...[...plain.values()].map((items) => ({ items })), ...[...named].map(([subgroup, items]) => ({ subgroup, items }))]
+}
+
+/** The subgroups the person has made in a group, in list order. */
+export const subgroupsOf = (r: Redesign, kind: Kind, group: string): string[] =>
+  [...new Set(r.items.flatMap((x) => (x.kind === kind && x.group === group && x.subgroup ? [x.subgroup] : [])))]
+
+/** Renames a subgroup everywhere in its group. An empty name takes the subgroup away; its items stay in the group. */
+export function renameSubgroup(r: Redesign, kind: Kind, group: string, from: string, to: string): Redesign {
+  const name = to.trim()
+  return {
+    ...r, items: r.items.map((x) => x.kind !== kind || x.group !== group || x.subgroup !== from ? x
+      : name ? { ...x, subgroup: name } : { ...x, subgroup: undefined, sub: 'mine' }),
+  }
 }
 
 const PAT_FIELD = { trigger: 'triggers', symptom: 'symptoms', tool: 'tools' } as const
@@ -183,10 +214,10 @@ export function setLink(r: Redesign, patId: string, item: Item, on: boolean): Re
   return { ...r, pats: r.pats.map((p) => p.id !== patId ? p : { ...p, [f]: on ? [...p[f].filter((x) => x !== item.id), item.id] : p[f].filter((x) => x !== item.id) }) }
 }
 
-export function addItem(r: Redesign, kind: Kind, name: string, group: string): [Redesign, Item] {
+export function addItem(r: Redesign, kind: Kind, name: string, group: string, subgroup?: string): [Redesign, Item] {
   const have = r.items.find((x) => x.kind === kind && norm(x.name) === norm(name))
   if (have) return [r, have]
-  const item: Item = { id: newId(), kind, name: name.trim(), group, sub: 'mine' }
+  const item: Item = { id: newId(), kind, name: name.trim(), group, sub: 'mine', ...(subgroup?.trim() ? { subgroup: subgroup.trim() } : {}) }
   return [{ ...r, items: [...r.items, item] }, item]
 }
 
@@ -198,8 +229,15 @@ export function linkTool(r: Redesign, name: string, link: AppLink, group = IN_AP
   return [{ ...r, items: [...r.items, item] }, item]
 }
 
-export const editItem = (r: Redesign, id: string, change: Partial<Pick<Item, 'name' | 'group'>>): Redesign => ({
-  ...r, items: r.items.map((x) => x.id !== id ? x : { ...x, ...change, ...(change.group && change.group !== x.group ? { sub: 'mine' } : {}) }),
+/** Renames or moves an item. Moving to another group leaves its subgroup behind unless a new one is given. */
+export const editItem = (r: Redesign, id: string, change: Partial<Pick<Item, 'name' | 'group' | 'subgroup'>>): Redesign => ({
+  ...r, items: r.items.map((x) => {
+    if (x.id !== id) return x
+    const moved = (change.group !== undefined && change.group !== x.group) || ('subgroup' in change && change.subgroup !== x.subgroup)
+    const y: Item = { ...x, ...change, ...(moved ? { sub: 'mine', subgroup: change.subgroup?.trim() || undefined } : {}) }
+    if (!y.subgroup) delete y.subgroup
+    return y
+  }),
 })
 
 /** Deletes an item and its links. Past events keep a note of the name so they still read right. */
@@ -240,7 +278,7 @@ export function mergeItems(r: Redesign, id: string, other: string, name: string)
     return out
   }
   const most = <T,>(order: T[], x: T, y: T) => (order.indexOf(x) >= order.indexOf(y) ? x : y)
-  const place = norm(name) === norm(b.name) && norm(name) !== norm(a.name) ? { group: b.group, sub: b.sub } : {}
+  const place = norm(name) === norm(b.name) && norm(name) !== norm(a.name) ? { group: b.group, sub: b.sub, subgroup: b.subgroup } : {}
   const merged: Item = { ...a, ...place, name: name.trim(), sense: a.sense ?? b.sense, link: a.link ?? b.link }
   return {
     ...r,
@@ -663,7 +701,24 @@ export function addExample(r: Redesign, ex: Example): Redesign {
 }
 
 /** One-time fixes, in order. */
-const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt], ['examples', (_d, r) => newApp(r)]]
+const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [
+  ['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt], ['examples', (_d, r) => newApp(r)], ['activities', (_d, r) => fixActivities(r)],
+]
+
+/**
+ * Gives an app made before Activities existed the new group: the starter Exercise, Lifting and Sitting a long time move
+ * there (unless the person moved them), and the other starter activities are added where no trigger has that name yet.
+ */
+export function fixActivities(r: Redesign): Redesign {
+  const was = ['Exercise', 'Lifting', 'Sitting a long time'].map(norm)
+  const subOf = (name: string) => String(ACTIVITY_SUBS.findIndex((xs) => xs.some((x) => norm(x) === norm(name))))
+  const items = r.items.map((x) => x.kind === 'trigger' && x.group === "HOW I'VE BEEN" && x.sub !== 'mine' && !x.subgroup && was.includes(norm(x.name))
+    ? { ...x, group: ACTIVITIES, sub: subOf(x.name) } : x)
+  for (const name of ACTIVITY_SUBS.flat())
+    if (!was.includes(norm(name)) && !items.some((x) => x.kind === 'trigger' && norm(x.name) === norm(name)))
+      items.push({ id: newId(), kind: 'trigger', name, group: ACTIVITIES, sub: subOf(name) })
+  return { ...r, items }
+}
 
 /** A brand-new app starts on the first-visit questions, which pick its example patterns. */
 const newApp = (r: Redesign): Redesign => (r.pats.length || r.events.length ? r : { ...r, onboard: { step: 0, day: '' } })

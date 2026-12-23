@@ -26,6 +26,11 @@
 .stripe.c2 { grid-template-columns: 1fr 1fr; column-gap: 8px; }
 .stripe.c1 { grid-template-columns: 1fr; }
 .stripe.on { background: var(--stripe); }
+.stripe-label { grid-column: 1 / -1; font-size: 14px; font-weight: 700; color: var(--c); padding: 6px 2px 0; line-height: 1.1; }
+.stripe-label .sub-name { background: none; border: 0; padding: 0 0 2px; font: inherit; color: inherit; cursor: default; text-align: left; }
+.stripe-label .edit-name { box-sizing: border-box; border-bottom-color: color-mix(in srgb, var(--c) 45%, transparent); width: 100%; font-size: 14px !important; font-weight: 700; color: var(--c) !important; }
+.sub-pick { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.quiet-select.inline { display: inline-block; margin: 0; text-align: left; font-weight: 700; }
 .plain { padding: 0 8px; }
 
 .row { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 20px; }
@@ -56,7 +61,7 @@
 .x { background: none; border: 0; color: var(--c); font-size: 18px; width: 40px; height: 40px; cursor: pointer; flex: none; }
 .row.edit { gap: 6px; }
 .edit-name { flex: 1; min-width: 0; font-size: 18px; border: 0; border-bottom: 2px solid var(--stripe); background: transparent; padding: 6px 2px; }
-.edit-group { max-width: 40%; font-size: 15px !important; border: 0; background: transparent; color: var(--c) !important; }
+.edit-group { max-width: 40%; width: 36%; flex: none; text-overflow: ellipsis; font-size: 15px !important; border: 0; background: transparent; color: var(--c) !important; }
 
 .plain-add { display: block; background: none; border: 0; color: var(--c); font-size: 18px; padding: 8px 10px; margin: 0 16px; cursor: pointer; min-height: 44px; }
 .plain-delete { display: block; margin: 32px auto 8px; background: none; border: 0; color: var(--ink); font-weight: 500; font-size: 17px; text-decoration: underline; cursor: pointer; min-height: 44px; }
