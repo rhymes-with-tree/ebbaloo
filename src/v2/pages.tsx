@@ -823,10 +823,13 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
       <Bar section="symptoms" right={add('symptom')}>SYMPTOMS</Bar>
       <div class="plain">
         {e.symptoms.map((s) => (
-          <div class="row log-row wrap" key={s.id}>
+          <div class="row log-row" key={s.id}>
             <Hold text={name(s.id)} class="row-main"><span class="row-name">{name(s.id)}</span></Hold>
-            <span class="sev" role="group" aria-label={`How bad: ${name(s.id)}`}>
-              {SEVERITIES.map((v) => <button key={v} class={`sev-btn${s.sev === v ? ' on' : ''}`} aria-pressed={s.sev === v} onClick={() => setSev(s.id, s.sev === v ? undefined : v)}>{v}</button>)}
+            <span class="row-pick">
+              <select class={`quiet-select${s.sev ? '' : ' unset'}`} value={s.sev ?? ''} aria-label={`How bad: ${name(s.id)}`} onChange={(ev) => setSev(s.id, (ev.currentTarget.value || undefined) as Severity | undefined)}>
+                <option value="">How bad?</option>
+                {SEVERITIES.map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
             </span>
             {x('symptom', s.id)}
           </div>
@@ -839,12 +842,14 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
       <Bar section="tools" right={add('tool')}>TOOLS</Bar>
       <div class="plain">
         {e.tools.map((t) => (
-          <div class="row log-row wrap" key={t.id}>
+          <div class="row log-row" key={t.id}>
             <Hold text={name(t.id)} class="row-main"><span class="row-name">{name(t.id)}</span></Hold>
-            <select class="quiet-select help" value={t.eff ?? ''} aria-label={`How much did ${name(t.id)} help?`} onChange={(ev) => setEff(t.id, (ev.currentTarget.value || undefined) as Effect | undefined)}>
-              <option value="">How much did it help?</option>
-              {EFFECTS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-            </select>
+            <span class="row-pick">
+              <select class={`quiet-select${t.eff ? '' : ' unset'}`} value={t.eff ?? ''} aria-label={`How much did ${name(t.id)} help?`} onChange={(ev) => setEff(t.id, (ev.currentTarget.value || undefined) as Effect | undefined)}>
+                <option value="">Did it help?</option>
+                {EFFECTS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+              </select>
+            </span>
             {x('tool', t.id)}
           </div>
         ))}
