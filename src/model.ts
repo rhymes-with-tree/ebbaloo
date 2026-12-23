@@ -216,6 +216,7 @@ export interface FavoriteGroup { id: string; name: string; items: string[] }
 export interface FavoriteList { id: string; name: string; icon: string; items: string[]; groups?: FavoriteGroup[] }
 
 /** The lists My Favorites starts with, empty until the person fills them in. */
+/** The lists older saves were given. A new app starts with none. */
 export const defaultFavorites = (): FavoriteList[] => [
   { id: 'tv', name: 'TV', icon: 'tv', items: [] },
   { id: 'music', name: 'Music', icon: 'music', items: [] },
@@ -238,6 +239,9 @@ const mapItems = (d: Data, id: string, group: string | undefined, f: (items: str
   mapList(d, id, (l) => group
     ? { ...l, groups: (l.groups ?? []).map((g) => (g.id === group ? { ...g, items: f(g.items) } : g)) }
     : { ...l, items: f(l.items) })
+
+/** Kinds of list Favorites offers to start with. */
+export const FAVORITE_KINDS = ['Books', 'Movies', 'TV shows', 'Museums', 'Cities', 'Restaurants', 'Plants', 'Memories']
 
 /** Adds a new list, unless one already has that name. */
 export function addFavoriteList(d: Data, name: string): Data {
@@ -312,7 +316,8 @@ export const defaultData = (): Data => ({
   entries: [],
   patterns: [],
   senses: [],
-  favorites: defaultFavorites(),
+  // A new app starts with no lists: Favorites asks which kind to start (Stellyn, 2026-12-23).
+  favorites: [],
   words: helpWords(),
   helpFirst: true,
   tools: [],
