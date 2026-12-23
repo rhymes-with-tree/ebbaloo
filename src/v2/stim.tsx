@@ -112,7 +112,7 @@ export function StimFull({ id, saved, setOpts, go, close, extra, tagSong }: {
       <StimCanvas key={stim.id} stim={stim} opts={opts} onLabel={setLabel} runnerRef={running} />
       {stim.id === 'breathe' && <div class="stim-label" style={`color:${opts.fg}`}>{label}</div>}
       <div class="stim-snd"><SoundButton dark /></div>
-      <button class="stim-close" onClick={close} aria-label="Back to Stim Support">✕</button>
+      <button class="stim-close" onClick={close} aria-label="Back to Soothe and Play">✕</button>
       <div class="stim-nav">
         <button class="stim-pill" onClick={() => step(-1)} aria-label="Previous">‹</button>
         <button class="stim-pill" onClick={() => setPanel(!panel)}>{panel ? 'Close' : 'Options'}</button>
