@@ -147,10 +147,21 @@ export function StimFull({ id, saved, setOpts, go, close, extra, tagSong }: {
             if (op.kind === 'pick') return (
               <label class="sp-row" key={op.key}><span>{op.label}</span>
                 <select class="sp-pick" value={String(v)} onChange={(e) => set(op.key, e.currentTarget.value)}>
-                  {op.choices.map((c, j) => <option key={c} value={c}>{op.labels?.[j] ?? c}</option>)}
+                  {op.choices.map((c) => <option key={c} value={c}>{op.labelOf?.(c, opts) ?? c}</option>)}
                 </select>
               </label>
             )
+            if (op.kind === 'word') {
+              const of = String(opts[op.of])
+              let map: Record<string, string> = {}
+              try { map = JSON.parse(String(v ?? '{}')) } catch { /* starts fresh */ }
+              return (
+                <label class="sp-row" key={op.key}><span>{op.label}</span>
+                  <input class="sp-name sp-word" value={map[of] ?? op.start(of)} aria-label={`${op.label} for ${of}`}
+                    onInput={(e) => set(op.key, JSON.stringify({ ...map, [of]: e.currentTarget.value }))} />
+                </label>
+              )
+            }
             if (op.kind === 'swatches') return (
               <div class="sp-block" key={op.key}><span>{op.label}</span>
                 <div class="sp-swatches">
@@ -172,7 +183,7 @@ export function StimFull({ id, saved, setOpts, go, close, extra, tagSong }: {
             )
           })}
           {extra?.(stim)}
-          <button class="sp-reset" onClick={() => setOpts(stim.id, { ...stim.defaults, ...(opts.songs ? { songs: opts.songs } : {}) })}>Reset</button>
+          <button class="sp-reset" onClick={() => setOpts(stim.id, { ...stim.defaults, ...(opts.songs ? { songs: opts.songs } : {}), ...(opts.moods ? { moods: opts.moods } : {}) })}>Reset</button>
         </div>
       )}
     </div>

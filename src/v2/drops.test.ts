@@ -42,3 +42,12 @@ describe('Saved melodies', () => {
     expect(songsOf({})).toEqual([])
   })
 })
+
+describe('Mood words', () => {
+  it('start with the built-in word and can be changed per scale', async () => {
+    const { moodOf } = await import('./drops')
+    expect(moodOf({}, 'Lydian')).toBe('dreamy')
+    expect(moodOf({ moods: JSON.stringify({ Lydian: 'floaty' }) }, 'Lydian')).toBe('floaty')
+    expect(moodOf({ moods: JSON.stringify({ Lydian: 'floaty' }) }, 'Minor')).toBe('sad')
+  })
+})

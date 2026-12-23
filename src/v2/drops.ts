@@ -206,6 +206,12 @@ export const SCALE_FEEL: Record<string, string> = {
   Locrian: 'uneasy', 'Major pentatonic': 'open', 'Minor pentatonic': 'bluesy',
 }
 
+/** The mood word for a scale: yours if you've changed it (kept in moods), otherwise the one it starts with. */
+export const moodOf = (o: Opts, scale: string) => {
+  try { const m = JSON.parse(String(o.moods ?? '{}')); if (typeof m[scale] === 'string') return m[scale] as string } catch { /* starts fresh */ }
+  return SCALE_FEEL[scale] ?? ''
+}
+
 /**
  * One note in the loop: which bird, which instrument, how far into the loop it falls, how long it's held
  * (0 = a tap), and the audio time it next plays.
@@ -217,7 +223,8 @@ const num = (o: Opts, k: string) => Number(o[k])
 export const drops: Stim = {
   id: 'drops', name: 'Birdsong', group: 'DO',
   options: [
-    { kind: 'pick', key: 'scale', label: 'Scale', choices: SCALE_NAMES, labels: SCALE_NAMES.map((n) => `${n} · ${SCALE_FEEL[n]}`) },
+    { kind: 'pick', key: 'scale', label: 'Scale', choices: SCALE_NAMES, labelOf: (n, o) => { const w = moodOf(o, n); return w ? `${n} · ${w}` : n } },
+    { kind: 'word', key: 'moods', label: 'Mood', of: 'scale', start: (n) => SCALE_FEEL[n] ?? '' },
     { kind: 'step', key: 'Loop', label: 'Loop', min: 2, max: 16, unit: 's' },
     { kind: 'step', key: 'Volume', label: 'Volume', min: 1, max: 10 },
     { kind: 'check', key: 'names', label: 'Note names' },

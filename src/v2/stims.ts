@@ -11,7 +11,9 @@ export type Opt =
   | { kind: 'colors'; key: string; label: string; max: number }
   | { kind: 'check'; key: string; label: string }
   | { kind: 'swatches'; key: string; label: string; choices: string[] }
-  | { kind: 'pick'; key: string; label: string; choices: string[]; labels?: string[] }
+  | { kind: 'pick'; key: string; label: string; choices: string[]; labelOf?: (choice: string, o: Opts) => string }
+  /** A word you can change for each value of another option (Birdsong's mood word per scale), kept as JSON under key. */
+  | { kind: 'word'; key: string; label: string; of: string; start: (value: string) => string }
 
 export type Opts = Record<string, number | string | string[] | boolean>
 
