@@ -1,7 +1,8 @@
 import { Fragment } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { addWord, addWordCategory, editWord, moveWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, type Word } from '../model'
-import type { Data2 } from './data'
+import { feelGroup, type Data2 } from './data'
+import { Wheel } from './inner'
 import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel } from './ui'
 import type { Screen } from './pages'
 import { SECTIONS } from './theme'
@@ -76,6 +77,12 @@ export function wordOrder(catIds: string[], catNames: string[], saved?: string[]
   return out
 }
 
+/** The Feelings Wheel among the words: tapping one of its words shows it big, like any other word here. */
+function WordWheel() {
+  const show = useContext(BigWord)
+  return <div class="word-wheel"><Wheel onWord={(_, word) => show(word)} /></div>
+}
+
 export function WordHelp({ data, update, undoable, back, go }: { data: Data2; update: (d: Data2) => void; undoable: (d: Data2, t: string) => void; back: () => void; go: (s: Screen) => void }) {
   const cats = data.words ?? []
   const [editing, setEditing] = useState(false)
@@ -83,6 +90,7 @@ export function WordHelp({ data, update, undoable, back, go }: { data: Data2; up
   const [typing, setTyping] = useState(false)
   const [closed, setClosed] = useState(readClosed)
   const [newGroup, setNewGroup] = useState('')
+  const feel = feelGroup(cats)?.id
   const order = wordOrder(cats.map((c) => c.id), cats.map((c) => c.name), data.redesign?.wordOrder)
   const move = (i: number, by: number) => {
     const j = i + by
@@ -150,6 +158,7 @@ export function WordHelp({ data, update, undoable, back, go }: { data: Data2; up
                 </div>
               ))}</div>
               : !closed.includes(c.id) && <>
+                {c.id === feel && <WordWheel />}
                 {nums.length > 0 && <NumberRow ws={nums} />}
                 {rest.length > 0 && <div class="big-btns">{rest.map((w) => <WordBtn key={w.id} w={w} />)}</div>}
               </>}

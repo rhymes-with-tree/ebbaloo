@@ -391,3 +391,6 @@
 .row-pick::after { content: '▾'; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); color: var(--c); font-size: 13px; pointer-events: none; }
 .item-end { display: flex; justify-content: center; gap: 28px; }
 .pg .item-end .plain-delete { margin-left: 0; margin-right: 0; }
+/* The wheel inside Word Help, close under its bar. */
+.word-wheel { padding-bottom: 8px; }
+.word-wheel .wheel { margin-top: 12px; }

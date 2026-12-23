@@ -302,14 +302,15 @@ function arc(r1: number, r2: number, a1: number, a2: number) {
   return `M${p(r2, a1)}A${r2},${r2} 0 ${L} 1 ${p(r2, a2)}L${p(r1, a2)}A${r1},${r1} 0 ${L} 0 ${p(r1, a1)}Z`
 }
 
-/** Eight core feelings; tapping one grows its slice into the whole circle, with its words from a little to a lot around it. */
 export function FeelingsPage({ ctx }: { ctx: Ctx }) {
   return <Page section="feelings" onBack={ctx.back}><Feelings ctx={ctx} /></Page>
 }
 
-/** Inside the page, so Show big and press-and-hold reach the page's big-word screen. */
-function Feelings({ ctx }: { ctx: Ctx }) {
-  const { r, set, go } = ctx
+/**
+ * Eight core feelings; tapping one grows its slice into the whole circle, with its words from a little to a lot around it.
+ * Also in Word Help. onWord is what tapping a word does; holding any slice always shows it big.
+ */
+export function Wheel({ onWord }: { onWord: (core: string, word: string) => void }) {
   const show = useContext(BigWord)
   const [sel, setSel] = useState(-1)
   const [k, setK] = useState(0)
@@ -371,7 +372,7 @@ function Feelings({ ctx }: { ctx: Ctx }) {
         col.forEach((x, q) => {
           const r1 = rings[q], r2 = rings[q + 1], rm = (r1 + r2) / 2
           parts.push(<path key={x} d={arc(r1, r2, b1, b2)} fill={w.color} opacity={[0.35, 0.65, 1][q]} stroke="#fff" stroke-width="1.5"
-            class={`fw-core${holding === x ? ' held' : ''}`} {...hold(x, () => go({ name: 'feeling', core: w.core, word: x }))} />)
+            class={`fw-core${holding === x ? ' held' : ''}`} {...hold(x, () => onWord(w.core, x))} />)
           if (e > 0.6) {
             const len = rm * (b2 - b1) - 6
             const fs = Math.min(11, len / (x.length * 0.56))
@@ -386,6 +387,19 @@ function Feelings({ ctx }: { ctx: Ctx }) {
     }
   })
 
+  return (
+    <>
+      <svg class="wheel" viewBox="-150 -150 300 300" role="img" aria-label="Feelings wheel">{parts}</svg>
+      {sel < 0 && <div class="fw-btns">{WHEEL.map((w, i) => <button key={w.core} class="sr-only" onClick={() => open(i)}>{w.core}</button>)}</div>}
+      {sel >= 0 && <div class="fw-btns">{WHEEL[sel].cols.flat().map((x) => <button key={x} class="sr-only" onClick={() => onWord(WHEEL[sel].core, x)}>{x}</button>)}<button class="sr-only" onClick={close}>Back to all feelings</button></div>}
+      {sel >= 0 && e > 0.9 && <div class="fw-scale"><span>a little</span><span>some</span><span>a lot</span></div>}
+    </>
+  )
+}
+
+/** Inside the page, so Show big and press-and-hold reach the page's big-word screen. */
+function Feelings({ ctx }: { ctx: Ctx }) {
+  const { r, set, go } = ctx
   // Feelings added on their own and feelings in events, together.
   const logs = feltLog(r)
   const today = dayOf(new Date().toISOString())
@@ -406,10 +420,7 @@ function Feelings({ ctx }: { ctx: Ctx }) {
   }
   return (
     <>
-      <svg class="wheel" viewBox="-150 -150 300 300" role="img" aria-label="Feelings wheel">{parts}</svg>
-      {sel < 0 && <div class="fw-btns">{WHEEL.map((w, i) => <button key={w.core} class="sr-only" onClick={() => open(i)}>{w.core}</button>)}</div>}
-      {sel >= 0 && <div class="fw-btns">{WHEEL[sel].cols.flat().map((x) => <button key={x} class="sr-only" onClick={() => go({ name: 'feeling', core: WHEEL[sel].core, word: x })}>{x}</button>)}<button class="sr-only" onClick={close}>Back to all feelings</button></div>}
-      {sel >= 0 && e > 0.9 && <div class="fw-scale"><span>a little</span><span>some</span><span>a lot</span></div>}
+      <Wheel onWord={(core, word) => go({ name: 'feeling', core, word })} />
       {todays.length > 0 && <>
         <Bar>TODAY</Bar>
         <Stripes cols={1} blocks={todays.map((x) => [row(x, fmtTime(x.at))])} />
