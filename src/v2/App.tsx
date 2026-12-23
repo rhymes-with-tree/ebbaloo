@@ -3,7 +3,7 @@ import { Backup } from '../app'
 import { SENSE_NAMES } from './extras'
 import { FavList, FavShelf, SensoryPage, sensoryOf } from './senses'
 import { Bullseye, ExercisePage, FeelingPage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
-import { StimFull, StimHome } from './stim'
+import { StimFull, StimHome, optsFor } from './stim'
 import { WordHelp } from './words'
 import { BodyPage } from './bodyPage'
 import { SoundPage } from './sounds'
@@ -106,7 +106,15 @@ export function App() {
         extra={<ForPats ctx={ctx} thing={{ name: SOUNDS.find((x) => x.id === screen.id)?.name ?? screen.id, link: { name: 'sound', id: screen.id } }} />} />
       case 'stimFull':
         return <StimFull id={screen.id} saved={data.redesign.stim} close={back}
-          extra={(st) => <ForPats key={st.id} compact ctx={ctx} thing={{ name: st.name, link: { name: 'stimFull', id: st.id } }} />}
+          extra={(st) => {
+            // a stim with a variant (Birdsong's scale) can also be tagged one scale at a time
+            const val = st.variant && String(optsFor(data.redesign.stim, st)[st.variant])
+            return <>
+              <ForPats key={st.id} compact ctx={ctx} thing={{ name: st.name, link: { name: 'stimFull', id: st.id } }} />
+              {val && <ForPats key={`${st.id}:${val}`} compact label={`${val} for`} ctx={ctx} thing={{ name: `${st.name} · ${val}`, link: { name: 'stimFull', id: `${st.id}:${val}` } }} />}
+            </>
+          }}
+          tagSong={(song) => <ForPats key={song.id} compact label="for" ctx={ctx} thing={{ name: `Birdsong · ${song.name}`, link: { name: 'stimFull', id: `drops:song:${song.id}` } }} />}
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
           go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
       case 'senses': return <SensoryPage ctx={ctx} data={data} />

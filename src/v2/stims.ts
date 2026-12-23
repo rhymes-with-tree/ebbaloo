@@ -1,3 +1,5 @@
+import { drops } from './drops'
+
 /**
  * The Watch and Do stims from Stellyn's approved sketches, drawn on a canvas.
  * Each one draws in its own coordinates scaled by s (1 on a phone-size screen), so the same code fills a tile or the whole screen.
@@ -9,6 +11,9 @@ export type Opt =
   | { kind: 'colors'; key: string; label: string; max: number }
   | { kind: 'check'; key: string; label: string }
   | { kind: 'swatches'; key: string; label: string; choices: string[] }
+  | { kind: 'pick'; key: string; label: string; choices: string[]; labelOf?: (choice: string, o: Opts) => string }
+  /** A word you can change for each value of another option (Birdsong's mood word per scale), kept as JSON under key. */
+  | { kind: 'word'; key: string; label: string; of: string; start: (value: string) => string }
 
 export type Opts = Record<string, number | string | string[] | boolean>
 
@@ -24,7 +29,13 @@ export interface Runner {
   clear?: () => void
   /** For Breathe: the phase name and seconds left, shown over the canvas. */
   label?: () => string
+  /** For Birdsong: the notes in the loop now, as saved, and putting saved ones back. */
+  getNotes?: () => SavedNote[]
+  setNotes?: (n: SavedNote[]) => void
 }
+
+/** A Birdsong note as saved: bird, instrument, seconds into the loop, seconds held. */
+export interface SavedNote { b: number; i: number; o: number; d: number }
 
 export interface Stim {
   id: string
@@ -36,6 +47,8 @@ export interface Stim {
   erasable?: boolean
   options: Opt[]
   defaults: Opts
+  /** An option whose value can be tagged on its own (Birdsong's scale): its links use the id stim:value. */
+  variant?: string
   make: (x: CanvasRenderingContext2D, W: number, H: number, o: () => Opts, tile: boolean) => Runner
 }
 
@@ -460,6 +473,6 @@ function tracing(id: string, name: string, mode: 'eight' | 'spiral' | 'lab' | 'm
 
 export const STIMS: Stim[] = [
   breathe, spin, fireflies,
-  bubbles, ripples,
+  bubbles, ripples, drops,
   tracing('eight', 'Figure eight', 'eight'), tracing('spiral', 'Spiral', 'spiral'), tracing('labyrinth', 'Labyrinth', 'lab'), tracing('mirror', 'Mirror', 'mirror'),
 ]
