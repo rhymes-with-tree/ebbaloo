@@ -1,4 +1,4 @@
-import type { Data, Effect, Severity } from '../model'
+import type { Data, Effect, Severity, WordCategory } from '../model'
 import { newId } from '../model'
 import type { Opts } from './stims'
 import { WHEEL, type FeelingLog, type FeelingNote, type Meal, type Night, type Practice, type Routine, type SenseEntry, type SenseName, type Sensory, type SleepLists, type TimerPrefs, type Values } from './extras'
@@ -517,9 +517,21 @@ function fixFelt(_: Data, r: Redesign): Redesign {
 /** One-time fixes, in order. */
 const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt]]
 
+/** Word Help's I feel group, which holds the Feelings Wheel. */
+export const feelGroup = (cats: WordCategory[] = []) => cats.find((c) => c.id === 'feel') ?? cats.find((c) => /feel/i.test(c.name))
+
+/** The wheel took the place of the starting I feel words (Stellyn, 2026-12-22). Words the person added stay, under it. */
+const WHEEL_WORDS = ['overwhelmed', 'anxious', 'tired', 'sad', 'angry', 'ok']
+function wheelInWords(d: Data2): Data2 {
+  const g = feelGroup(d.words)
+  if (!g) return d
+  return { ...d, words: d.words!.map((c) => (c === g ? { ...c, words: c.words.filter((w) => !WHEEL_WORDS.includes(norm(w.text))) } : c)) }
+}
+
 export function withRedesign(d: Data2): Data2 & { redesign: Redesign } {
   // Data moved in just now already has its didn't-help tools sorted out.
   let r = d.redesign ?? { ...migrate(d), fixes: ['nohelp'] }
   for (const [id, fix] of FIXES) if (!r.fixes?.includes(id)) r = { ...fix(d, r), fixes: [...(r.fixes ?? []), id] }
+  if (!r.fixes?.includes('wheel')) { d = wheelInWords(d); r = { ...r, fixes: [...(r.fixes ?? []), 'wheel'] } }
   return r === d.redesign ? d as Data2 & { redesign: Redesign } : { ...d, redesign: r }
 }

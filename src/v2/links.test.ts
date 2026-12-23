@@ -141,3 +141,16 @@ describe('merging', () => {
     expect(mergeItems(r, a.id, named(r, 'tool', 'Nap').id, 'x')).toBe(r)
   })
 })
+
+describe('the wheel in Word Help', () => {
+  it('replaces the starting I feel words once, keeping added ones', () => {
+    const d = defaultData()
+    d.words = d.words!.map((c) => (c.id === 'feel' ? { ...c, words: [...c.words, { id: 'mine', text: 'Floaty', glyph: '' }] } : c))
+    const feel = (x: { words?: typeof d.words }) => x.words!.find((c) => c.id === 'feel')!.words.map((w) => w.text)
+    const once = withRedesign(d)
+    expect(feel(once)).toEqual(['Floaty'])
+    expect(once.words!.find((c) => c.id === 'need')).toBe(d.words!.find((c) => c.id === 'need'))
+    const again = { ...once, words: once.words!.map((c) => (c.id === 'feel' ? { ...c, words: [{ id: 's', text: 'Sad', glyph: '' }] } : c)) }
+    expect(feel(withRedesign(again))).toEqual(['Sad'])
+  })
+})

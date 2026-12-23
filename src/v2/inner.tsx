@@ -1,5 +1,5 @@
 import { Fragment } from 'preact'
-import { useContext, useEffect, useRef, useState } from 'preact/hooks'
+import { useContext, useRef, useState } from 'preact/hooks'
 import { newId } from '../model'
 import {
   DAY_LETTERS, DAY_NAMES, PRACTICE_GROUPS, VALUE_CARDS, WHEEL, dayOf, thisWeek, weekday, wordCol,
@@ -295,14 +295,64 @@ function ExerciseEdit({ ex, onDone, onDelete, onBack }: { ex: Exercise; onDone: 
 
 // ---------- Feelings Wheel ----------
 
-const N = WHEEL.length
-function arc(r1: number, r2: number, a1: number, a2: number) {
-  const p = (r: number, a: number) => `${(r * Math.cos(a)).toFixed(2)},${(r * Math.sin(a)).toFixed(2)}`
-  const L = a2 - a1 > Math.PI ? 1 : 0
-  return `M${p(r2, a1)}A${r2},${r2} 0 ${L} 1 ${p(r2, a2)}L${p(r1, a2)}A${r1},${r1} 0 ${L} 0 ${p(r1, a1)}Z`
+/** Circle sizes and places below are in a square this wide, scaled to the screen. */
+const BOX = 346
+
+interface Circle { text: string; x: number; y: number; r: number; size: number; color: string; mix?: number; main?: boolean; tap: () => void; label?: string }
+
+/** One round word, dark on a light tint of its color; the core feeling once opened (main) is white on a deep one. Long words get smaller letters so they stay inside; a tap opens it, a hold shows it big. */
+function WheelCircle({ text, x, y, r, size, color, mix, main, tap }: Circle) {
+  const longest = Math.max(...text.split(' ').map((w) => w.length))
+  const fs = Math.min(size, (2 * r - 12) / (longest * 0.59))
+  const pc = (v: number) => `${((v / BOX) * 100).toFixed(2)}%`
+  return (
+    <Hold text={text} class="fw-circle" onTap={tap}
+      style={`left:${pc(BOX / 2 + x - r)};top:${pc(BOX / 2 + y - r)};width:${pc(2 * r)};height:${pc(2 * r)};font-size:${((fs / BOX) * 100).toFixed(2)}cqw;`
+        + `background:color-mix(in srgb, ${color} ${main ? 74 : mix}%, ${main ? '#000' : '#fff'});color:${main ? '#fff' : '#2c211d'}`} />
+  )
 }
 
-/** Eight core feelings; tapping one grows its slice into the whole circle, with its words from a little to a lot around it. */
+/**
+ * The Feelings Wheel as circles, every word upright: eight core feelings, then the one tapped in the middle with six
+ * words around it, then that word from a little to a lot. Tapping the core feeling goes back a step. Also in Word Help.
+ * onWord is what tapping a word at the end does.
+ */
+export function Wheel({ onWord }: { onWord: (core: string, word: string) => void }) {
+  const [sel, setSel] = useState(-1)
+  const [col, setCol] = useState(-1)
+  const ring = (i: number, n: number, d: number) => {
+    const a = (i / n) * 2 * Math.PI - Math.PI / 2
+    return { x: d * Math.cos(a), y: d * Math.sin(a) }
+  }
+  const w = WHEEL[sel]
+  // The core feeling and the word keep their keys from step to step, so they glide to their new places.
+  const circles: Circle[] = !w
+    ? WHEEL.map((c, i) => ({ text: c.core, ...ring(i, WHEEL.length, 125), r: 46, size: 17.5, color: c.color, mix: 60, tap: () => setSel(i) }))
+    : col < 0
+      ? [
+        { text: w.core, x: 0, y: 0, r: 54, size: 26, color: w.color, main: true, tap: () => setSel(-1) },
+        ...w.cols.map((c, i) => ({ text: c[1], ...ring(i, w.cols.length, 114), r: 55, size: 18, color: w.color, mix: 42, tap: () => setCol(i) })),
+      ]
+      : [
+        { text: w.core, x: -112, y: -100, r: 44, size: 22, color: w.color, main: true, tap: () => setCol(-1) },
+        ...w.cols[col].map((x, q) => ({
+          text: x, ...[{ x: -120, y: 34, r: 48, size: 20 }, { x: -14, y: 14, r: 55, size: 22 }, { x: 107, y: -28, r: 63, size: 27 }][q],
+          color: w.color, mix: [22, 45, 70][q], label: ['a little', 'some', 'a lot'][q], tap: () => onWord(w.core, x),
+        })),
+      ]
+  return (
+    <div class="wheel" role="group" aria-label="Feelings wheel">
+      <div class="fw-box">
+        {!w && <span class="fw-mid" aria-hidden="true">I feel</span>}
+        {circles.map((c) => <WheelCircle key={c.text} {...c} />)}
+        {circles.map((c) => c.label && (
+          <span key={c.label} class="fw-label" style={`left:${((BOX / 2 + c.x) / BOX) * 100}%;top:${((BOX / 2 + c.y + c.r + 4) / BOX) * 100}%`}>{c.label}</span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function FeelingsPage({ ctx }: { ctx: Ctx }) {
   return <Page section="feelings" onBack={ctx.back}><Feelings ctx={ctx} /></Page>
 }
@@ -310,82 +360,6 @@ export function FeelingsPage({ ctx }: { ctx: Ctx }) {
 /** Inside the page, so Show big and press-and-hold reach the page's big-word screen. */
 function Feelings({ ctx }: { ctx: Ctx }) {
   const { r, set, go } = ctx
-  const show = useContext(BigWord)
-  const [sel, setSel] = useState(-1)
-  const [k, setK] = useState(0)
-  const raf = useRef(0)
-  // Press and hold any slice to show its word big, as everywhere else; a hold doesn't also count as a tap.
-  const holdT = useRef<number | undefined>(undefined)
-  const held = useRef(false)
-  const [holding, setHolding] = useState<string | null>(null)
-  const hold = (text: string, tap: () => void) => ({
-    onPointerDown: () => {
-      held.current = false
-      setHolding(text)
-      holdT.current = window.setTimeout(() => { held.current = true; setHolding(null); navigator.vibrate?.(30); show(text) }, 500)
-    },
-    onPointerUp: () => { clearTimeout(holdT.current); setHolding(null) },
-    onPointerLeave: () => { clearTimeout(holdT.current); setHolding(null) },
-    onPointerCancel: () => { clearTimeout(holdT.current); setHolding(null) },
-    onContextMenu: (e: Event) => e.preventDefault(),
-    onClick: () => { if (!held.current) tap() },
-  })
-  const anim = (to: number, then?: () => void) => {
-    cancelAnimationFrame(raf.current)
-    const from = k, t0 = performance.now()
-    const step = (t: number) => {
-      const f = Math.min(1, (t - t0) / 450), v = from + (to - from) * f
-      setK(v)
-      if (f < 1) raf.current = requestAnimationFrame(step); else then?.()
-    }
-    raf.current = requestAnimationFrame(step)
-  }
-  useEffect(() => () => cancelAnimationFrame(raf.current), [])
-  const open = (i: number) => { if (sel >= 0) return; setSel(i); anim(1) }
-  const close = () => anim(0, () => setSel(-1))
-
-  const e = k * k * (3 - 2 * k), st = (2 * Math.PI) / N
-  const parts: preact.JSX.Element[] = []
-  WHEEL.forEach((w, i) => {
-    let a1 = i * st - Math.PI / 2, a2 = a1 + st
-    const m = (a1 + a2) / 2
-    if (sel >= 0 && i !== sel) { a1 = m - (st / 2) * (1 - e); a2 = m + (st / 2) * (1 - e); if (a2 - a1 < 0.01) return }
-    if (i === sel) { a1 += (m - Math.PI - a1) * e; a2 += (m + Math.PI - a2) * e }
-    const ri = i === sel ? 140 - 90 * e : 140
-    const full = i === sel && e > 0.995
-    parts.push(full
-      ? <circle key={w.core} r={ri} fill={w.color} class={`fw-core${holding === w.core ? ' held' : ''}`} {...hold(w.core, close)} />
-      : <path key={w.core} d={arc(0, ri, a1, a2)} fill={w.color} stroke={i === sel ? 'none' : '#fff'} stroke-width="3" class={`fw-core${holding === w.core ? ' held' : ''}`} {...hold(w.core, () => i === sel ? close() : open(i))} />)
-    if (i !== sel && a2 - a1 > 0.5) {
-      // Core names run along the slice, outward, so long ones fit.
-      let deg = (m * 180) / Math.PI
-      if (deg > 90 && deg < 270) deg += 180
-      parts.push(<text key={w.core + 't'} x={92 * Math.cos(m)} y={92 * Math.sin(m)} class="fw-text" fill="#fff" transform={`rotate(${deg} ${92 * Math.cos(m)} ${92 * Math.sin(m)})`}>{w.core}</text>)
-    }
-    if (i === sel) {
-      // Three rings, a little (inside) to a lot (outside); words run around the rings.
-      const s = (a2 - a1) / w.cols.length
-      const rings = [ri, ri + (146 - ri) / 3, ri + (2 * (146 - ri)) / 3, 146]
-      w.cols.forEach((col, j) => {
-        const b1 = a1 + j * s, b2 = b1 + s, mid = (b1 + b2) / 2
-        col.forEach((x, q) => {
-          const r1 = rings[q], r2 = rings[q + 1], rm = (r1 + r2) / 2
-          parts.push(<path key={x} d={arc(r1, r2, b1, b2)} fill={w.color} opacity={[0.35, 0.65, 1][q]} stroke="#fff" stroke-width="1.5"
-            class={`fw-core${holding === x ? ' held' : ''}`} {...hold(x, () => go({ name: 'feeling', core: w.core, word: x }))} />)
-          if (e > 0.6) {
-            const len = rm * (b2 - b1) - 6
-            const fs = Math.min(11, len / (x.length * 0.56))
-            let deg = (mid * 180) / Math.PI + 90
-            if (deg > 90 && deg < 270) deg += 180
-            parts.push(<text key={x + 't'} x={rm * Math.cos(mid)} y={rm * Math.sin(mid)} class="fw-text word" style={`font-size:${fs.toFixed(1)}px`}
-              fill={q === 0 ? '#2c211d' : '#fff'} transform={`rotate(${deg} ${rm * Math.cos(mid)} ${rm * Math.sin(mid)})`}>{x}</text>)
-          }
-        })
-      })
-      parts.push(<text key="center" x="0" y="0" class="fw-text center" fill="#fff">{w.core}</text>)
-    }
-  })
-
   // Feelings added on their own and feelings in events, together.
   const logs = feltLog(r)
   const today = dayOf(new Date().toISOString())
@@ -406,10 +380,7 @@ function Feelings({ ctx }: { ctx: Ctx }) {
   }
   return (
     <>
-      <svg class="wheel" viewBox="-150 -150 300 300" role="img" aria-label="Feelings wheel">{parts}</svg>
-      {sel < 0 && <div class="fw-btns">{WHEEL.map((w, i) => <button key={w.core} class="sr-only" onClick={() => open(i)}>{w.core}</button>)}</div>}
-      {sel >= 0 && <div class="fw-btns">{WHEEL[sel].cols.flat().map((x) => <button key={x} class="sr-only" onClick={() => go({ name: 'feeling', core: WHEEL[sel].core, word: x })}>{x}</button>)}<button class="sr-only" onClick={close}>Back to all feelings</button></div>}
-      {sel >= 0 && e > 0.9 && <div class="fw-scale"><span>a little</span><span>some</span><span>a lot</span></div>}
+      <Wheel onWord={(core, word) => go({ name: 'feeling', core, word })} />
       {todays.length > 0 && <>
         <Bar>TODAY</Bar>
         <Stripes cols={1} blocks={todays.map((x) => [row(x, fmtTime(x.at))])} />
