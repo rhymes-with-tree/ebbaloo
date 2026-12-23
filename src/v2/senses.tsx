@@ -5,35 +5,19 @@ import {
   type Data, type FavoriteList,
 } from '../model'
 import { SENSE_NAMES, sensoryFrom, type SenseEntry, type SenseName, type Sensory, type Side } from './extras'
-import type { Data2, Redesign } from './data'
+import { eventsWith, feelsOf, linkNames, newEvent, senseItem, sensesThisMonth, type Data2, type Item, type Kind, type Redesign } from './data'
 import type { Ctx } from './pages'
-import { setNoise, toggle, useSound, type SoundId } from './sound'
+import { playable } from './playable'
+import { setNoise, toggle, useSound } from './sound'
+import { KIND_SECTION, SECTIONS } from './theme'
 import { AddPanel, Bar, FootBtn, Hold, Page, Panel, Stripes } from './ui'
 
 // ---------- Sensory ----------
 
 export const sensoryOf = (r: Redesign, d: Data) => r.sensory ?? sensoryFrom(d.senses ?? [])
 
-/** A Seek item that names a sound or a stim plays it in place. */
-function playable(name: string): { sound: SoundId; color?: number } | { stim: string } | null {
-  const n = name.toLowerCase()
-  if (/deep brown/.test(n)) return { sound: 'noise', color: 92 }
-  if (/brown noise/.test(n)) return { sound: 'noise', color: 70 }
-  if (/pink noise/.test(n)) return { sound: 'noise', color: 40 }
-  if (/white noise|\bnoise\b/.test(n)) return { sound: 'noise', color: 0 }
-  if (/ocean|waves/.test(n)) return { sound: 'ocean' }
-  if (/\bfan\b/.test(n)) return { sound: 'fan' }
-  if (/heartbeat/.test(n)) return { sound: 'heartbeat' }
-  if (/breath/.test(n)) return { stim: 'breathe' }
-  if (/bubble/.test(n)) return { stim: 'bubbles' }
-  if (/firefl/.test(n)) return { stim: 'fireflies' }
-  if (/ripple/.test(n)) return { stim: 'ripples' }
-  if (/spin/.test(n)) return { stim: 'spin' }
-  return null
-}
-
 /** The profile shape. Drag a dot in or out along its line to change how sensitive that sense is (snaps to the rings). */
-function Radar({ levels, onPick, onSet }: { levels: Record<SenseName, number>; onPick: (s: SenseName) => void; onSet: (s: SenseName, level: number) => void }) {
+function Radar({ levels, counts, onPick, onSet }: { levels: Record<SenseName, number>; /** How often each sense came up; drawn as a dotted shape, the most frequent at the rim. */ counts?: Partial<Record<SenseName, number>>; onPick: (s: SenseName) => void; onSet: (s: SenseName, level: number) => void }) {
   const cx = 160, cy = 128, R = 92, n = SENSE_NAMES.length
   const svg = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<{ s: SenseName; level: number } | null>(null)
@@ -53,6 +37,7 @@ function Radar({ levels, onPick, onSet }: { levels: Record<SenseName, number>; o
       {[0.25, 0.5, 0.75, 1].map((k) => <circle key={k} cx={cx} cy={cy} r={R * k} class="radar-ring" />)}
       {SENSE_NAMES.map((s, i) => { const [x, y] = at(i, 1); return <line key={s} x1={cx} y1={cy} x2={x} y2={y} class="radar-ring" /> })}
       <polygon points={pts} class="radar-shape" />
+      {counts && <polygon points={SENSE_NAMES.map((s, i) => at(i, Math.max(0.04, (counts[s] ?? 0) / Math.max(1, ...Object.values(counts)))).join(',')).join(' ')} class="radar-log" />}
       {SENSE_NAMES.map((s, i) => {
         const [x, y] = at(i, Math.max(0.08, lv(s) / 4))
         return (
@@ -82,25 +67,30 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
   const s = sensoryOf(r, data)
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [picked, setPicked] = useState<string[] | null>(null)
   const snd = useSound()
   const save = (next: Sensory, undo?: string, items = r.items) => set({ ...r, items, sensory: next }, undo)
   const setItems = (items: SenseEntry[], undo?: string) => save({ ...s, items }, undo)
 
   /** Marks an Avoid item as a trigger (Triggers > Environment) or a Seek item as a tool, or takes that back. */
   const setLinked = (x: SenseEntry, on: boolean) => {
-    const kind = x.side === 'avoid' ? 'trigger' as const : 'tool' as const
-    const key = kind
+    const key = x.side === 'avoid' ? 'trigger' as const : 'tool' as const
     const was = x[key]
     if (!on) {
       // The item stays if a pattern or a log uses it.
-      const items = r.items.filter((i) => i.id !== was || i.sub !== 'sensory' || r.pats.some((p) => p.triggers.includes(i.id) || p.tools.includes(i.id)) || r.events.some((e) => e.triggers.includes(i.id) || e.tools.some((t) => t.id === i.id)))
+      const items = r.items.filter((i) => i.id !== was || i.sub !== 'sensory' || r.pats.some((p) => p.triggers.includes(i.id) || p.tools.includes(i.id)) || feelsOf(r, i).length > 0 || r.events.some((e) => e.triggers.includes(i.id) || e.tools.some((t) => t.id === i.id)))
       save({ ...s, items: s.items.map((y) => y.id === x.id ? { ...y, [key]: undefined } : y) }, undefined, items)
       return
     }
-    const have = r.items.find((i) => i.kind === kind && i.name.toLowerCase() === x.name.toLowerCase())
-    const item = have ?? { id: newId(), kind, name: x.name, group: kind === 'trigger' ? 'ENVIRONMENT' : 'SENSORY', sub: 'sensory' }
-    save({ ...s, items: s.items.map((y) => y.id === x.id ? { ...y, [key]: item.id } : y) }, undefined, have ? r.items : [...r.items, item])
+    set(senseItem(r, s, x)[0])
   }
+
+  const check = (id: string, name: string) => (
+    <label class="row check" key={id}>
+      <input type="checkbox" checked={picked!.includes(id)} onChange={() => setPicked(picked!.includes(id) ? picked!.filter((y) => y !== id) : [...picked!, id])} />
+      <span>{name}</span>
+    </label>
+  )
 
   const entry = (x: SenseEntry) => {
     if (editing) return (
@@ -111,17 +101,22 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
         <button class="x" aria-label={`Delete ${x.name}`} onClick={() => setItems(s.items.filter((y) => y.id !== x.id), `${x.name} deleted`)}>✕</button>
       </div>
     )
-    const p = x.side === 'seek' ? playable(x.name) : null
+    const id = x.side === 'avoid' ? x.trigger : x.tool
+    const item = r.items.find((i) => i.id === id)
+    if (picked) return check(x.id, x.name)
+    const p = x.side === 'seek' ? playable(x.name, x.sense) : null
     const on = p && 'sound' in p && snd.playing.includes(p.sound)
     return (
       <div class="row" key={x.id}>
         <Hold text={x.name} class={`row-main${on ? ' on' : ''}`} onTap={p ? () => {
           if ('stim' in p) go({ name: 'stimFull', id: p.stim })
           else { if (p.color !== undefined && !on) setNoise({ color: p.color }); toggle(p.sound) }
-        } : undefined}>
+        } : item ? () => go({ name: 'item', id: item.id }) : undefined}>
           <span class="row-name">{p ? <>{'sound' in p ? '♪ ' : ''}{x.name}</> : x.name}</span>
           <span class="row-small">{x.side === 'avoid' ? (x.trigger ? 'trigger' : '') : (x.tool ? 'tool' : '')}</span>
+          {item && !p && <span class="row-go" aria-hidden="true">›</span>}
         </Hold>
+        {item && p && <button class="sense-go" aria-label={`Open ${x.name}`} onClick={() => go({ name: 'item', id: item.id })}>›</button>}
       </div>
     )
   }
@@ -134,29 +129,70 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
   )
   const side = (n: SenseName, k: Side) => s.items.filter((x) => x.sense === n && x.side === k)
 
-  // One sense: Seek, then Avoid, one column each.
-  if (only) return (
-    <Page section="sensory" title={only} onBack={back}
-      footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
-        : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>}>
-      {editing && <Bar right={level(only)}>HOW SENSITIVE</Bar>}
-      {(['seek', 'avoid'] as Side[]).map((k) => (
-        <Fragment key={k}>
-          <Bar>{k.toUpperCase()}</Bar>
-          {editing ? <div class="plain">{side(only, k).map(entry)}</div>
-            : <Stripes cols={1} blocks={side(only, k).length ? [side(only, k).map(entry)] : []} />}
-        </Fragment>
-      ))}
-      {adding && <AddSense sense={only} onClose={() => setAdding(false)} onAdd={(x) => { setItems([...s.items, x]); setAdding(false) }} />}
-    </Page>
-  )
+  // One sense: Seek and Avoid, then everything else in the app that belongs to it. Log turns rows into checkboxes.
+  const counts = sensesThisMonth(r)
+  if (only) {
+    const shown = new Set(s.items.flatMap((x) => (x.sense === only ? [x.trigger, x.tool] : [])))
+    const of = (kind: Kind) => r.items.filter((x) => x.kind === kind && x.sense === only && !shown.has(x.id))
+    const month = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
+    const small = (x: Item) => {
+      if (x.kind !== 'scan') return linkNames(r, x)
+      const n = eventsWith(r, x.id).filter((e) => e.at >= month).length
+      return n ? `${n} this month` : ''
+    }
+    const startLog = () => {
+      // Something avoided or sought that isn't a trigger or tool yet becomes one when it's logged.
+      let r2 = r
+      const items: Item[] = []
+      for (const id of picked ?? []) {
+        const x = s.items.find((y) => y.id === id)
+        if (x) { const [r3, item] = senseItem(r2, r2.sensory ?? s, x); r2 = r3; items.push(item) } else items.push(r.items.find((y) => y.id === id)!)
+      }
+      if (r2 !== r) set(r2)
+      const ids = (k: Kind) => items.filter((x) => x.kind === k).map((x) => x.id)
+      go({ name: 'log', isNew: true, ev: newEvent({ scan: ids('scan'), triggers: ids('trigger'), symptoms: ids('symptom').map((id) => ({ id })), tools: ids('tool').map((id) => ({ id })) }) })
+    }
+    const n = counts[only]
+    return (
+      <Page section="sensory" title={only} onBack={back}
+        sub={n ? <div class="pg-sub">Came up {n === 1 ? 'once' : `${n} times`} this month</div> : undefined}
+        footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
+          : picked ? <><FootBtn quiet onClick={() => setPicked(null)}>Cancel</FootBtn><FootBtn log onClick={startLog}>Next</FootBtn></>
+            : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn><FootBtn log onClick={() => setPicked([])}>Log</FootBtn></>}>
+        {editing && <Bar right={level(only)}>HOW SENSITIVE</Bar>}
+        {(['seek', 'avoid'] as Side[]).map((k) => (
+          <Fragment key={k}>
+            <Bar>{k.toUpperCase()}</Bar>
+            {editing ? <div class="plain">{side(only, k).map(entry)}</div>
+              : <Stripes cols={1} blocks={side(only, k).length ? [side(only, k).map(entry)] : []} />}
+          </Fragment>
+        ))}
+        {!editing && (['scan', 'symptom', 'trigger', 'tool'] as Kind[]).map((k) => of(k).length > 0 && (
+          <Fragment key={k}>
+            <Bar section={KIND_SECTION[k]}>{SECTIONS[KIND_SECTION[k]].name.toUpperCase()}</Bar>
+            <Stripes cols={1} blocks={[of(k).map((x) => (picked ? check(x.id, x.name) : (
+              <div class="row" key={x.id}>
+                <Hold text={x.name} class="row-main" onTap={() => go({ name: 'item', id: x.id })}>
+                  <span class="row-name">{x.name}</span><span class="row-small">{small(x)}</span><span class="row-go" aria-hidden="true">›</span>
+                </Hold>
+              </div>
+            )))]} />
+          </Fragment>
+        ))}
+        {adding && <AddSense sense={only} onClose={() => setAdding(false)} onAdd={(x) => { setItems([...s.items, x]); setAdding(false) }} />}
+      </Page>
+    )
+  }
 
+  // The dotted shape needs enough logs to mean something.
+  const logged = Object.values(counts).reduce((a, b) => a + b, 0) >= 5
   // All senses: the profile shape, then one row per sense that opens it.
   return (
     <Page section="sensory" onBack={back}
-      footer={<FootBtn onClick={() => setAdding(true)}>Add</FootBtn>}>
-      <Radar levels={s.levels} onPick={(n) => go({ name: 'sense', id: n })}
+      footer={<><FootBtn onClick={() => setAdding(true)}>Add</FootBtn><FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>Log</FootBtn></>}>
+      <Radar levels={s.levels} counts={logged ? counts : undefined} onPick={(n) => go({ name: 'sense', id: n })}
         onSet={(n, l) => save({ ...s, levels: { ...s.levels, [n]: l } })} />
+      {logged && <div class="radar-key"><span><i />How sensitive</span><span><i class="dots" />This month’s log</span></div>}
       <Stripes cols={1} blocks={SENSE_NAMES.map((n) => {
         const seek = side(n, 'seek'), avoid = side(n, 'avoid')
         const small = [seek.length ? `${seek.length} seek` : '', avoid.length ? `${avoid.length} avoid` : ''].filter(Boolean).join(' · ')

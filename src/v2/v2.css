@@ -29,7 +29,6 @@
 .plain { padding: 0 8px; }
 
 .row { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 20px; }
-.row.wrap { flex-wrap: wrap; padding: 4px 0; }
 .row-main { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 44px; text-align: left; background: none; border: 0; padding: 0 2px; cursor: pointer; min-width: 0; }
 .row-main.tall { padding: 6px 2px; }
 .row-name { flex: 1; overflow-wrap: anywhere; line-height: 1.15; }
@@ -63,12 +62,8 @@
 .plain-delete { display: block; margin: 32px auto 8px; background: none; border: 0; color: var(--ink); font-weight: 500; font-size: 17px; text-decoration: underline; cursor: pointer; min-height: 44px; }
 
 .quiet-select { display: block; margin: 0 auto 4px; border: 0; background: transparent; color: var(--c) !important; font-size: 18px; text-align: center; padding: 6px 8px; min-height: 40px; }
-.quiet-select.help { margin: 0; text-align: left; font-size: 16px; padding: 0 4px; flex: 1 1 100%; order: 3; }
 .log-top { display: flex; flex-direction: column; align-items: center; }
 .log-row .row-main { flex: 1 1 auto; }
-.sev { display: flex; gap: 4px; order: 3; flex: 1 1 100%; }
-.sev-btn { flex: 1; min-height: 38px; border-radius: 10px; border: 2px solid var(--stripe); background: #fff; font-size: 15px; cursor: pointer; }
-.sev-btn.on { background: #985F58; border-color: #985F58; color: #fff !important; }
 .field { width: 100%; box-sizing: border-box; font-size: 18px; border: 2px solid var(--stripe); border-radius: 12px; padding: 10px 12px; background: #fff; }
 .field.note { margin: 0 16px; width: calc(100% - 32px); font-weight: 500; }
 
@@ -371,3 +366,28 @@
 .sleep-note { white-space: pre-line; font-size: 15px; opacity: .8; }
 .row-main.on .row-name { color: var(--c); }
 .snd-credit { display: block; margin: 18px 4px 0; font-size: 13px; color: inherit; opacity: .6; text-align: center; }
+
+/* Links between Sensory, Feelings and everything else */
+.pg .sub-link { background: none; border: 0; padding: 6px 2px; margin: -6px 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.item-sense { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 18px; color: var(--c); font-size: 17px; font-weight: 600; }
+.pg .item-sense .quiet-select { width: auto; margin: 0; }
+.radar-log { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-dasharray: .1 6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.radar-key { display: flex; justify-content: center; gap: 22px; margin: 2px 16px 10px; color: var(--c); font-size: 15px; font-weight: 600; }
+.radar-key span { display: inline-flex; align-items: center; gap: 7px; }
+.radar-key i { width: 22px; border-top: 3px solid var(--c); }
+.radar-key i.dots { border-top: 3px dotted var(--ink); }
+.fw-actions.four { grid-template-columns: repeat(2, 1fr); }
+.add-pair { display: flex; flex-wrap: wrap; }
+.add-pair .plain-add { margin-right: 0; }
+.week-nav { display: inline-flex; gap: 14px; }
+.week-nav .bar-link { font-size: 22px; min-width: 32px; }
+.week-nav .bar-link:disabled { opacity: .4; }
+.for-feel { display: inline-flex; align-items: center; gap: 8px; }
+
+/* In the log, how bad or how much it helped sits on the item's own line. */
+.row-pick { position: relative; flex: none; }
+.pg .row-pick .quiet-select { appearance: none; -webkit-appearance: none; field-sizing: content; width: auto; margin: 0; padding: 0 18px 0 4px; min-height: 44px; font-size: 16px; text-align: right; text-align-last: right; }
+.row-pick .unset { opacity: .75; }
+.row-pick::after { content: '▾'; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); color: var(--c); font-size: 13px; pointer-events: none; }
+.item-end { display: flex; justify-content: center; gap: 28px; }
+.pg .item-end .plain-delete { margin-left: 0; margin-right: 0; }

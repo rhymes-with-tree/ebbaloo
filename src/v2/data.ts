@@ -1,7 +1,7 @@
 import type { Data, Effect, Severity } from '../model'
 import { newId } from '../model'
 import type { Opts } from './stims'
-import type { FeelingLog, FeelingNote, Meal, Night, Practice, Routine, Sensory, SleepLists, TimerPrefs, Values } from './extras'
+import { WHEEL, type FeelingLog, type FeelingNote, type Meal, type Night, type Practice, type Routine, type SenseEntry, type SenseName, type Sensory, type SleepLists, type TimerPrefs, type Values } from './extras'
 
 /** The four lists that link to patterns: what you notice (Scan), what sets things off, what you feel, what you try. */
 export type Kind = 'scan' | 'trigger' | 'symptom' | 'tool'
@@ -9,8 +9,9 @@ export type Kind = 'scan' | 'trigger' | 'symptom' | 'tool'
 /**
  * One thing on a list page. group is the colored bar it sits under ("ENVIRONMENT");
  * sub puts items that belong together in the same light stripe. Items added later get sub 'mine'.
+ * sense is the sense it belongs to, if any: the item's page links to it and the sense's page lists the item.
  */
-export interface Item { id: string; kind: Kind; name: string; group: string; sub?: string; link?: AppLink }
+export interface Item { id: string; kind: Kind; name: string; group: string; sub?: string; link?: AppLink; sense?: SenseName }
 
 /** A page elsewhere in the app (a stim, an exercise, a routine...). A tool with a link opens that page. */
 export interface AppLink { name: string; id?: string }
@@ -25,6 +26,8 @@ export interface Pat {
   id: string; name: string; triggers: string[]; symptoms: string[]; tools: string[]
   /** Tools tried for this pattern that didn't help: kept out of its tools, listed on its own. */
   nohelp?: string[]
+  /** Feelings that are part of it, by feeling key (see feelKey). */
+  feelings?: string[]
 }
 
 /** One logged incident. pat is left out for "Not sure yet". */
@@ -36,6 +39,9 @@ export interface Ev {
   triggers: string[]
   symptoms: { id: string; sev?: Severity }[]
   tools: { id: string; eff?: Effect }[]
+  /** Feelings during it, and after, by feeling key. */
+  felt?: string[]
+  then?: string[]
   note?: string
 }
 
@@ -55,7 +61,7 @@ export interface Redesign {
   values?: Values
   practice?: Practice
   feelings?: FeelingLog[]
-  /** Notes per feeling word (core:word): where it shows up in the body, tools that help. */
+  /** Notes per feeling word (core:word): where it shows up in the body, what it can come from, tools that help. */
   feelingNotes?: Record<string, FeelingNote>
   /** The words at the top of Home; undefined means the starting words. */
   motto?: string
@@ -100,6 +106,25 @@ export const STARTER: Record<Kind, Starter> = {
   ],
 }
 
+/** The senses the starter items belong to, by kind and name. Everything else starts without one. */
+const STARTER_SENSE: Record<Kind, Partial<Record<SenseName, string[]>>> = {
+  scan: {
+    Sound: ['Loud', 'Background noise'], Light: ['Too bright', 'Too dim', 'Visual clutter'], Smell: ['Odors'],
+    Touch: ['Hot', 'Cold', 'Humid', 'Dry air', 'Clothing', 'Furniture texture', 'Numb', 'Itchy', 'Tingling'],
+    Motion: ['Need to move', 'Need to be still'], Body: ['Need to curl up', 'Muscle tension', 'Pressure'],
+    Inside: ['Breathing', 'Heartbeat', 'Pain', 'Hungry', 'Thirsty', 'Bathroom', 'Sleepy', 'Fatigued', 'Buzzy'],
+  },
+  trigger: { Light: ['Bright light'], Sound: ['Loud noise'], Smell: ['Strong smell'] },
+  symptom: { Light: ['Light sensitive'], Sound: ['Sound sensitive'], Smell: ['Smell sensitive'], Motion: ['Dizzy'], Body: ['Tense muscles'], Inside: ['Nausea', 'No appetite', 'Tired'] },
+  tool: { Light: ['Dark room', 'Sunglasses'], Sound: ['Headphones', 'Earplugs', 'Quiet room'], Touch: ['Cold pack'], Body: ['Stretch'] },
+}
+/** The item with its starter sense, if its name has one and it isn't set already. */
+function withSense(x: Item): Item {
+  if (x.sense) return x
+  const hit = Object.entries(STARTER_SENSE[x.kind]).find(([, names]) => names.some((n) => norm(n) === norm(x.name)))
+  return hit ? { ...x, sense: hit[0] as SenseName } : x
+}
+
 /** Where things from the older app go when they don't match a starter item. */
 export const OTHER = 'OTHER'
 
@@ -109,7 +134,7 @@ export function starterItems(): Item[] {
   const out: Item[] = []
   for (const kind of KINDS)
     for (const [group, subs] of STARTER[kind])
-      subs.forEach((names, i) => names.forEach((name) => out.push({ id: newId(), kind, name, group, sub: String(i) })))
+      subs.forEach((names, i) => names.forEach((name) => out.push(withSense({ id: newId(), kind, name, group, sub: String(i) }))))
   return out
 }
 
@@ -175,8 +200,155 @@ export function removeItem(r: Redesign, id: string): Redesign {
     items: r.items.filter((x) => x.id !== id),
     pats: r.pats.map((p) => ({ ...p, triggers: p.triggers.filter((x) => x !== id), symptoms: p.symptoms.filter((x) => x !== id), tools: p.tools.filter((x) => x !== id) })),
     events: r.events,
+    ...(r.feelingNotes ? {
+      feelingNotes: Object.fromEntries(Object.entries(r.feelingNotes).map(([k, n]) => [k, {
+        ...n, ...Object.fromEntries((['bodyItems', 'from', 'tools'] as const).flatMap((f) => (n[f] ? [[f, n[f].filter((x) => x !== id)]] : []))),
+      }])),
+    } : {}),
   }
 }
+
+const SEV: (Severity | undefined)[] = [undefined, 'mild', 'moderate', 'severe']
+const EFF: (Effect | undefined)[] = [undefined, 'worse', 'none', 'little', 'some', 'lot']
+
+/**
+ * Merges other into the item with this id: everywhere other was used (patterns, logs, feelings, Sensory) now uses this
+ * item, and other is gone. If one log had both, the worse severity and the better help are kept. Taking other's name
+ * also takes its group.
+ */
+export function mergeItems(r: Redesign, id: string, other: string, name: string): Redesign {
+  const a = r.items.find((x) => x.id === id), b = r.items.find((x) => x.id === other)
+  if (!a || !b || a === b || a.kind !== b.kind || !name.trim()) return r
+  const ids = (xs: string[]) => [...new Set(xs.map((x) => (x === other ? id : x)))]
+  const one = <T extends { id: string }>(xs: T[], join: (x: T, y: T) => T): T[] => {
+    const out: T[] = []
+    for (const x of xs.map((y) => (y.id === other ? { ...y, id } : y))) {
+      const i = out.findIndex((y) => y.id === x.id)
+      if (i < 0) out.push(x); else out[i] = join(out[i], x)
+    }
+    return out
+  }
+  const most = <T,>(order: T[], x: T, y: T) => (order.indexOf(x) >= order.indexOf(y) ? x : y)
+  const place = norm(name) === norm(b.name) && norm(name) !== norm(a.name) ? { group: b.group, sub: b.sub } : {}
+  const merged: Item = { ...a, ...place, name: name.trim(), sense: a.sense ?? b.sense, link: a.link ?? b.link }
+  return {
+    ...r,
+    items: r.items.filter((x) => x.id !== other).map((x) => (x.id === id ? merged : x)),
+    pats: r.pats.map((p) => {
+      const tools = ids(p.tools)
+      return {
+        ...p, triggers: ids(p.triggers), symptoms: ids(p.symptoms), tools,
+        ...(p.nohelp ? { nohelp: ids(p.nohelp).filter((x) => x !== id || !tools.includes(id)) } : {}),
+      }
+    }),
+    events: r.events.map((e) => ({
+      ...e, scan: ids(e.scan), triggers: ids(e.triggers),
+      symptoms: one(e.symptoms, (x, y) => ({ ...x, sev: most(SEV, x.sev, y.sev) })),
+      tools: one(e.tools, (x, y) => ({ ...x, eff: most(EFF, x.eff, y.eff) })),
+    })),
+    ...(r.feelingNotes ? {
+      feelingNotes: Object.fromEntries(Object.entries(r.feelingNotes).map(([k, n]) => [k, {
+        ...n, ...Object.fromEntries((['bodyItems', 'from', 'tools'] as const).flatMap((f) => (n[f] ? [[f, ids(n[f])]] : []))),
+      }])),
+    } : {}),
+    ...(r.sensory ? {
+      sensory: { ...r.sensory, items: r.sensory.items.map((x) => ({ ...x, ...(x.trigger === other ? { trigger: id } : {}), ...(x.tool === other ? { tool: id } : {}) })) },
+    } : {}),
+  }
+}
+
+/** What an item can be merged with: the same kind of thing, but not two pages of the app. */
+export const mergeable = (r: Redesign, item: Item) => r.items.filter((x) => x.kind === item.kind && x.id !== item.id && !(x.link && item.link))
+
+export const setSense = (r: Redesign, id: string, sense?: SenseName): Redesign => ({ ...r, items: r.items.map((x) => (x.id === id ? { ...x, sense } : x)) })
+
+/**
+ * The trigger for something Sensory avoids, or the tool for something it seeks: made (or matched by name) the first
+ * time, marked on the Sensory entry, and given that sense.
+ */
+export function senseItem(r: Redesign, s: Sensory, x: SenseEntry): [Redesign, Item] {
+  const kind = x.side === 'avoid' ? 'trigger' as const : 'tool' as const
+  const have = r.items.find((i) => i.id === x[kind] && i.kind === kind) ?? r.items.find((i) => i.kind === kind && norm(i.name) === norm(x.name))
+  const item: Item = have ? { ...have, sense: have.sense ?? x.sense }
+    : { id: newId(), kind, name: x.name, group: kind === 'trigger' ? 'ENVIRONMENT' : 'SENSORY', sub: 'sensory', sense: x.sense }
+  return [{
+    ...r, items: have ? r.items.map((i) => (i.id === item.id ? item : i)) : [...r.items, item],
+    sensory: { ...s, items: s.items.map((y) => (y.id === x.id ? { ...y, [kind]: item.id } : y)) },
+  }, item]
+}
+
+/** How many of this month's events each sense came up in, through what was noticed, the triggers and the symptoms. */
+export function sensesThisMonth(r: Redesign, now = new Date()): Partial<Record<SenseName, number>> {
+  const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
+  const sense = new Map(r.items.flatMap((x) => (x.sense ? [[x.id, x.sense] as const] : [])))
+  const out: Partial<Record<SenseName, number>> = {}
+  for (const e of r.events) {
+    if (e.at < from) continue
+    const seen = new Set([...e.scan, ...e.triggers, ...e.symptoms.map((s) => s.id)].map((id) => sense.get(id)))
+    for (const s of seen) if (s) out[s] = (out[s] ?? 0) + 1
+  }
+  return out
+}
+
+// ---------- feelings ----------
+
+/** One feeling word, as saved in links and logs. A core feeling's own key is core:core. */
+export const feelKey = (core: string, word: string) => `${core}:${word}`
+export const feelOf = (key: string) => { const i = key.indexOf(':'); return { core: key.slice(0, i), word: key.slice(i + 1) } }
+export const feelWord = (key: string) => feelOf(key).word
+export const feelColor = (key: string) => WHEEL.find((w) => w.core === feelOf(key).core)?.color ?? '#8C5A4A'
+export const feelNames = (keys: string[] = []) => keys.map(feelWord).join(', ')
+
+/** The feelings an item is linked to: what a trigger can lead to, what a tool is for, what a body sign can mean. */
+export const feelsOf = (r: Redesign, item: Item): string[] =>
+  Object.entries(r.feelingNotes ?? {}).filter(([, n]) => [n.bodyItems, n.from, n.tools].some((ids) => ids?.includes(item.id))).map(([k]) => k)
+
+const FEEL_FIELD = { scan: 'bodyItems', trigger: 'from', tool: 'tools' } as const
+/** Links an item to a feeling, or takes that back. field says where when it isn't the usual place for its kind. */
+export function setFeel(r: Redesign, key: string, item: Item, on: boolean, field?: 'bodyItems' | 'from' | 'tools'): Redesign {
+  if (item.kind === 'symptom') return r
+  const n = r.feelingNotes?.[key] ?? {}
+  const f = field ?? FEEL_FIELD[item.kind]
+  const without = (ids?: string[]) => ids?.filter((x) => x !== item.id)
+  const next: FeelingNote = on ? { ...n, [f]: [...(without(n[f]) ?? []), item.id] }
+    : field ? { ...n, [f]: without(n[f]) }
+      : { ...n, bodyItems: without(n.bodyItems), from: without(n.from), tools: without(n.tools) }
+  return { ...r, feelingNotes: { ...r.feelingNotes, [key]: next } }
+}
+
+/** Names of everything an item is linked to: patterns first, then feelings. */
+export const linkNames = (r: Redesign, item: Item) => [...patsOf(r, item).map((p) => p.name), ...feelsOf(r, item).map(feelWord)].join(', ')
+
+/**
+ * Events a feeling was part of. A symptom with the same name (Anxious) counts, so it never has to be logged twice;
+ * one that belongs to a sense (Tired, Inside) is about the body, so it doesn't.
+ */
+export function eventsFelt(r: Redesign, key: string): Ev[] {
+  const same = r.items.filter((x) => x.kind === 'symptom' && !x.sense && norm(x.name) === norm(feelWord(key))).map((x) => x.id)
+  return r.events.filter((e) => e.felt?.includes(key) || e.then?.includes(key) || e.symptoms.some((s) => same.includes(s.id)))
+}
+
+/** The feeling with the same name as a symptom, if the wheel has one. */
+export const feelNamed = (name: string): string | undefined => {
+  const hits = WHEEL.flatMap((w) => [w.core, ...w.cols.flat()].filter((x) => norm(x) === norm(name)).map((x) => feelKey(w.core, x)))
+  return hits[0]
+}
+
+/** Every logged feeling, newest first: ones added on their own and ones in events (ev is that event's id). */
+export function feltLog(r: Redesign): { id: string; at: string; key: string; ev?: string }[] {
+  return [
+    ...(r.feelings ?? []).map((x) => ({ id: x.id, at: x.at, key: feelKey(x.core, x.word) })),
+    ...r.events.flatMap((e) => [...new Set([...(e.felt ?? []), ...(e.then ?? [])])].map((key) => ({ id: `${e.id}${key}`, at: e.at, key, ev: e.id }))),
+  ].sort((a, b) => b.at.localeCompare(a.at))
+}
+
+/** Feelings used before, most recent first, so they can be picked without going through the wheel. */
+export const usedFeelings = (r: Redesign, max = 8) =>
+  [...new Set([...feltLog(r).map((x) => x.key), ...r.pats.flatMap((p) => p.feelings ?? [])])].slice(0, max)
+
+/** Feelings that go with what's in an event already: what its body signs can mean and its triggers can lead to. */
+export const likelyFeelings = (r: Redesign, e: Ev) =>
+  [...new Set([...e.scan, ...e.triggers].flatMap((id) => { const x = r.items.find((i) => i.id === id); return x ? feelsOf(r, x) : [] }))]
 
 export function addPat(r: Redesign, name: string): [Redesign, Pat] {
   const pat: Pat = { id: newId(), name: name.trim(), triggers: [], symptoms: [], tools: [] }
@@ -216,6 +388,7 @@ export const helped = (e?: Effect) => !!e && HELPED.includes(e)
  */
 export function didntHelp(r: Redesign, id: string): boolean {
   if (r.pats.some((p) => p.tools.includes(id))) return false
+  if (Object.values(r.feelingNotes ?? {}).some((n) => n.tools?.includes(id) || n.from?.includes(id))) return false
   const rated = r.events.flatMap((e) => e.tools.filter((t) => t.id === id && t.eff).map((t) => t.eff))
   if (rated.some((e) => helped(e))) return false
   return rated.length > 0 || r.pats.some((p) => (p.nohelp ?? []).includes(id))
@@ -324,8 +497,29 @@ function fixNoHelp(d: Data, r: Redesign): Redesign {
   return { ...r, pats }
 }
 
+/** For items saved before senses existed: starter names and things ticked on Sensory get their sense. */
+function fixSenses(_: Data, r: Redesign): Redesign {
+  const from = new Map((r.sensory?.items ?? []).flatMap((x) => [x.trigger, x.tool].flatMap((id) => (id ? [[id, x.sense] as const] : []))))
+  return { ...r, items: r.items.map((x) => withSense(x.sense || !from.has(x.id) ? x : { ...x, sense: from.get(x.id) })) }
+}
+
+/** "Log it" on a feeling used to save only a note, "Felt frustrated". Those become the feeling itself. */
+function fixFelt(_: Data, r: Redesign): Redesign {
+  return {
+    ...r, events: r.events.map((e) => {
+      const m = /^Felt (.+)$/.exec(e.note ?? '')
+      const key = m && feelNamed(m[1])
+      return key && !e.felt ? { ...e, felt: [key], note: undefined } : e
+    }),
+  }
+}
+
+/** One-time fixes, in order. */
+const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt]]
+
 export function withRedesign(d: Data2): Data2 & { redesign: Redesign } {
-  if (!d.redesign) return { ...d, redesign: { ...migrate(d), fixes: ['nohelp'] } }
-  if (d.redesign.fixes?.includes('nohelp')) return d as Data2 & { redesign: Redesign }
-  return { ...d, redesign: { ...fixNoHelp(d, d.redesign), fixes: [...(d.redesign.fixes ?? []), 'nohelp'] } }
+  // Data moved in just now already has its didn't-help tools sorted out.
+  let r = d.redesign ?? { ...migrate(d), fixes: ['nohelp'] }
+  for (const [id, fix] of FIXES) if (!r.fixes?.includes(id)) r = { ...fix(d, r), fixes: [...(r.fixes ?? []), id] }
+  return r === d.redesign ? d as Data2 & { redesign: Redesign } : { ...d, redesign: r }
 }
