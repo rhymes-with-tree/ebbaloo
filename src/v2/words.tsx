@@ -1,7 +1,7 @@
 import { Fragment } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { addWord, addWordCategory, editWord, moveWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, type Word } from '../model'
-import { feelGroup, groupsOf, stripes, type Data2, type Kind } from './data'
+import { addItem, feelGroup, groupsOf, stripes, subgroupsOf, type Data2, type Kind } from './data'
 import { Wheel } from './inner'
 import { BodyPicker } from './bodyPage'
 import { AddPanel, BigWord, FootBtn, Hold, Page, Panel } from './ui'
@@ -112,9 +112,8 @@ function WordCircles({ ws, label }: { ws: Word[]; label: string }) {
  * Tapping a group puts it in the corner and its words come out as circles; each stripe (subgroup) gets its own shade.
  * Tapping the corner circle goes back.
  */
-function KindWheel({ data, kind }: { data: Data2; kind: Kind }) {
+function KindWheel({ data, kind, group, setGroup }: { data: Data2; kind: Kind; group: string | null; setGroup: (g: string | null) => void }) {
   const show = useContext(BigWord)
-  const [group, setGroup] = useState<string | null>(null)
   const r = data.redesign
   if (!r) return null
   const color = kind === 'trigger' ? SECTIONS.triggers.color : SECTIONS.tools.color
@@ -156,15 +155,20 @@ const DOOR: Record<LinkId, [string, string]> = {
  * the last one open is remembered.
  * The I feel group holds the Feelings Wheel, so Feel only gets its own circle when there's no such group.
  */
-function Doors({ data, order }: { data: Data2; order: string[] }) {
+/** The tabs shown: every group and link, but Feel only when there's no I feel group. */
+const tabIds = (data: Data2, order: string[]) => {
+  const feel = feelGroup(data.words ?? [])?.id
+  return order.filter((id) => !(id === 'link:feelings' && feel))
+}
+
+/** The open tab and, on After or Helps, the open group. Kept in WordHelp so Add knows where you are. */
+interface Where { open: string | null; setOpen: (id: string) => void; group: string | null; setGroup: (g: string | null) => void }
+
+function Doors({ data, order, where }: { data: Data2; order: string[]; where: Where }) {
   const cats = data.words ?? []
   const feel = feelGroup(cats)?.id
-  const ids = order.filter((id) => !(id === 'link:feelings' && feel))
-  const [open, setOpenRaw] = useState<string | null>(() => {
-    const saved = localStorage.getItem(OPEN)
-    return saved && ids.includes(saved) ? saved : ids[0] ?? null
-  })
-  const setOpen = (id: string) => { setOpenRaw(id); localStorage.setItem(OPEN, id) }
+  const ids = tabIds(data, order)
+  const { open, setOpen, group, setGroup } = where
   const look = (id: string): [string, string] => isLink(id) ? DOOR[id] : [cats.find((c) => c.id === id)?.name ?? '', id === feel ? SECTIONS.feelings.color : SECTIONS.words.color]
   const c = open && !isLink(open) ? cats.find((x) => x.id === open) : undefined
   const nums = c ? c.words.filter(isNum) : [], rest = c ? c.words.filter((w) => !isNum(w)) : []
@@ -178,8 +182,8 @@ function Doors({ data, order }: { data: Data2; order: string[] }) {
     </div>
     {open === 'link:feelings' && <WordWheel />}
     {open === 'link:body' && <WordBody />}
-    {open === 'link:triggers' && <KindWheel key="t" data={data} kind="trigger" />}
-    {open === 'link:tools' && <KindWheel key="g" data={data} kind="tool" />}
+    {open === 'link:triggers' && <KindWheel key="t" data={data} kind="trigger" group={group} setGroup={setGroup} />}
+    {open === 'link:tools' && <KindWheel key="g" data={data} kind="tool" group={group} setGroup={setGroup} />}
     {c && <>
       {c.id === feel && <WordWheel />}
       {nums.length > 0 && <NumberRow ws={nums} />}
@@ -195,6 +199,14 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
   const [typing, setTyping] = useState(false)
   const [newGroup, setNewGroup] = useState('')
   const order = wordOrder(cats.map((c) => c.id), cats.map((c) => c.name), data.redesign?.wordOrder)
+  const ids = tabIds(data, order)
+  const [openRaw, setOpenRaw] = useState<string | null>(() => localStorage.getItem(OPEN))
+  const open = openRaw && ids.includes(openRaw) ? openRaw : ids[0] ?? null
+  const [group, setGroup] = useState<string | null>(null)
+  const where: Where = { open, group, setGroup, setOpen: (id) => { setOpenRaw(id); setGroup(null); localStorage.setItem(OPEN, id) } }
+  // Add starts where you are: on a word tab, that group; on After or Helps, a trigger or tool in the open group.
+  const addKind: Kind | null = open === 'link:triggers' ? 'trigger' : open === 'link:tools' ? 'tool' : null
+  const openCat = cats.find((c) => c.id === open)
   const move = (i: number, by: number) => {
     const j = i + by
     if (j < 0 || j >= order.length) return
@@ -222,7 +234,7 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
   }
   return (
     <Page section="words" onBack={back} footer={footer}>
-      {!editing && <Doors data={data} order={order} />}
+      {!editing && <Doors data={data} order={order} where={where} />}
       {editing && runs.map((run) => {
         if (Array.isArray(run)) return null
         const i = order.indexOf(run)
@@ -256,7 +268,16 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
         <button class="bar-link" disabled={!newGroup.trim()} aria-label="Add group">+ Add</button>
       </form>}
       {typing && <TypePanel onClose={() => setTyping(false)} />}
-      {adding && <AddPanel title="Add a word" groups={cats.map((c) => c.name.toUpperCase())} onClose={() => setAdding(false)}
+      {adding && addKind && data.redesign && <AddPanel title={addKind === 'trigger' ? 'Add a trigger' : 'Add a tool'}
+        groups={groupsOf(data.redesign, addKind)} group={group ?? undefined} subsOf={(g) => subgroupsOf(data.redesign!, addKind, g)}
+        onClose={() => setAdding(false)}
+        onAdd={(name, g, sub) => {
+          const [r2] = addItem(data.redesign!, addKind, name, g, sub)
+          update({ ...data, redesign: r2 })
+          if (!group || group !== g) setGroup(g)
+          setAdding(false)
+        }} />}
+      {adding && !addKind && <AddPanel title="Add a word" groups={cats.map((c) => c.name.toUpperCase())} group={openCat?.name.toUpperCase()} onClose={() => setAdding(false)}
         onAdd={(text, group) => {
           let d = data
           let cat = cats.find((c) => c.name.toUpperCase() === group)
