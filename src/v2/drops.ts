@@ -22,7 +22,7 @@ export const INSTRUMENTS: Instrument[] = [
   { id: 'wood', name: 'Marimba', color: '#E59A8C' },
   { id: 'soft', name: 'Flute', color: '#C7B8F0' },
   // added last so saved melodies keep their instruments
-  { id: 'tongue', name: 'Drum', color: '#9BD88A' },
+  { id: 'tongue', name: 'Steel drum', color: '#9BD88A' },
 ]
 
 
