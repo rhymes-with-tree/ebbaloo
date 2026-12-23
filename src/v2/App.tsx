@@ -114,6 +114,7 @@ export function App() {
               {val && <ForPats key={`${st.id}:${val}`} compact label={`${val} for`} ctx={ctx} thing={{ name: `${st.name} · ${val}`, link: { name: 'stimFull', id: `${st.id}:${val}` } }} />}
             </>
           }}
+          tagSong={(song) => <ForPats key={song.id} compact label="for" ctx={ctx} thing={{ name: `Birdsong · ${song.name}`, link: { name: 'stimFull', id: `drops:song:${song.id}` } }} />}
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
           go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
       case 'senses': return <SensoryPage ctx={ctx} data={data} />

@@ -402,6 +402,19 @@ export const drops: Stim = {
         hold = { n, h: start(s, INSTRUMENTS[inst].id, freqOf(STEPS[best], scale), now), from: now }
       },
       up() { letGo() },
+      getNotes() {
+        // each note's place in the loop, counted from now, so they come back in the same order and spacing
+        const L = num(o(), 'Loop') || 6, now = v?.a.currentTime ?? 0
+        return notes.map((n) => ({ b: n.bird, i: n.inst, o: Math.round((((n.next - now) % L) + L) % L * 1000) / 1000, d: n.dur }))
+      },
+      setNotes(saved) {
+        letGo()
+        const s = sound(), now = s.a.currentTime + 0.05
+        notes = saved.filter((n) => n.b >= 0 && n.b < COUNT && n.i >= 0 && n.i < INSTRUMENTS.length)
+          .map((n) => ({ bird: n.b, inst: n.i, dur: n.d || 0, next: now + n.o }))
+        pending = []
+        birds.forEach((b) => { b.inst = -1; b.until = 0 })
+      },
     }
   },
 }

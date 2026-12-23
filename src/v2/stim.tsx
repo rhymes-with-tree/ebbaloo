@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { STIMS, type Opts, type Runner, type Stim } from './stims'
 import { Page } from './ui'
 import { HearList, SoundButton } from './sounds'
+import { Melodies, playSong, songsOf, type Song } from './melodies'
 import type { SoundId } from './sound'
 
 /** A canvas running one stim. Tiles run at low resolution; full screen uses the phone's pixels. */
@@ -23,7 +24,10 @@ function StimCanvas({ stim, opts, tile, onLabel, runnerRef }: {
     const size = () => {
       cv.width = Math.round(cv.clientWidth * dpr)
       cv.height = Math.round(cv.clientHeight * dpr)
+      // a resize starts the stim again: carry Birdsong's notes over
+      const kept = runner.current?.getNotes?.()
       runner.current = stim.make(cv.getContext('2d')!, cv.width, cv.height, () => optsRef.current, !!tile)
+      if (kept?.length) runner.current.setNotes?.(kept)
     }
     size()
     const ro = new ResizeObserver(() => { if (Math.abs(cv.width - cv.clientWidth * dpr) > 2 || Math.abs(cv.height - cv.clientHeight * dpr) > 2) size() })
@@ -73,18 +77,21 @@ export function StimHome({ saved, open, openSound, back }: { saved?: Record<stri
 }
 
 /** One stim filling the screen. Swipe (Watch, except Spin) or ‹ › to go to the next one; Options opens and closes its settings. */
-export function StimFull({ id, saved, setOpts, go, close, extra }: {
+export function StimFull({ id, saved, setOpts, go, close, extra, tagSong }: {
   id: string; saved?: Record<string, Opts>; setOpts: (id: string, o: Opts) => void; go: (id: string) => void; close: () => void
   /** Shown at the end of the Options panel (which patterns this stim is a tool for). */
   extra?: (stim: Stim) => ComponentChildren
+  /** The For row for one saved Birdsong melody. */
+  tagSong?: (song: Song) => ComponentChildren
 }) {
-  // an id like drops:Lydian opens Birdsong set to that scale (from a tag on one scale)
-  const [base, variant] = id.split(':')
+  // an id like drops:Lydian opens Birdsong set to that scale; drops:song:<id> plays a saved melody (both from tags)
+  const [base, variant, songId] = id.split(':')
   const i = Math.max(0, STIMS.findIndex((s) => s.id === base))
   const stim = STIMS[i]
   const opts = optsFor(saved, stim)
   useEffect(() => {
-    if (variant && stim.variant && opts[stim.variant] !== variant) setOpts(stim.id, { ...opts, [stim.variant]: variant })
+    if (variant === 'song') { const song = songsOf(opts).find((x) => x.id === songId); if (song) playSong(song, opts, (o) => setOpts(stim.id, o), running) }
+    else if (variant && stim.variant && opts[stim.variant] !== variant) setOpts(stim.id, { ...opts, [stim.variant]: variant })
   }, [id])
   const [panel, setPanel] = useState(false)
   const [label, setLabel] = useState('')
@@ -115,6 +122,7 @@ export function StimFull({ id, saved, setOpts, go, close, extra }: {
       {panel && (
         <div class="stim-panel" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
           <div class="stim-panel-name">{stim.name}</div>
+          {stim.id === 'drops' && <Melodies opts={opts} live={running} save={(o) => setOpts(stim.id, o)} tag={tagSong} />}
           {stim.options.map((op) => {
             const v = opts[op.key]
             if (op.kind === 'step') return (
@@ -164,7 +172,7 @@ export function StimFull({ id, saved, setOpts, go, close, extra }: {
             )
           })}
           {extra?.(stim)}
-          <button class="sp-reset" onClick={() => setOpts(stim.id, { ...stim.defaults })}>Reset</button>
+          <button class="sp-reset" onClick={() => setOpts(stim.id, { ...stim.defaults, ...(opts.songs ? { songs: opts.songs } : {}) })}>Reset</button>
         </div>
       )}
     </div>

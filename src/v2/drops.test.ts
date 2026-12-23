@@ -32,3 +32,13 @@ describe('Birdsong extras', () => {
     expect(m.INSTRUMENTS.map((i) => i.name)).toEqual(['Drop', 'Bell', 'Marimba', 'Flute'])
   })
 })
+
+describe('Saved melodies', () => {
+  it('read back from Birdsong settings, and bad data gives none', async () => {
+    const { songsOf } = await import('./melodies')
+    const song = { id: 'a', name: 'Morning', scale: 'Lydian', Loop: 8, notes: [{ b: 3, i: 1, o: 1.5, d: 0 }] }
+    expect(songsOf({ songs: JSON.stringify([song]) })).toEqual([song])
+    expect(songsOf({ songs: 'nope' })).toEqual([])
+    expect(songsOf({})).toEqual([])
+  })
+})
