@@ -222,6 +222,9 @@
 /* Routines */
 .row.faded .row-main { opacity: .32; text-decoration: line-through; }
 .row.faded { transition: opacity .4s; }
+.edit-group.step-link { width: auto; max-width: 28%; }
+.row-open { flex: none; background: none; border: 0; color: var(--c); font-size: 26px; line-height: 1; padding: 4px 4px 4px 12px; cursor: pointer; }
+.routine-open { display: block; margin: 0 auto 8px; }
 .routine-time { text-align: center; font-size: 36px; color: var(--c); min-height: 48px; }
 .stones { position: relative; margin: 0 16px; }
 .stones-path { position: absolute; inset: 0; }

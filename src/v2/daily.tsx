@@ -1,13 +1,14 @@
 import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { newId } from '../model'
-import { patsOf, norm, type Redesign } from './data'
+import { patsOf, norm, type AppLink, type Redesign } from './data'
 import {
   MEAL_GROUPS, NEED_GROUPS, QUALITY, defaultMeals, defaultRoutines, defaultSleep, defaultTimer, today,
   type Meal, type Night, type Quality, type Routine, type SenseEntry, type SleepLists,
 } from './extras'
-import { ForPats, type Ctx } from './pages'
-import { isPlaying, playDeepBrown, stop } from './sound'
+import { playSong, shelf, songsOf } from './melodies'
+import { ForPats, appThings, type Ctx, type Screen } from './pages'
+import { isPlaying, play, playDeepBrown, stop, type SoundId } from './sound'
 import { SECTIONS } from './theme'
 import { fmt, leftNow, prepare, reset, startPause, useTimer } from './timer'
 import { AddPanel, Bar, FootBtn, Hold, Page, Panel, Stripes } from './ui'
@@ -20,6 +21,58 @@ const sentence = (s: string) => (s.charAt(0) + s.slice(1).toLowerCase()).replace
 const STARTER_ROUTINES = defaultRoutines()
 export const routinesOf = (r: Redesign) => r.routines ?? STARTER_ROUTINES
 const doneToday = (r: Redesign) => (r.routineDone?.day === today() ? r.routineDone.ids : [])
+
+const linkKey = (l?: AppLink) => (l ? `${l.name}|${l.id ?? ''}` : '')
+/** What a step can open: anything a tool can be, except Sensory entries and other routines. */
+const stepThings = (ctx: Ctx) => appThings(ctx).filter(([sec]) => sec !== 'sensory' && sec !== 'routines')
+
+/** The name of what a step opens ("Breathe", "Birdsong · Calm"), or '' if it's gone. */
+const linkName = (ctx: Ctx, l?: AppLink) => (l ? stepThings(ctx).flatMap(([, , ts]) => ts).find((t) => linkKey(t.link) === linkKey(l))?.name ?? '' : '')
+
+/**
+ * A step that is a sound or a saved Birdsong melody plays by itself while the step runs, and stops when it ends
+ * (unless it was already playing before the step started).
+ */
+export function playsFor(link?: AppLink): { start: () => void; end: () => void } | null {
+  if (!link) return null
+  let mine = false
+  if (link.name === 'sound' && link.id) {
+    const id = link.id as SoundId
+    return { start: () => { if (!isPlaying(id)) { play(id); mine = true } }, end: () => { if (mine) stop(id); mine = false } }
+  }
+  const [base, variant, songId] = (link.id ?? '').split(':')
+  if (link.name === 'stimFull' && base === 'drops' && variant === 'song') {
+    return {
+      start: () => {
+        const o = shelf.opts ?? {}, song = songsOf(o).find((x) => x.id === songId)
+        if (song) { playSong(song, o, shelf.save); mine = true }
+      },
+      end: () => { if (mine) stop('birdsong'); mine = false },
+    }
+  }
+  return null
+}
+
+/** The small dropdown on a step's edit row: what the step opens, if anything. */
+function StepLink({ ctx, link, onPick }: { ctx: Ctx; link?: AppLink; onPick: (l?: AppLink, name?: string) => void }) {
+  const groups = stepThings(ctx)
+  const all = groups.flatMap(([, , ts]) => ts)
+  const key = linkKey(link)
+  return (
+    <select class="edit-group step-link" value={key} aria-label="Opens" onChange={(e) => {
+      const t = all.find((x) => linkKey(x.link) === e.currentTarget.value)
+      onPick(t?.link, t?.name)
+    }}>
+      <option value="">Opens…</option>
+      {link && !all.some((x) => linkKey(x.link) === key) && <option value={key}>Gone</option>}
+      {groups.map(([sec, label, ts]) => (
+        <optgroup key={sec} label={sentence(label)}>
+          {ts.map((t) => <option key={linkKey(t.link)} value={linkKey(t.link)}>{t.name}</option>)}
+        </optgroup>
+      ))}
+    </select>
+  )
+}
 
 /** Routine bars with their steps striped underneath; tap a step and it fades until tomorrow. Tap a bar for its stepping stones. */
 export function Routines({ ctx }: { ctx: Ctx }) {
@@ -45,13 +98,15 @@ export function Routines({ ctx }: { ctx: Ctx }) {
             ? <div class="plain">{rt.steps.map((s) => (
               <div class="row edit" key={s.id}>
                 <input class="edit-name" value={s.name} aria-label="Step" onChange={(e) => save(rs.map((x) => x.id !== rt.id ? x : { ...x, steps: x.steps.map((y) => y.id === s.id ? { ...y, name: e.currentTarget.value.trim() || s.name } : y) }))} />
+                <StepLink ctx={ctx} link={s.link} onPick={(link) => save(rs.map((x) => x.id !== rt.id ? x : { ...x, steps: x.steps.map((y) => y.id === s.id ? { ...y, link } : y) }))} />
                 <input class="num-in small" type="number" min={0} value={s.min} aria-label="Minutes" onChange={(e) => save(rs.map((x) => x.id !== rt.id ? x : { ...x, steps: x.steps.map((y) => y.id === s.id ? { ...y, min: Math.max(0, Number(e.currentTarget.value) || 0) } : y) }))} />
                 <button class="x" aria-label={`Delete ${s.name}`} onClick={() => save(rs.map((x) => x.id !== rt.id ? x : { ...x, steps: x.steps.filter((y) => y.id !== s.id) }), `${s.name} deleted`)}>✕</button>
               </div>
             ))}</div>
             : <Stripes cols={1} blocks={rt.steps.map((s) => [
               <div class={`row${done.includes(s.id) ? ' faded' : ''}`} key={s.id}>
-                <Hold text={s.name} class="row-main" onTap={() => tap(s.id)}><span class="row-name">{s.name}</span><span class="row-small">{s.min} min</span></Hold>
+                <Hold text={s.name} class="row-main" onTap={() => tap(s.id)}><span class="row-name">{s.name}</span><span class="row-small">{s.link && linkName(ctx, s.link) ? `${linkName(ctx, s.link)} · ` : ''}{s.min} min</span></Hold>
+                {s.link && <button class="row-open" aria-label={`Open ${s.name}`} onClick={() => go(s.link as Screen)}>›</button>}
               </div>,
             ])} />}
         </Fragment>
@@ -71,10 +126,13 @@ const STONES: [number, number][] = [[6, 84], [52, 70], [8, 56], [50, 42], [10, 2
 
 /** Stepping stones on a dotted path. Start timed runs each step on the shared timer: the current stone is ringed, done stones fill in. */
 export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
-  const { r, set, back } = ctx
+  const { r, set, go, back } = ctx
   const rt = routinesOf(r).find((x) => x.id === id)
   const st = useTimer(true)
-  const steps = (rt?.steps ?? []).map((s) => ({ name: s.name, sec: Math.max(1, s.min * 60), color: SECTIONS.routines.color }))
+  const steps = (rt?.steps ?? []).map((s) => {
+    const p = playsFor(s.link)
+    return { name: s.name, sec: Math.max(1, s.min * 60), color: SECTIONS.routines.color, onStart: p?.start, onEnd: p?.end }
+  })
   useEffect(() => { if (rt) prepare(rt.id, steps) }, [JSON.stringify(steps)])
   if (!rt) return <Page section="routines" title="Deleted" onBack={back} />
   const mine = st.owner === rt.id
@@ -88,6 +146,11 @@ export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
     <Page section="routines" title={rt.name} onBack={back}
       footer={<><FootBtn log onClick={startPause}>{mine && st.running ? 'Pause' : going && !st.done ? 'Resume' : 'Start timed'}</FootBtn>{going && <FootBtn onClick={reset}>Reset</FootBtn>}</>}>
       <div class="routine-time">{mine && st.done ? 'All done' : going ? fmt(leftNow()) : ''}</div>
+      {(() => {
+        // the step running now can open what it links to (a sound or melody step is already playing)
+        const cur = mine && going && !st.done ? rt.steps[st.idx] : undefined
+        return cur?.link && <button class="btn-solid routine-open" onClick={() => go(cur.link as Screen)}>Open {linkName(ctx, cur.link) || cur.name} ›</button>
+      })()}
       <div class="stones" style={`height:${h}px`}>
         <svg class="stones-path" width="100%" height={h} aria-hidden="true">
           {pos.slice(1).map(([x, y], k) => <line key={k} x1={`${pos[k][0] + 21}%`} y1={pos[k][1] + 22} x2={`${x + 21}%`} y2={y + 22} />)}
