@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultFavorites, addToList, groupsIn, leaveCat, unnoteOnEvent, onEvent, openEvent, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, defaultWords, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
+import { addWord, removeWord, setWordParent, wordAndInside, defaultFavorites, addToList, groupsIn, leaveCat, unnoteOnEvent, onEvent, openEvent, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, defaultWords, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
 
 const entry = (p: Partial<Entry>): Entry => ({
   id: Math.random().toString(), trackerId: 'arthritis', at: '2026-09-24T10:00:00Z', triggers: [], symptoms: [], tried: [], ...p,
@@ -577,5 +577,33 @@ describe('two lists', () => {
     d = unnoteOnEvent(d, 'triggers', 'Light', 'migraine', later)
     expect(d.entries[0].triggers).toEqual([])
     expect(unnoteOnEvent(d, 'tools', 'Walk', 'migraine', later).entries).toHaveLength(0)
+  })
+})
+
+describe('words inside words', () => {
+  const base = () => {
+    let d = addWord(oldBoard(), 'help', 'Home')
+    const home = d.words!.find((c) => c.id === 'help')!.words.find((w) => w.text === 'Home')!.id
+    d = addWord(d, 'help', 'Sam', home)
+    d = addWord(d, 'help', 'Sam') // a different Sam, on top
+    return { d, home, ws: () => d.words!.find((c) => c.id === 'help')!.words }
+  }
+  it('adds inside a word, and the same name can sit in two places', () => {
+    const { d, home } = base()
+    const ws = d.words!.find((c) => c.id === 'help')!.words
+    expect(ws.filter((w) => w.text === 'Sam').map((w) => w.parent)).toEqual([home, undefined])
+  })
+  it('never puts a word inside itself or a word inside it', () => {
+    const { d, home } = base()
+    const ws = d.words!.find((c) => c.id === 'help')!.words
+    const sam = ws.find((w) => w.parent === home)!.id
+    const d2 = setWordParent(d, 'help', home, sam)
+    expect(d2.words!.find((c) => c.id === 'help')!.words.find((w) => w.id === home)!.parent).toBeUndefined()
+    expect(wordAndInside(ws, home)).toEqual([home, sam])
+  })
+  it('removing a word moves the words inside it up', () => {
+    const { d, home } = base()
+    const d2 = removeWord(d, 'help', home)
+    expect(d2.words!.find((c) => c.id === 'help')!.words.filter((w) => w.text === 'Sam').every((w) => !w.parent)).toBe(true)
   })
 })

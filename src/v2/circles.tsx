@@ -13,7 +13,9 @@ export const SHADES = [62, 44, 78, 52, 70, 38, 58, 84]
 /** Shades for a group's stripes (subgroups), light to darker. */
 export const STRIPE_SHADES = [30, 50, 68]
 
-export interface Round { text: string; x: number; y: number; r: number; size: number; bg: string; dark?: boolean; on?: boolean; tap: () => void; h?: number }
+export interface Round { text: string; x: number; y: number; r: number; size: number; bg: string; dark?: boolean; on?: boolean; tap: () => void; h?: number
+  /** How many words are inside this one: shown as small dots under the word (up to six). */
+  dots?: number }
 /** A circle before it has a place. */
 export type Circle = Omit<Round, 'x' | 'y' | 'r' | 'size'>
 
@@ -21,14 +23,16 @@ export type Circle = Omit<Round, 'x' | 'y' | 'r' | 'size'>
  * One round word, level and easy to read; long words get smaller letters so they stay inside. Tap does tap, hold shows it big.
  * on: chosen, so it goes dark with a ring round it.
  */
-export function RoundWord({ text, x, y, r, size, bg, dark, on, tap, h = BOX }: Round) {
+export function RoundWord({ text, x, y, r, size, bg, dark, on, tap, h = BOX, dots }: Round) {
   // Fit the longest word, and keep a phrase to about two lines.
   const longest = Math.max(...text.split(/\s+/).map((w) => w.length), Math.ceil(text.length / 2))
   const fs = Math.min(size, (2 * r * 0.84) / (longest * 0.56))
   const pc = (v: number) => `${((v / BOX) * 100).toFixed(2)}%`
   return (
     <Hold text={text} class={`fw-circle round-word${on ? ' picked' : ''}`} onTap={tap}
-      style={`left:${pc(x - r)};top:${((y - r) / h * 100).toFixed(2)}%;width:${pc(2 * r)};height:${((2 * r) / h * 100).toFixed(2)}%;font-size:${((fs / BOX) * 100).toFixed(2)}cqw;background:${on ? deep('var(--c)') : bg};color:${dark || on ? '#fff' : '#2c211d'}`} />
+      style={`left:${pc(x - r)};top:${((y - r) / h * 100).toFixed(2)}%;width:${pc(2 * r)};height:${((2 * r) / h * 100).toFixed(2)}%;font-size:${((fs / BOX) * 100).toFixed(2)}cqw;background:${on ? deep('var(--c)') : bg};color:${dark || on ? '#fff' : '#2c211d'}`}>
+      {dots ? <>{text}<span class="rw-dots" aria-label={`${dots} inside`}>{Array.from({ length: Math.min(dots, 6) }, (_, i) => <i key={i} />)}</span></> : undefined}
+    </Hold>
   )
 }
 
