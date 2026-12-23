@@ -1,19 +1,14 @@
 import { Fragment } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { addWord, addWordCategory, editWord, moveWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, type Word } from '../model'
-import { feelGroup, type Data2 } from './data'
+import { feelGroup, groupsOf, stripes, type Data2, type Kind } from './data'
 import { Wheel } from './inner'
-import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel } from './ui'
+import { BodyPicker } from './bodyPage'
+import { AddPanel, BigWord, FootBtn, Hold, Page, Panel } from './ui'
 import type { Screen } from './pages'
 import { SECTIONS } from './theme'
 
 const isNum = (w: Word) => /^\d+$/.test(w.text.trim())
-
-/** A word button: tap, or press and hold like everywhere else, shows it filling the screen in Word Help plum (line breaks kept). */
-function WordBtn({ w }: { w: Word }) {
-  const show = useContext(BigWord)
-  return <Hold text={w.text} class="big-btn word" onTap={() => show(w.text)} />
-}
 
 /** 0 to 10 in one row, shaded from light to dark plum. */
 function NumberRow({ ws }: { ws: Word[] }) {
@@ -47,8 +42,6 @@ function TypePanel({ onClose }: { onClose: () => void }) {
   )
 }
 
-const CLOSED = 'tracker-words-closed'
-const readClosed = (): string[] => { try { return JSON.parse(localStorage.getItem(CLOSED) ?? '[]') } catch { return [] } }
 
 /** The other pages Word Help links to. They sit among the groups and move up and down like them. */
 const LINKS = {
@@ -86,14 +79,151 @@ function WordWheel() {
   return <div class="word-wheel"><Wheel onWord={(_, word) => show(word)} /></div>
 }
 
-export function WordHelp({ data, update, undoable, back, go }: { data: Data2; update: (d: Data2) => void; undoable: (d: Data2, t: string) => void; back: () => void; go: (s: Screen) => void }) {
+/** The body among the words, the same as the Body page: tap an area, then a word shows big. */
+function WordBody() {
+  const show = useContext(BigWord)
+  return <div class="word-body"><BodyPicker onWord={show} /></div>
+}
+
+/** Circle places are in a square this wide, scaled to the screen, like the Feelings Wheel. */
+const BOX = 346
+interface Round { text: string; x: number; y: number; r: number; size: number; bg: string; dark?: boolean; tap: () => void; h?: number }
+
+/** One round word, level and easy to read; long words get smaller letters so they stay inside. Tap does tap, hold shows it big. */
+function RoundWord({ text, x, y, r, size, bg, dark, tap, h = BOX }: Round) {
+  // Fit the longest word, and keep a phrase to about two lines.
+  const longest = Math.max(...text.split(/\s+/).map((w) => w.length), Math.ceil(text.length / 2))
+  const fs = Math.min(size, (2 * r * 0.84) / (longest * 0.56))
+  const pc = (v: number) => `${((v / BOX) * 100).toFixed(2)}%`
+  return (
+    <Hold text={text} class="fw-circle round-word" onTap={tap}
+      style={`left:${pc(x - r)};top:${((y - r) / h * 100).toFixed(2)}%;width:${pc(2 * r)};height:${((2 * r) / h * 100).toFixed(2)}%;font-size:${((fs / BOX) * 100).toFixed(2)}cqw;background:${bg};color:${dark ? '#fff' : '#2c211d'}`} />
+  )
+}
+
+/** Places for circles packed like a honeycomb, three then two, as many rows as it takes. */
+export function honeySlots(n: number): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = []
+  for (let row = 0; out.length < n; row++) {
+    const xs = row % 2 ? [116.5, 229.5] : [60, 173, 286]
+    for (const x of xs) if (out.length < n) out.push({ x, y: 58 + row * 98 })
+  }
+  return out
+}
+
+const tint = (c: string, p: number) => `color-mix(in srgb, ${c} ${p}%, #fff)`
+const deep = (c: string) => `color-mix(in srgb, ${c} 74%, #000)`
+
+/** Circles packed together, in a box as tall as they need. */
+function Honey({ circles, label }: { circles: Omit<Round, 'x' | 'y' | 'r' | 'size'>[]; label: string }) {
+  const at = honeySlots(circles.length)
+  const h = at.length ? at[at.length - 1].y + 58 : 0
+  return (
+    <div class="wheel honey" role="group" aria-label={label}>
+      <div class="fw-box" style={`aspect-ratio:${BOX}/${h}`}>
+        {circles.map((c, i) => <RoundWord key={c.text + i} {...c} x={at[i].x} y={at[i].y} h={h} r={54} size={c.dark ? 21 : 19} />)}
+      </div>
+    </div>
+  )
+}
+
+/** A Word Help group's words as circles, all one shade of plum. */
+function WordCircles({ ws, label }: { ws: Word[]; label: string }) {
+  const show = useContext(BigWord)
+  return <Honey label={label} circles={ws.map((w) => ({ text: w.text, bg: tint('#7A4E68', 24), tap: () => show(w.text) }))} />
+}
+
+/** Shades for groups round the ring, all from the one section color. */
+const SHADES = [62, 44, 78, 52, 70, 38, 58, 84]
+
+/**
+ * Triggers or Tools like the Feelings Wheel: the person's own groups in a ring round "After" or "Helps".
+ * Tapping a group puts it in the corner and its words come out as circles; each stripe (subgroup) gets its own shade.
+ * Tapping the corner circle goes back.
+ */
+function KindWheel({ data, kind }: { data: Data2; kind: Kind }) {
+  const show = useContext(BigWord)
+  const [group, setGroup] = useState<string | null>(null)
+  const r = data.redesign
+  if (!r) return null
+  const color = kind === 'trigger' ? SECTIONS.triggers.color : SECTIONS.tools.color
+  const groups = groupsOf(r, kind).filter((g) => r.items.some((x) => x.kind === kind && x.group === g))
+  const name = (g: string) => (g.charAt(0) + g.slice(1).toLowerCase()).replace(/\bi\b/g, 'I')
+  if (group && groups.includes(group)) {
+    const stripes_ = stripes(r, kind, group)
+    const words = stripes_.flatMap((items, si) => items.map((x) => ({ text: x.name, bg: tint(color, [30, 50, 68][si % 3]), tap: () => show(x.name) })))
+    return <div style={`--c:${color}`}><Honey label={name(group)} circles={[{ text: name(group), bg: deep(color), dark: true, tap: () => setGroup(null) }, ...words]} /></div>
+  }
+  const n = groups.length
+  const d = n <= 6 ? 116 : 128, rad = n <= 5 ? 52 : n <= 7 ? 46 : 40
+  return (
+    <div class="wheel" role="group" aria-label={kind === 'trigger' ? 'Triggers' : 'Tools'} style={`--c:${color}`}>
+      <div class="fw-box">
+        <span class="fw-mid" aria-hidden="true">{kind === 'trigger' ? 'After' : 'Helps'}</span>
+        {groups.map((g, i) => {
+          const a = (i / n) * 2 * Math.PI - Math.PI / 2
+          return <RoundWord key={g} text={name(g)} x={BOX / 2 + d * Math.cos(a)} y={BOX / 2 + d * Math.sin(a)} r={rad} size={18}
+            bg={tint(color, SHADES[i % SHADES.length])} tap={() => setGroup(g)} />
+        })}
+      </div>
+    </div>
+  )
+}
+
+const OPEN = 'tracker-words-open'
+
+/** What each link is called on its little circle, and its color. */
+const DOOR: Record<LinkId, [string, string]> = {
+  'link:feelings': ['Feel', SECTIONS.feelings.color],
+  'link:body': ['Body', SECTIONS.symptoms.color],
+  'link:triggers': ['After', SECTIONS.triggers.color],
+  'link:tools': ['Helps', SECTIONS.tools.color],
+}
+
+/**
+ * Every group and link as a little circle in a row (or two). Tapping one grows it into its words below, and the
+ * one that was open shrinks; tapping the open one again shrinks it. The last one open is remembered.
+ * The I feel group holds the Feelings Wheel, so Feel only gets its own circle when there's no such group.
+ */
+function Doors({ data, order }: { data: Data2; order: string[] }) {
+  const cats = data.words ?? []
+  const feel = feelGroup(cats)?.id
+  const ids = order.filter((id) => !(id === 'link:feelings' && feel))
+  const [open, setOpenRaw] = useState<string | null>(() => {
+    const saved = localStorage.getItem(OPEN)
+    return saved === '' ? null : saved && ids.includes(saved) ? saved : ids[0] ?? null
+  })
+  const setOpen = (id: string | null) => { setOpenRaw(id); localStorage.setItem(OPEN, id ?? '') }
+  const look = (id: string): [string, string] => isLink(id) ? DOOR[id] : [cats.find((c) => c.id === id)?.name ?? '', id === feel ? SECTIONS.feelings.color : SECTIONS.words.color]
+  const c = open && !isLink(open) ? cats.find((x) => x.id === open) : undefined
+  const nums = c ? c.words.filter(isNum) : [], rest = c ? c.words.filter((w) => !isNum(w)) : []
+  return <>
+    <div class="doors" role="group" aria-label="Word groups">
+      {ids.map((id) => {
+        const [name, color] = look(id)
+        const on = id === open
+        return <button key={id} class={`door${on ? ' on' : ''}`} aria-pressed={on} onClick={() => setOpen(on ? null : id)}
+          style={`--d:${color};background:${on ? color : `color-mix(in srgb, ${color} ${id === feel || isLink(id) ? 50 : 30}%, #fff)`};color:${on ? '#fff' : '#2c211d'}`}>{name}</button>
+      })}
+    </div>
+    {open === 'link:feelings' && <WordWheel />}
+    {open === 'link:body' && <WordBody />}
+    {open === 'link:triggers' && <KindWheel key="t" data={data} kind="trigger" />}
+    {open === 'link:tools' && <KindWheel key="g" data={data} kind="tool" />}
+    {c && <>
+      {c.id === feel && <WordWheel />}
+      {nums.length > 0 && <NumberRow ws={nums} />}
+      {rest.length > 0 && <WordCircles ws={rest} label={c.name} />}
+    </>}
+  </>
+}
+
+export function WordHelp({ data, update, undoable, back }: { data: Data2; update: (d: Data2) => void; undoable: (d: Data2, t: string) => void; back: () => void; go: (s: Screen) => void }) {
   const cats = data.words ?? []
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   const [typing, setTyping] = useState(false)
-  const [closed, setClosed] = useState(readClosed)
   const [newGroup, setNewGroup] = useState('')
-  const feel = feelGroup(cats)?.id
   const order = wordOrder(cats.map((c) => c.id), cats.map((c) => c.name), data.redesign?.wordOrder)
   const move = (i: number, by: number) => {
     const j = i + by
@@ -105,11 +235,6 @@ export function WordHelp({ data, update, undoable, back, go }: { data: Data2; up
     <button class="bar-link" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${name} up`}>↑</button>
     <button class="bar-link" disabled={i === order.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${name} down`}>↓</button>
   </>
-  const flip = (id: string) => {
-    const next = closed.includes(id) ? closed.filter((x) => x !== id) : [...closed, id]
-    setClosed(next)
-    localStorage.setItem(CLOSED, JSON.stringify(next))
-  }
   const addGroup = () => {
     const n = newGroup.trim()
     if (!n) return
@@ -127,28 +252,21 @@ export function WordHelp({ data, update, undoable, back, go }: { data: Data2; up
   }
   return (
     <Page section="words" onBack={back} footer={footer}>
-      {runs.map((run) => {
-        if (Array.isArray(run)) return (
-          <div class="word-links" key={run.join()}>
-            {run.map((id) => <button key={id} onClick={() => go(LINKS[id].to)}>{LINKS[id].name}</button>)}
-          </div>
-        )
+      {!editing && <Doors data={data} order={order} />}
+      {editing && runs.map((run) => {
+        if (Array.isArray(run)) return null
         const i = order.indexOf(run)
         if (isLink(run)) return (
           <div class="bar link-edit" key={run} style={`background:${LINKS[run].color}`}><span>{LINKS[run].name}</span><span>{arrows(i, LINKS[run].name)}</span></div>
         )
         const c = cats.find((x) => x.id === run)!
-        const nums = c.words.filter(isNum), rest = c.words.filter((w) => !isNum(w))
         return (
           <Fragment key={c.id}>
-            {editing
-              ? <div class="bar"><input class="bar-input" value={c.name.toUpperCase()} aria-label="Group name"
+            <div class="bar"><input class="bar-input" value={c.name.toUpperCase()} aria-label="Group name"
                   onChange={(e) => update(renameWordCategory(data, c.id, e.currentTarget.value))} />
                   {arrows(i, c.name)}
                   <button class="bar-link" onClick={() => undoable(removeWordCategory(data, c.id), `${c.name} deleted`)} aria-label={`Delete ${c.name}`}>✕</button></div>
-              : <Bar onClick={() => flip(c.id)} right={<span class="bar-fold" aria-hidden="true">{closed.includes(c.id) ? '▸' : '▾'}</span>}>{c.name.toUpperCase()}</Bar>}
-            {editing
-              ? <div class="plain">{c.words.map((w, wi) => (
+            <div class="plain">{c.words.map((w, wi) => (
                 <div class="row edit" key={w.id}>
                   <textarea class="edit-name" rows={w.text.includes('\n') ? 2 : 1} value={w.text} aria-label="Word"
                     onChange={(e) => update(editWord(data, c.id, w.id, e.currentTarget.value, w.glyph))} />
@@ -160,11 +278,6 @@ export function WordHelp({ data, update, undoable, back, go }: { data: Data2; up
                   <button class="x" onClick={() => undoable(removeWord(data, c.id, w.id), `${w.text} deleted`)} aria-label={`Delete ${w.text}`}>✕</button>
                 </div>
               ))}</div>
-              : !closed.includes(c.id) && <>
-                {c.id === feel && <WordWheel />}
-                {nums.length > 0 && <NumberRow ws={nums} />}
-                {rest.length > 0 && <div class="big-btns">{rest.map((w) => <WordBtn key={w.id} w={w} />)}</div>}
-              </>}
           </Fragment>
         )
       })}
