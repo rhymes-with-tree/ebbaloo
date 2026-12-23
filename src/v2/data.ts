@@ -67,6 +67,8 @@ export interface Redesign {
   spun?: string[]
   /** The words at the top of Home; undefined means the starting words. */
   motto?: string
+  /** Home tiles the person has hidden, by section. */
+  hidden?: string[]
   /** Word Help's groups and links (link:feelings, link:triggers, link:tools) in page order. */
   wordOrder?: string[]
   /** One-time fixes already run on this data. */

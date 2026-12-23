@@ -75,7 +75,12 @@ export function App() {
       case 'list': return <ItemList key={screen.kind} ctx={ctx} kind={screen.kind} />
       case 'item': return <ItemPage key={screen.id} ctx={ctx} id={screen.id} />
       case 'patterns': return <Patterns ctx={ctx} />
-      case 'pat': return <PatPage key={screen.id} ctx={ctx} id={screen.id} />
+      case 'pat': {
+        // Offer to move Not sure yet events in only when the pattern is first opened, not on coming back to it.
+        const fresh = screen.fresh
+        screen.fresh = false
+        return <PatPage key={screen.id} ctx={ctx} id={screen.id} fresh={fresh} />
+      }
       case 'tools': return <Tools ctx={ctx} />
       case 'toolsFor': return <ToolsFor key={screen.pat ?? screen.feel ?? 'all'} ctx={ctx} pat={screen.pat} feel={screen.feel} />
       case 'events': return <EventLog ctx={ctx} />
