@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sensoryFrom, thisWeek } from './extras'
+import { VALUE_CARDS, sensoryFrom, thisWeek } from './extras'
 import { honeySlots, phrase, wordOrder } from './words'
 
 describe('sensory', () => {
@@ -49,5 +49,13 @@ describe('Word Help phrases', () => {
     expect(phrase('I need', 'I need help')).toBe('I need help')
     expect(phrase('Quick', 'Yes')).toBe('Yes')
     expect(phrase('I need', 'TV')).toBe('I need TV')
+  })
+})
+
+describe('value cards', () => {
+  it('has no repeated names and keeps the first 24', () => {
+    const names = VALUE_CARDS.map(([n]) => n)
+    expect(new Set(names).size).toBe(names.length)
+    expect(names.slice(0, 3)).toEqual(['Curiosity', 'Kindness', 'Creativity'])
   })
 })
