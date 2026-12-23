@@ -5,7 +5,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import { CHIME_END, CHIME_STEP, chime, unlockAudio } from './sound'
 
-export interface Step { name: string; sec: number; color: string }
+export interface Step { name: string; sec: number; color: string
+  /** Called when the step starts or resumes, and when it ends or is paused (a routine step that plays a sound). */
+  onStart?: () => void; onEnd?: () => void }
 
 interface State {
   steps: Step[]; rounds: number; idx: number; round: number
@@ -28,13 +30,18 @@ function schedule() {
   timeout = window.setTimeout(advance, Math.max(0, st.endAt - Date.now()))
 }
 
+const enter = () => st.steps[st.idx]?.onStart?.()
+const leave = () => st.steps[st.idx]?.onEnd?.()
+
 function advance() {
   if (!st.running) return
+  leave()
   if (st.idx < st.steps.length - 1) st = { ...st, idx: st.idx + 1 }
   else if (st.round < st.rounds) st = { ...st, idx: 0, round: st.round + 1 }
   else { st = { ...st, running: false, left: 0, done: true }; chime(CHIME_END); emit(); return }
   chime(CHIME_STEP, 0.4)
   st = { ...st, endAt: Date.now() + st.steps[st.idx].sec * 1000 }
+  enter()
   schedule(); emit()
 }
 
@@ -42,16 +49,18 @@ function advance() {
 export function prepare(owner: string, steps: Step[], rounds = 1) {
   if (st.running && st.owner === owner) return
   clearTimeout(timeout)
+  if (st.running) leave()
   st = { steps, rounds, idx: 0, round: 1, running: false, endAt: 0, left: steps[0]?.sec ?? 0, done: false, owner }
   emit()
 }
 
 export function startPause() {
   unlockAudio()
-  if (st.running) { st = { ...st, running: false, left: leftNow() }; clearTimeout(timeout) }
+  if (st.running) { st = { ...st, running: false, left: leftNow() }; clearTimeout(timeout); leave() }
   else {
     if (st.done) st = { ...st, idx: 0, round: 1, left: st.steps[0].sec, done: false }
     st = { ...st, running: true, endAt: Date.now() + st.left * 1000 }
+    enter()
     schedule()
   }
   emit()
@@ -59,6 +68,7 @@ export function startPause() {
 
 export function reset() {
   clearTimeout(timeout)
+  if (st.running) leave()
   st = { ...st, idx: 0, round: 1, running: false, left: st.steps[0]?.sec ?? 0, done: false }
   emit()
 }

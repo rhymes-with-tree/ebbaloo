@@ -12,6 +12,7 @@ import { FeelDot, FeelFold, FeelPanel, FeelRow, FeltBar, MightFeel, openFeel } f
 import { playable } from './playable'
 import { SOUNDS, type SoundId } from './sound'
 import { STIMS } from './stims'
+import { shelf, songsOf } from './melodies'
 import { SoundButton } from './sounds'
 import { STONES, notYet, question } from './onboard'
 import { STONE_PAGE, StepCard, Stones } from './firstVisits'
@@ -56,13 +57,16 @@ const PAGES: [SectionId, Screen][] = [
   ['values', { name: 'values' }], ['meals', { name: 'meals' }], ['sleep', { name: 'sleep' }],
 ]
 
+/** Birdsong's saved melodies, as things to open (each plays its melody). */
+const melodyThings = (): AppThing[] => songsOf(shelf.opts ?? {}).map((x) => ({ name: `Birdsong · ${x.name}`, link: { name: 'stimFull', id: `drops:song:${x.id}` } }))
+
 /** Everything elsewhere in the app that can be a tool, under the section it lives in. */
-function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
+export function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
   const { r, app } = ctx
   return ([
     ['sensory', 'SENSORY · SEEK', app.sensory.items.filter((x) => x.side === 'seek').map((x) => ({ name: x.name, link: { name: 'sense', id: x.sense }, sense: x.id }))],
     ['practice', 'PRACTICE EXERCISES', (r.practice?.exs ?? []).map((x) => ({ name: x.name, link: { name: 'exercise', id: x.id } }))],
-    ['stim', 'SOOTHE AND PLAY', [...STIMS.map((x) => ({ name: x.name, link: { name: 'stimFull', id: x.id } })), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
+    ['stim', 'SOOTHE AND PLAY', [...STIMS.flatMap((x) => [{ name: x.name, link: { name: 'stimFull', id: x.id } }, ...(x.id === 'drops' ? melodyThings() : [])]), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
     ['routines', 'ROUTINES', routinesOf(r).map((x) => ({ name: x.name, link: { name: 'routine', id: x.id } }))],
     ['favorites', 'FAVORITES', app.favs.map((x) => ({ name: x.name, link: { name: 'favorite', id: x.id } }))],
     ['patterns', 'OTHER PAGES', PAGES.map(([sec, to]) => ({ name: SECTIONS[sec].name, link: to as AppLink }))],
