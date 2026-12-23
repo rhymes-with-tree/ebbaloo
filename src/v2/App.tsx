@@ -15,7 +15,7 @@ import { Meals, RoutinePage, Routines, Sleep } from './daily'
 import { backedUp, type Data } from '../model'
 import { load, save } from '../store'
 import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
-import { EventLog, ForPats, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
+import { EventLog, ForPats, forNames, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
 import { FirstVisit } from './firstVisits'
 import { onFirstVisit, onVisit, restart } from './onboard'
 import './v2.css'
@@ -111,13 +111,13 @@ export function App() {
       case 'stimFull':
         return <StimFull id={screen.id} saved={data.redesign.stim} close={back}
           extra={(st) => {
-            // a stim with a variant (Birdsong's scale) can also be tagged one scale at a time
-            const val = st.variant && String(optsFor(data.redesign.stim, st)[st.variant])
-            return <>
-              <ForPats key={st.id} compact ctx={ctx} thing={{ name: st.name, link: { name: 'stimFull', id: st.id } }} />
-              {val && <ForPats key={`${st.id}:${val}`} compact label={`${val} for`} ctx={ctx} thing={{ name: `${st.name} · ${val}`, link: { name: 'stimFull', id: `${st.id}:${val}` } }} />}
-            </>
+            // named, so it's clear this tags the whole stim (Birdsong's scales are tagged on their own row under Scale)
+            return <ForPats key={st.id} compact label={`${st.name} for`} ctx={ctx} thing={{ name: st.name, link: { name: 'stimFull', id: st.id } }} />
           }}
+          // one row under Birdsong's Scale: the scale's own word, and the patterns or feelings it's for (it opens Birdsong in that scale)
+          tagWord={(st, val, _label, word) => <ForPats key={`${st.id}:${val}`} compact label={val} ctx={ctx} word={word}
+            thing={{ name: `${st.name} · ${val}`, link: { name: 'stimFull', id: `${st.id}:${val}` } }} />}
+          variantNames={(st, val) => forNames(ctx, { name: `${st.name} · ${val}`, link: { name: 'stimFull', id: `${st.id}:${val}` } })}
           tagSong={(song) => <ForPats key={song.id} compact label="for" ctx={ctx} thing={{ name: `Birdsong · ${song.name}`, link: { name: 'stimFull', id: `drops:song:${song.id}` } }} />}
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
           go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
