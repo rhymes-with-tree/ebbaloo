@@ -304,19 +304,13 @@
 .form textarea.field { font: inherit; font-size: 17px; resize: vertical; }
 
 /* Feelings Wheel */
-.wheel { display: block; width: calc(100% - 16px); max-width: 400px; margin: 32px auto 8px; touch-action: manipulation; }
-.fw-core { cursor: pointer; }
-.fw-text { pointer-events: none; text-anchor: middle; dominant-baseline: middle; font-size: 15px; font-weight: 800; }
-.fw-text.small { font-size: 12px; }
-.fw-text.center { font-size: 22px; }
 .fw-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 16px 0; }
 .fw-actions .big-btn { min-height: 60px; font-size: 17px; color: var(--c); }
 .fw-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; display: inline-block; }
 .fw-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 4px 16px 0; }
 .fw-day { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--c); min-height: 50px; }
-.fw-text { font-size: 19px; }
 .pg .foot-btn.solid { color: #fff !important; }
-.bullseye, .wheel, .radar { user-select: none; -webkit-user-select: none; }
+.bullseye, .radar { user-select: none; -webkit-user-select: none; }
 .sense-edit .edit-name { flex: 1 1 calc(100% - 34px); }
 .sense-trig { margin: 0 0 4px 4px; }
 .bar-fold { font-size: 16px; line-height: 1; }
@@ -326,9 +320,6 @@
 .pg .heart-num { background: none; border: 0; color: #fff; font-size: inherit; font-weight: inherit; padding: 0; line-height: 1; cursor: pointer; text-decoration: underline dotted rgba(255,255,255,.6); text-underline-offset: 6px; }
 .heart-in { width: 96px; font: inherit; font-size: 44px; font-weight: 800; text-align: center; border: 0; border-radius: 12px; background: rgba(255,255,255,.92); color: #985F58; padding: 0; }
 .heart-in::-webkit-inner-spin-button { -webkit-appearance: none; }
-.wheel { -webkit-touch-callout: none; }
-.fw-core { transition: filter .5s; }
-.fw-core.held { filter: brightness(.8); transition: filter .5s linear; }
 .save-pat { display: block; margin: 24px auto 0; }
 .home-top { justify-content: space-between; align-items: center; gap: 10px; margin: -10px -4px 10px; }
 .motto, .motto-form { flex: 1; min-width: 0; }
@@ -360,8 +351,6 @@
 .radar-dot { cursor: grab; touch-action: none; }
 .radar-hit { fill: transparent; }
 .radar-knob { fill: var(--c); stroke: #fff; stroke-width: 2.5; }
-.fw-text.word { font-weight: 700; }
-.fw-scale { display: flex; justify-content: space-between; margin: -4px 40px 0; color: var(--c); font-size: 15px; }
 .fw-body { display: block; width: calc(100% - 32px); margin: 4px 16px; font: inherit; font-size: 18px; }
 .sleep-note { white-space: pre-line; font-size: 15px; opacity: .8; }
 .row-main.on .row-name { color: var(--c); }
@@ -391,6 +380,15 @@
 .row-pick::after { content: '▾'; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); color: var(--c); font-size: 13px; pointer-events: none; }
 .item-end { display: flex; justify-content: center; gap: 28px; }
 .pg .item-end .plain-delete { margin-left: 0; margin-right: 0; }
-/* The wheel inside Word Help, close under its bar. */
 .word-wheel { padding-bottom: 8px; }
+.wheel { width: calc(100% - 32px); max-width: 400px; margin: 24px auto 8px; container-type: inline-size; }
+.fw-box { position: relative; aspect-ratio: 1; }
+.pg .fw-circle { position: absolute; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; padding: 0; line-height: 1; text-align: center; font-weight: 700; cursor: pointer; animation: fw-in .3s ease-out;
+  transition: left .35s ease, top .35s ease, width .35s ease, height .35s ease, background-color .35s ease; }
+.fw-circle .hold-line { left: 25%; bottom: 20%; background: currentColor; }
+.fw-circle.holding .hold-line { width: 50%; }
+.fw-mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 24px; color: var(--c); pointer-events: none; }
+.fw-label { position: absolute; transform: translateX(-50%); font-size: 16px; line-height: 1.2; color: var(--c); white-space: nowrap; }
+@keyframes fw-in { from { opacity: 0; transform: scale(.6); } }
+@media (prefers-reduced-motion: reduce) { .pg .fw-circle { animation: none; transition: none; } }
 .word-wheel .wheel { margin-top: 12px; }
