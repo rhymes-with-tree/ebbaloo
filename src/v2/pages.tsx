@@ -248,10 +248,11 @@ export function Home({ ctx }: { ctx: Ctx }) {
       ])}
       {group('KEEP TRACK', [
         row([[{ id: 'triggers', go: { name: 'list', kind: 'trigger' } }, 'small'], [{ id: 'symptoms', go: { name: 'list', kind: 'symptom' } }, 'small']]),
-        row([[{ id: 'patterns', go: { name: 'patterns' }, two: true }, 'small'], [{ id: 'events', go: { name: 'events' } }, 'small log-tile']]),
+        row([[{ id: 'events', go: { name: 'events' } }, 'small log-tile']]),
       ])}
       {group('ABOUT ME', [
-        row([[{ id: 'sensory', go: { name: 'senses' } }, 'small'], [{ id: 'values', go: { name: 'values' } }, 'small'], [{ id: 'favorites', go: { name: 'favorites' }, two: true }, 'small']]),
+        row([[{ id: 'patterns', go: { name: 'patterns' }, two: true }, 'small'], [{ id: 'sensory', go: { name: 'senses' } }, 'small']]),
+        row([[{ id: 'values', go: { name: 'values' } }, 'small'], [{ id: 'favorites', go: { name: 'favorites' } }, 'small']]),
       ])}
       <div class="home-end">
         {editing
