@@ -52,6 +52,8 @@ export const SCALES: Record<string, (number | null)[]> = {
   'Minor pentatonic': [0, null, -1, 0, 0, null, -1],
 }
 export const SCALE_NAMES = Object.keys(SCALES)
+/** Dorian to Locrian are modes; Major, Minor and the pentatonics are scales (for labels). */
+export const isMode = (name: string) => ['Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Locrian'].includes(name)
 const shiftOf = (scale: string, step: number) => (SCALES[scale] ?? SCALES.Major)[mod7(step)]
 /** Whether a bird is in the scale (pentatonics leave two letters out). */
 export const inScale = (scale: string, step: number) => shiftOf(scale, step) !== null

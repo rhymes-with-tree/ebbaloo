@@ -4,7 +4,7 @@ import { SENSE_NAMES } from './extras'
 import { FavList, FavShelf, SensoryPage, sensoryOf } from './senses'
 import { Bullseye, ExercisePage, FeelingPage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
 import { StimFull, StimHome, optsFor } from './stim'
-import { drops } from './drops'
+import { drops, isMode } from './drops'
 import { birdsongFrom } from './melodies'
 import { WordHelp } from './words'
 import { BodyPage } from './bodyPage'
@@ -112,13 +112,13 @@ export function App() {
         return <StimFull id={screen.id} saved={data.redesign.stim} close={back}
           extra={(st) => {
             // named, so it's clear this tags the whole stim (Birdsong's scales are tagged on their own row under Scale)
-            return <ForPats key={st.id} compact label={`${st.name} for`} ctx={ctx} thing={{ name: st.name, link: { name: 'stimFull', id: st.id } }} />
+            return <ForPats key={st.id} compact label={`${st.name} is a tool for`} ctx={ctx} thing={{ name: st.name, link: { name: 'stimFull', id: st.id } }} />
           }}
           // one row under Birdsong's Scale: the scale's own word, and the patterns or feelings it's for (it opens Birdsong in that scale)
-          tagWord={(st, val, _label, word) => <ForPats key={`${st.id}:${val}`} compact label={val} ctx={ctx} word={word}
+          tagWord={(st, val, _label, word) => <ForPats key={`${st.id}:${val}`} compact label={`This ${isMode(val) ? 'mode' : 'scale'} is a tool for`} ctx={ctx} word={word}
             thing={{ name: `${st.name} · ${val}`, link: { name: 'stimFull', id: `${st.id}:${val}` } }} />}
           variantNames={(st, val) => forNames(ctx, { name: `${st.name} · ${val}`, link: { name: 'stimFull', id: `${st.id}:${val}` } })}
-          tagSong={(song) => <ForPats key={song.id} compact label="for" ctx={ctx} thing={{ name: `Birdsong · ${song.name}`, link: { name: 'stimFull', id: `drops:song:${song.id}` } }} />}
+          tagSong={(song) => <ForPats key={song.id} compact label="This Birdsong melody is a tool for" ctx={ctx} thing={{ name: `Birdsong · ${song.name}`, link: { name: 'stimFull', id: `drops:song:${song.id}` } }} />}
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
           go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
       case 'senses': return <SensoryPage ctx={ctx} data={data} />
