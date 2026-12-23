@@ -73,6 +73,7 @@ export function sensoryFrom(old: { sense: string; name: string; pref?: 'like' | 
 
 // ---------- Values ----------
 
+/** The value cards, in the order they come up. The first 24 were the whole deck before the four-step sort. */
 export const VALUE_CARDS: [string, string][] = [
   ['Curiosity', 'Learning, exploring'], ['Kindness', 'Toward others and myself'], ['Creativity', 'Making things'],
   ['Connection', 'Being close to people'], ['Rest', 'Recovery without guilt'], ['Honesty', 'Being true'],
@@ -82,11 +83,33 @@ export const VALUE_CARDS: [string, string][] = [
   ['Growth', 'Getting better at things'], ['Peace', 'Quiet and calm'], ['Beauty', 'Noticing lovely things'],
   ['Justice', 'Standing up for what is right'], ['Loyalty', 'Sticking with my people'], ['Humor', 'Laughing'],
   ['Self-respect', 'Treating myself well'], ['Contribution', 'Helping out'], ['Authenticity', 'Being myself'],
+  ['Acceptance', 'Taking people as they are'], ['Accuracy', 'Getting things right'], ['Achievement', 'Getting things done'],
+  ['Caring', 'Looking after others'], ['Challenge', 'Stretching myself'], ['Comfort', 'Feeling at ease'],
+  ['Commitment', 'Keeping my word'], ['Community', 'People around me'], ['Compassion', 'Feeling for others'],
+  ['Cooperation', 'Working together'], ['Dependability', 'People can count on me'], ['Duty', 'Doing my part'],
+  ['Ease', 'Life not being a struggle'], ['Faith', 'What I believe in'], ['Family', 'My people at home'],
+  ['Fitness', 'Moving my body'], ['Flexibility', 'Rolling with changes'], ['Forgiveness', 'Letting go of hurt'],
+  ['Freedom', 'Choosing for myself'], ['Friendship', 'Close friends'], ['Generosity', 'Giving freely'],
+  ['Gratitude', 'Noticing the good'], ['Home', 'A place that feels mine'], ['Hope', 'Looking forward'],
+  ['Influence', 'Having a say'], ['Knowledge', 'Knowing things deeply'], ['Love', 'Loving and being loved'],
+  ['Meaningful work', 'Work that matters to me'], ['Mindfulness', 'Being here now'], ['Moderation', 'Not too much'],
+  ['Money', 'Having enough'], ['Openness', 'Room for new ideas'], ['Passion', 'Caring deeply about things'],
+  ['Patience', 'Waiting calmly'], ['Pets', 'Animals in my life'], ['Purpose', 'A reason to get up'],
+  ['Reason', 'Thinking things through'], ['Recognition', 'Being seen for what I do'], ['Respect', 'Treating others well'],
+  ['Responsibility', 'Owning my choices'], ['Romance', 'Love and closeness'], ['Routine', 'Knowing what comes next'],
+  ['Safety', 'Feeling secure'], ['Self-acceptance', 'Liking myself as I am'], ['Self-control', 'Choosing what I do'],
+  ['Self-expression', 'Showing who I am'], ['Simplicity', 'Less is more'], ['Skill', 'Being good at something'],
+  ['Solitude', 'Time alone'], ['Special interests', 'Diving deep into what I love'], ['Spirituality', 'Something bigger than me'],
+  ['Stability', 'A life that stays steady'], ['Tradition', 'Old ways that matter'], ['Wisdom', 'Seeing what matters'],
 ]
 export type Sort = 'very' | 'some' | 'not'
 /** x and y place the value's dot on the bullseye, from -1 to 1 (0, 0 is the center). */
-export interface MyValue { name: string; looks?: string; step?: string; /** Feelings that go with it, by feeling key. */ feelings?: string[]; x?: number; y?: number }
-export interface Values { sort: Record<string, Sort>; mine: MyValue[] }
+export interface MyValue { name: string; why?: string; looks?: string; now?: string; step?: string; /** Feelings that go with it, by feeling key. */ feelings?: string[]; x?: number; y?: number }
+/**
+ * sort: each card's pile. mine: what My values shows; after the four-step sort, the top five in order
+ * first. ten: the top ten picked in step 2. five: the top five in order from step 3.
+ */
+export interface Values { sort: Record<string, Sort>; mine: MyValue[]; ten?: string[]; five?: string[] }
 
 // ---------- Practice Exercises ----------
 

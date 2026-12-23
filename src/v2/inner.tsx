@@ -33,18 +33,23 @@ export function ValuesPage({ ctx }: { ctx: Ctx }) {
     <Page section="values" title="My values" onBack={back}
       footer={<><FootBtn onClick={() => go({ name: 'valueSort' })}>Sort</FootBtn>{v.mine.length > 0 && <FootBtn onClick={() => go({ name: 'bullseye' })}>Bullseye</FootBtn>}<FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>}>
       {!v.mine.length && <EmptyStart onClick={() => go({ name: 'valueSort' })}>Sort my values</EmptyStart>}
-      {v.mine.map((m) => (
+      {v.mine.map((m) => {
+        const rank = (v.five ?? []).indexOf(m.name) + 1
+        return (
         <Fragment key={m.name}>
-          <Bar onClick={() => setOpen(m.name)} right={<span class="bar-small">Edit</span>}>{m.name.toUpperCase()}</Bar>
+          <Bar onClick={() => setOpen(m.name)} right={<span class="bar-small">Edit</span>}>{rank ? `${rank} · ` : ''}{m.name.toUpperCase()}</Bar>
           <Stripes cols={1} blocks={[
+            m.why ? [<div class="row value-line" key="w"><Hold text={m.why} class="row-main"><span class="row-name"><small>Why it matters:</small> {m.why}</span></Hold></div>] : [],
             [<div class="row value-line" key="l"><Hold text={m.looks || m.name} class="row-main"><span class="row-name"><small>Looks like:</small> {m.looks}</span></Hold></div>],
+            m.now ? [<div class="row value-line" key="n"><Hold text={m.now} class="row-main"><span class="row-name"><small>Living it now:</small> {m.now}</span></Hold></div>] : [],
             [<div class="row value-line" key="s"><Hold text={m.step || m.name} class="row-main"><span class="row-name"><small>Small step:</small> {m.step}</span></Hold></div>],
             [<div class="value-line value-feels" key="f"><small>Feelings:</small>
               {(m.feelings ?? []).map((k) => <Hold key={k} text={feelWord(k)} class="value-feel" onTap={() => openFeel(ctx, k)}><FeelDot k={k} />{feelWord(k)}</Hold>)}
               <button class="link" aria-label={`Feelings for ${m.name}`} onClick={() => setFeeling(m.name)}>{m.feelings?.length ? 'Change' : '+ Add'}</button></div>],
           ]} />
         </Fragment>
-      ))}
+        )
+      })}
       {feelFor && <FeelPanel title={`${feelFor.name} · feelings`} r={r} chosen={feelFor.feelings ?? []} onClose={() => setFeeling(null)}
         onToggle={(k, on) => set(setValueFeel(r, feelFor.name, k, on))} />}
       {cur && <ValuePanel value={cur} onClose={() => setOpen(null)}
@@ -59,13 +64,19 @@ export function ValuesPage({ ctx }: { ctx: Ctx }) {
 }
 
 function ValuePanel({ value, onSave, onRemove, onClose }: { value: MyValue; onSave: (v: MyValue) => void; onRemove: () => void; onClose: () => void }) {
+  const [why, setWhy] = useState(value.why ?? '')
   const [looks, setLooks] = useState(value.looks ?? '')
+  const [now, setNow] = useState(value.now ?? '')
   const [step, setStep] = useState(value.step ?? '')
   return (
     <Panel title={value.name} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); onSave({ ...value, looks: looks.trim() || undefined, step: step.trim() || undefined }) }}>
+      <form onSubmit={(e) => { e.preventDefault(); onSave({ ...value, why: why.trim() || undefined, looks: looks.trim() || undefined, now: now.trim() || undefined, step: step.trim() || undefined }) }}>
+        <div class="panel-label">Why it matters</div>
+        <input class="field" value={why} onInput={(e) => setWhy(e.currentTarget.value)} aria-label="Why it matters" />
         <div class="panel-label">Looks like</div>
         <input class="field" value={looks} onInput={(e) => setLooks(e.currentTarget.value)} aria-label="Looks like" />
+        <div class="panel-label">How I'm living it now</div>
+        <input class="field" value={now} onInput={(e) => setNow(e.currentTarget.value)} aria-label="How I'm living it now" />
         <div class="panel-label">Small step</div>
         <input class="field" value={step} onInput={(e) => setStep(e.currentTarget.value)} aria-label="Small step" />
         <button class="btn-solid wide">Save</button>
@@ -75,38 +86,262 @@ function ValuePanel({ value, onSave, onRemove, onClose }: { value: MyValue; onSa
   )
 }
 
-/** One card at a time: Very important, Somewhat, Not for me. Very important ones join My values. */
-export function ValueSort({ ctx }: { ctx: Ctx }) {
-  const { r, set, back } = ctx
-  const v = valuesOf(ctx)
-  const [again, setAgain] = useState(false)
-  const cards = VALUE_CARDS.filter(([n]) => again || !v.sort[n])
-  const [i, setI] = useState(0)
-  const card = cards[i]
-  const pick = (k: Sort) => {
-    const [n] = card
-    const has = v.mine.some((x) => x.name === n)
-    const mine = k === 'very' ? (has ? v.mine : [...v.mine, { name: n }]) : v.mine.filter((x) => x.name !== n || x.looks || x.step || x.feelings?.length)
-    set({ ...r, values: { sort: { ...v.sort, [n]: k }, mine } })
-    setI(i + 1)
-  }
-  const very = v.mine.length
+type SortStep = 'sort' | 'review' | 'ten' | 'five' | 'why'
+const STEP_NO: Record<SortStep, string> = { sort: '1 of 4 · Sort', review: '1 of 4 · Review', ten: '2 of 4', five: '3 of 4', why: '4 of 4' }
+const PILES: [Sort, string][] = [['very', 'Very important'], ['some', 'Somewhat'], ['not', 'Not for me']]
+
+/** Every card: the built-in values, then my own (any sorted or kept name that isn't built in). */
+export const valueDeck = (v: Values): [string, string][] => {
+  const known = new Set(VALUE_CARDS.map(([n]) => n))
+  const own = [...new Set([...Object.keys(v.sort), ...v.mine.map((m) => m.name)])].filter((n) => !known.has(n))
+  return [...VALUE_CARDS, ...own.map((n): [string, string] => [n, ''])]
+}
+
+/** A value with anything written on it (or placed on the bullseye) is kept in My values. */
+const hasNotes = (m: MyValue) => !!(m.why || m.looks || m.now || m.step || m.feelings?.length || m.x !== undefined)
+
+/** After step 3: My values is the top five in order, then any other value I'd written on. */
+export const mineAfterFive = (v: Values, five: string[]): MyValue[] => [
+  ...five.map((n) => v.mine.find((m) => m.name === n) ?? { name: n }),
+  ...v.mine.filter((m) => !five.includes(m.name) && hasNotes(m)),
+]
+
+/** The card on top of the deck. Swipe right for Very, left for Not for me, up for Somewhat. */
+function SwipeCard({ name, meaning, onPick, fly }: { name: string; meaning: string; onPick: (k: Sort) => void; fly: Sort | null }) {
+  const [d, setD] = useState<{ x: number; y: number } | null>(null)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const [gone, setGone] = useState<Sort | null>(null)
+  const toward = (x: number, y: number): Sort | null => x > 90 ? 'very' : x < -90 ? 'not' : y < -80 ? 'some' : null
+  const go = (k: Sort) => { setGone(k); window.setTimeout(() => onPick(k), 180) }
+  useEffect(() => { if (fly && !gone) go(fly) }, [fly])
+  const out = gone ?? null
+  const tx = out === 'very' ? 500 : out === 'not' ? -500 : d?.x ?? 0
+  const ty = out === 'some' ? -600 : d?.y ?? 0
+  const near = d ? toward(d.x, d.y) : null
   return (
-    <Page section="values" title="Values sort" onBack={back}
-      footer={card ? <FootBtn quiet onClick={back}>Done</FootBtn> : <FootBtn onClick={back}>My values</FootBtn>}>
-      {card ? <>
-        <Hold text={card[0]} class="value-card"><span>{card[0]}</span><small>{card[1]}</small></Hold>
-        <div class="value-btns">
-          <button class="big-btn" onClick={() => pick('very')}>Very important</button>
-          <button class="big-btn" onClick={() => pick('some')}>Somewhat</button>
-          <button class="big-btn" onClick={() => pick('not')}>Not for me</button>
+    <div class="swipe-area">
+      <div class={`swipe-hint up${near === 'some' ? ' on' : ''}`}>↑ Somewhat</div>
+      <div class={`swipe-hint left${near === 'not' ? ' on' : ''}`}>← Not for me</div>
+      <div class={`swipe-hint right${near === 'very' ? ' on' : ''}`}>Very →</div>
+      <div class={`swipe-card${d ? ' dragging' : ''}`} style={`transform: translate(${tx}px, ${ty}px) rotate(${tx / 18}deg)`}
+        onPointerDown={(e) => { if (gone) return; start.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId) }}
+        onPointerMove={(e) => { if (start.current) setD({ x: e.clientX - start.current.x, y: e.clientY - start.current.y }) }}
+        onPointerUp={() => {
+          const k = d ? toward(d.x, d.y) : null
+          start.current = null
+          setD(null)
+          if (k) go(k)
+        }}
+        onPointerCancel={() => { start.current = null; setD(null) }}>
+        <Hold text={name} class="value-card"><span>{name}</span>{meaning && <small>{meaning}</small>}</Hold>
+      </div>
+    </div>
+  )
+}
+
+/** Four steps: sort every card, pick ten, put five in order, then say why each matters. */
+export function ValueSort({ ctx }: { ctx: Ctx }) {
+  const { r, set, back, go } = ctx
+  const v = valuesOf(ctx)
+  const deck = valueDeck(v)
+  const left = deck.filter(([n]) => !v.sort[n])
+  const pile = (k: Sort) => deck.map(([n]) => n).filter((n) => v.sort[n] === k)
+  const very = pile('very')
+  const [step, setStep] = useState<SortStep>(left.length ? 'sort' : 'review')
+  const [undo, setUndo] = useState<string[]>([])
+  const [fly, setFly] = useState<Sort | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [open, setOpen] = useState<Sort[]>(['very'])
+  const [ten, setTen] = useState<string[]>(() => {
+    const kept = (v.ten ?? []).filter((n) => very.includes(n))
+    return kept.length ? kept : very.length <= 10 ? very : []
+  })
+  const tenNow = ten.filter((n) => very.includes(n))
+  const [five, setFive] = useState<string[]>(() => (v.five ?? []).filter((n) => tenNow.includes(n)))
+  const [at, setAt] = useState(0)
+  const [drafts, setDrafts] = useState<Record<string, Partial<MyValue>>>({})
+  const save = (next: Partial<Values>, msg?: string) => set({ ...r, values: { ...v, ...next } }, msg)
+  const toStep = (s: SortStep) => { setStep(s); window.scrollTo(0, 0) }
+
+  const card = left[0]
+  const pick = (k: Sort) => {
+    save({ sort: { ...v.sort, [card[0]]: k } })
+    setUndo([...undo, card[0]])
+    setFly(null)
+  }
+  const unpick = () => {
+    const n = undo[undo.length - 1]
+    const { [n]: _, ...sort } = v.sort
+    save({ sort })
+    setUndo(undo.slice(0, -1))
+  }
+  const sub = (extra?: string) => <div class="pg-sub">Step {STEP_NO[step]}{extra ? ` · ${extra}` : ''}</div>
+  const addPanel = adding && <AddPanel title="Add my own value" onClose={() => setAdding(false)} onAdd={(name) => {
+    const have = deck.find(([n]) => n.toLowerCase() === name.toLowerCase())
+    save({ sort: { ...v.sort, [have?.[0] ?? name]: 'very' } })
+    setAdding(false)
+  }} />
+
+  if (step === 'sort') {
+    const sorted = deck.length - left.length
+    return (
+      <Page section="values" title="Values sort" onBack={back} sub={sub()}
+        footer={<><FootBtn onClick={() => setAdding(true)}>Add my own</FootBtn><FootBtn onClick={() => toStep('review')}>Review</FootBtn></>}>
+        {card ? <>
+          <SwipeCard key={card[0]} name={card[0]} meaning={card[1]} onPick={pick} fly={fly} />
+          <div class="swipe-btns">
+            <button class="big-btn" onClick={() => setFly('not')}>Not</button>
+            <button class="big-btn" onClick={() => setFly('some')}>Somewhat</button>
+            <button class="big-btn" onClick={() => setFly('very')}>Very</button>
+          </div>
+          <div class="value-count">{sorted + 1} of {deck.length} · {very.length} very</div>
+          {undo.length > 0 && <button class="link value-undo" onClick={unpick}>↶ Undo</button>}
+        </> : <>
+          <div class="value-card done"><span>All sorted!</span><small>{very.length} very important</small></div>
+          <div class="value-btns"><button class="big-btn" onClick={() => toStep('review')}>Review my piles</button></div>
+          {undo.length > 0 && <button class="link value-undo" onClick={unpick}>↶ Undo</button>}
+        </>}
+        {addPanel}
+      </Page>
+    )
+  }
+
+  if (step === 'review') return (
+    <Page section="values" title="Values sort" onBack={back} sub={sub()}
+      footer={<><FootBtn onClick={() => left.length ? toStep('sort') : back()}>Back</FootBtn><FootBtn onClick={() => setAdding(true)}>Add my own</FootBtn><FootBtn onClick={() => toStep('ten')}>Next</FootBtn></>}>
+      {left.length > 0 && <button class="link value-left" onClick={() => toStep('sort')}>{left.length} left to sort · Keep sorting</button>}
+      {PILES.map(([k, label]) => {
+        const names = pile(k)
+        const isOpen = open.includes(k)
+        return (
+          <Fragment key={k}>
+            <Bar onClick={() => setOpen(isOpen ? open.filter((x) => x !== k) : [...open, k])} right={<span class="bar-small">{names.length} {isOpen ? '▾' : '▸'}</span>}>{label.toUpperCase()}</Bar>
+            {isOpen && <Stripes cols={1} blocks={names.map((n) => [
+              <div class="row" key={n}>
+                <Hold text={n} class="row-main"><span class="row-name">{n}</span></Hold>
+                <span class="row-pick">
+                  <select class="quiet-select" value={k} aria-label={`Pile for ${n}`} onChange={(e) => save({ sort: { ...v.sort, [n]: e.currentTarget.value as Sort } })}>
+                    {PILES.map(([p, l]) => <option key={p} value={p}>{p === 'very' ? 'Very' : l}</option>)}
+                  </select>
+                </span>
+              </div>,
+            ])} />}
+          </Fragment>
+        )
+      })}
+      <button class="plain-delete value-restart" onClick={() => {
+        save({ sort: {}, ten: undefined, five: undefined }, 'Sort started over')
+        setUndo([]); setTen([]); setFive([]); toStep('sort')
+      }}>Start over</button>
+      {addPanel}
+    </Page>
+  )
+
+  if (step === 'ten') {
+    const full = tenNow.length >= 10
+    return (
+      <Page section="values" title="My top ten" onBack={back} sub={sub(`${tenNow.length} of 10 picked`)}
+        footer={<><FootBtn onClick={() => toStep('review')}>Back</FootBtn><FootBtn onClick={() => {
+          if (!tenNow.length) return
+          save({ ten: tenNow })
+          setFive(five.filter((n) => tenNow.includes(n)).length ? five.filter((n) => tenNow.includes(n)) : tenNow.length <= 5 ? tenNow : [])
+          toStep('five')
+        }}>Next</FootBtn></>}>
+        {!very.length ? <div class="value-count">Nothing in Very important yet.</div> : (
+          <div class="plain">
+            {very.map((n) => {
+              const on = tenNow.includes(n)
+              return <label class={`row check${!on && full ? ' off' : ''}`} key={n}>
+                <input type="checkbox" checked={on} disabled={!on && full} onChange={() => setTen(on ? tenNow.filter((x) => x !== n) : [...tenNow, n])} />
+                <span>{n}</span>
+              </label>
+            })}
+          </div>
+        )}
+      </Page>
+    )
+  }
+
+  if (step === 'five') return (
+    <Page section="values" title="My top five" onBack={back} sub={sub(five.length < 5 && tenNow.length > five.length ? `Pick ${Math.min(5, tenNow.length) - five.length} more` : 'Drag to order')}
+      footer={<><FootBtn onClick={() => toStep('ten')}>Back</FootBtn><FootBtn onClick={() => {
+        if (!five.length) return
+        save({ five, mine: mineAfterFive(v, five) }, 'My values updated')
+        setAt(0)
+        toStep('why')
+      }}>Next</FootBtn></>}>
+      <RankList items={five} onChange={setFive} />
+      {tenNow.length > five.length && <>
+        <Bar>{five.length ? `THE OTHER ${tenNow.length - five.length}` : 'PICK FIVE'}</Bar>
+        <div class="plain">
+          {tenNow.filter((n) => !five.includes(n)).map((n) => (
+            <label class={`row check${five.length >= 5 ? ' off' : ''}`} key={n}>
+              <input type="checkbox" checked={false} disabled={five.length >= 5} onChange={() => setFive([...five, n])} />
+              <span>{n}</span>
+            </label>
+          ))}
         </div>
-        <div class="value-count">{i + 1} of {cards.length}</div>
-      </> : <>
-        <div class="value-card done"><span>Done!</span><small>{very} very important</small></div>
-        <div class="value-btns"><button class="big-btn" onClick={() => { setAgain(true); setI(0) }}>Sort again</button></div>
       </>}
     </Page>
+  )
+
+  // step === 'why'
+  const names = v.five ?? five
+  const n = names[at]
+  const m = { ...(v.mine.find((x) => x.name === n) ?? { name: n }), ...drafts[n] }
+  const edit = (k: 'why' | 'looks' | 'now' | 'step', val: string) => setDrafts({ ...drafts, [n]: { ...drafts[n], [k]: val } })
+  const keep = () => {
+    const x: MyValue = { ...m, why: m.why?.trim() || undefined, looks: m.looks?.trim() || undefined, now: m.now?.trim() || undefined, step: m.step?.trim() || undefined }
+    save({ mine: v.mine.some((y) => y.name === n) ? v.mine.map((y) => y.name === n ? x : y) : [...v.mine, x] })
+  }
+  const last = at === names.length - 1
+  const field = (k: 'why' | 'looks' | 'now' | 'step', label: string) => <>
+    <div class="panel-label">{label}</div>
+    <input class="field" value={m[k] ?? ''} onInput={(e) => edit(k, e.currentTarget.value)} aria-label={label} />
+  </>
+  return (
+    <Page section="values" title="My top five" onBack={back} sub={sub(`${at + 1} of ${names.length}`)}
+      footer={<><FootBtn onClick={() => { keep(); if (at) setAt(at - 1); else toStep('five') }}>Back</FootBtn>
+        <FootBtn onClick={() => { keep(); if (last) go({ name: 'values' }); else { setAt(at + 1); window.scrollTo(0, 0) } }}>{last ? 'Done' : 'Next value'}</FootBtn></>}>
+      <Bar>{at + 1} · {n.toUpperCase()}</Bar>
+      <div class="why-form">
+        {field('why', 'Why it matters')}
+        {field('looks', 'Looks like')}
+        {field('now', "How I'm living it now")}
+        {field('step', 'Small step')}
+      </div>
+    </Page>
+  )
+}
+
+/** The top five, numbered. Drag a row by its grip to move it; ✕ puts it back with the others. */
+function RankList({ items, onChange }: { items: string[]; onChange: (x: string[]) => void }) {
+  const list = useRef<HTMLDivElement>(null)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const move = (e: PointerEvent) => {
+    if (!dragging || !list.current) return
+    const rows = [...list.current.children] as HTMLElement[]
+    const to = rows.findIndex((el) => { const b = el.getBoundingClientRect(); return e.clientY < b.top + b.height / 2 })
+    const from = items.indexOf(dragging)
+    const target = to === -1 ? items.length - 1 : to > from ? to - 1 : to
+    if (target === from) return
+    const next = items.filter((x) => x !== dragging)
+    next.splice(target, 0, dragging)
+    onChange(next)
+  }
+  return (
+    <div class="plain rank-list" ref={list}>
+      {items.map((n, i) => (
+        <div class={`row rank-row${i % 2 === 0 ? ' on' : ''}${dragging === n ? ' dragging' : ''}`} key={n}>
+          <span class="rank-num">{i + 1}</span>
+          <Hold text={n} class="row-main"><span class="row-name">{n}</span></Hold>
+          <button class="x" aria-label={`Take ${n} out of the top five`} onClick={() => onChange(items.filter((x) => x !== n))}>✕</button>
+          <span class="rank-grip" aria-label={`Drag ${n}`}
+            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDragging(n) }}
+            onPointerMove={move} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)}>⋮⋮</span>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -481,7 +716,7 @@ function ValuePick({ ctx, k, onClose }: { ctx: Ctx; k: string; onClose: () => vo
     const n = name.trim()
     if (!n) return
     const have = v.mine.find((x) => x.name.toLowerCase() === n.toLowerCase())
-    const r2 = have ? r : { ...r, values: { sort: { ...v.sort, [n]: 'very' as Sort }, mine: [...v.mine, { name: n }] } }
+    const r2 = have ? r : { ...r, values: { ...v, sort: { ...v.sort, [n]: 'very' as Sort }, mine: [...v.mine, { name: n }] } }
     set(setValueFeel(r2, have?.name ?? n, k, true))
     setName('')
   }
