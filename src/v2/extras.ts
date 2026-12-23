@@ -84,7 +84,7 @@ export const VALUE_CARDS: [string, string][] = [
 ]
 export type Sort = 'very' | 'some' | 'not'
 /** x and y place the value's dot on the bullseye, from -1 to 1 (0, 0 is the center). */
-export interface MyValue { name: string; looks?: string; step?: string; x?: number; y?: number }
+export interface MyValue { name: string; looks?: string; step?: string; /** Feelings that go with it, by feeling key. */ feelings?: string[]; x?: number; y?: number }
 export interface Values { sort: Record<string, Sort>; mine: MyValue[] }
 
 // ---------- Practice Exercises ----------
