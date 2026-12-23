@@ -98,9 +98,8 @@ function osc(a: BaseAudioContext, type: OscillatorType, f: number, t: number, le
 /** Plays one note of an instrument at audio time t. */
 /** What a held note needs: when to let go (audio time). Taps let go right away and ring out on their own. */
 export interface Held { release: (at: number) => void }
-/** Instruments you can't hold a tone on (struck ones) roll instead: they strike again every ROLL seconds while held. */
-export const ROLLS = new Set(['drop', 'wood'])
-export const ROLL = 0.14
+/** Struck instruments can't hold a tone: holding one plays it once, just like a tap. */
+export const STRUCK = new Set(['drop', 'wood'])
 
 /** One strike of a struck instrument at audio time t. soft is the volume (1 = a normal tap). */
 function strike(v: Voices, inst: string, f: number, t: number, soft = 1) {
@@ -121,11 +120,11 @@ function strike(v: Voices, inst: string, f: number, t: number, soft = 1) {
 
 /**
  * Starts a note at audio time t that keeps sounding until release(at). Bell and flute hold their tone;
- * struck instruments just strike once here (the caller rolls them while held).
+ * struck instruments just strike once.
  */
 export function start(v: Voices, inst: string, f: number, t: number): Held {
   const { a, out } = v
-  if (ROLLS.has(inst)) { strike(v, inst, f, t); return { release: () => {} } }
+  if (STRUCK.has(inst)) { strike(v, inst, f, t); return { release: () => {} } }
   const g = a.createGain(), stops: OscillatorNode[] = []
   g.connect(out)
   if (inst === 'bell') {
@@ -158,15 +157,10 @@ export function start(v: Voices, inst: string, f: number, t: number): Held {
   return { release: (at) => { const r = Math.max(at, t + 0.3); g.gain.cancelScheduledValues(r); g.gain.setTargetAtTime(0, r, 0.3); stops.forEach((x) => x.stop(r + 2.5)) } }
 }
 
-/** Plays a note at audio time t, held for dur seconds (0 = a tap). Struck instruments roll while held. */
+/** Plays a note at audio time t, held for dur seconds (0 = a tap). Struck instruments play once either way. */
 export function note(v: Voices, inst: string, f: number, t: number, dur = 0) {
-  const h = start(v, inst, f, t)
-  if (ROLLS.has(inst)) for (let r = t + ROLL; r < t + dur; r += ROLL) strike(v, inst, f, r, 0.7)
-  h.release(t + dur)
+  start(v, inst, f, t).release(t + dur)
 }
-
-/** One roll strike, for a struck instrument being held down right now. */
-export const rollStrike = (v: Voices, inst: string, f: number, t: number) => strike(v, inst, f, t, 0.7)
 
 /* ---------- the stim ---------- */
 
@@ -241,7 +235,7 @@ export const drops: Stim = {
     /** Notes waiting to be heard, so the bird lights up exactly when its note sounds. */
     let pending: { bird: number; inst: number; at: number; dur: number }[] = []
     /** The note being held down right now. */
-    let hold: { n: Note; h: Held; from: number; roll: number } | null = null
+    let hold: { n: Note; h: Held; from: number } | null = null
     if (tile) [[4, 0], [8, 1], [11, 2], [14, 3], [6, 1]].forEach(([b, i], k) => notes.push({ bird: b, inst: i, dur: 0, next: k * 0.7 }))
 
     // where things go
@@ -271,7 +265,7 @@ export const drops: Stim = {
       if (!hold || !v) return
       const now = v.a.currentTime, L = num(o(), 'Loop') || 6
       const held = now - hold.from
-      hold.n.dur = held < 0.3 ? 0 : Math.min(held, L * 0.9)
+      hold.n.dur = held < 0.3 || STRUCK.has(INSTRUMENTS[hold.n.inst].id) ? 0 : Math.min(held, L * 0.9)
       hold.h.release(now)
       birds[hold.n.bird].until = now + 0.2
       hold = null
@@ -287,9 +281,7 @@ export const drops: Stim = {
           // every note comes round again each loop; schedule a little ahead on the audio clock so it lands on time
           const now = v.a.currentTime
           if (hold) {
-            const f = freqOf(STEPS[hold.n.bird], scale)
-            if (ROLLS.has(INSTRUMENTS[hold.n.inst].id)) while (hold.roll <= now + 0.05) { rollStrike(v, INSTRUMENTS[hold.n.inst].id, f, hold.roll); hold.roll += ROLL }
-            birds[hold.n.bird].lit = 1; birds[hold.n.bird].until = now + 0.2
+            if (!STRUCK.has(INSTRUMENTS[hold.n.inst].id)) { birds[hold.n.bird].lit = 1; birds[hold.n.bird].until = now + 0.2 }
             if (now - hold.from > L * 0.9) letGo()
           }
           for (const n of notes) {
@@ -407,7 +399,7 @@ export const drops: Stim = {
         const n: Note = { bird: best, inst, dur: 0, next: now + L }
         notes.push(n)
         birds[best].inst = inst; birds[best].lit = 1
-        hold = { n, h: start(s, INSTRUMENTS[inst].id, freqOf(STEPS[best], scale), now), from: now, roll: now + ROLL }
+        hold = { n, h: start(s, INSTRUMENTS[inst].id, freqOf(STEPS[best], scale), now), from: now }
       },
       up() { letGo() },
     }
