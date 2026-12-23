@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'preact/hooks'
 
-export type SoundId = 'noise' | 'ocean' | 'fan' | 'heartbeat' | 'binaural' | 'rain' | 'fire' | 'purr'
+export type SoundId = 'noise' | 'ocean' | 'fan' | 'heartbeat' | 'binaural' | 'rain' | 'fire' | 'purr' | 'birdsong'
 
 /** credit: title, author, licence and source page of a real recording (they're all CC BY or CC BY-SA, adapted with fades and a loop). */
 export interface SoundInfo { id: SoundId; name: string; file?: string; credit?: { title: string; by: string; lic: string; url: string } }
@@ -49,11 +49,21 @@ interface Live { gain: GainNode; stop: () => void; update?: () => void }
 const live = new Map<SoundId, Live>()
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((f) => f())
+/** Tells the ♪ button and panel something changed (a sound from elsewhere, like Birdsong's loop, changed its name). */
+export const soundChanged = () => emit()
+
+/**
+ * A sound made somewhere else in the app (Birdsong's loop) that plays app-wide like the others:
+ * it shows under ♪, can be stopped from there, and has its own volume. It isn't on the Listen list.
+ */
+interface Extra { name: () => string; start: (a: AudioContext, out: GainNode) => Live }
+const extras = new Map<SoundId, Extra>()
+export function defineSound(id: SoundId, x: Extra) { extras.set(id, x) }
 
 /** The heartbeat's current rate and how far its ease-down has gone (0 to 1), for the pulsing dot. */
 export const heartState = { bpm: 72, start: 72, beat: 0, reached: false }
 
-export const volOf = (id: SoundId) => settings.vol[id] ?? (id === 'fire' ? 0.9 : 0.6)
+export const volOf = (id: SoundId) => settings.vol[id] ?? (id === 'fire' ? 0.9 : id === 'birdsong' ? 1 : 0.6)
 export const getSettings = () => settings
 export const playing = () => [...live.keys()]
 export const isPlaying = (id: SoundId) => live.has(id)
@@ -206,7 +216,8 @@ export function play(id: SoundId) {
   if (live.has(id)) return
   const a = ctx()
   const out = a.createGain(); out.gain.value = volOf(id); out.connect(a.destination)
-  const l = id === 'noise' ? startNoise(a, out) : id === 'ocean' ? startOcean(a, out) : id === 'fan' ? startFan(a, out)
+  const x = extras.get(id)
+  const l = x ? x.start(a, out) : id === 'noise' ? startNoise(a, out) : id === 'ocean' ? startOcean(a, out) : id === 'fan' ? startFan(a, out)
     : id === 'heartbeat' ? startHeart(a, out) : id === 'binaural' ? startBinaural(a, out) : startFile(a, out, id)
   live.set(id, l)
   emit()
@@ -235,7 +246,7 @@ export function stop(id: SoundId) {
 export const toggle = (id: SoundId) => (live.has(id) ? stop(id) : play(id))
 export function stopAll() { [...live.keys()].forEach(stop) }
 
-export const nameOf = (id: SoundId) => (id === 'noise' ? noiseName(settings.noise.color) : SOUNDS.find((s) => s.id === id)?.name ?? id)
+export const nameOf = (id: SoundId) => (id === 'noise' ? noiseName(settings.noise.color) : extras.get(id)?.name() ?? SOUNDS.find((s) => s.id === id)?.name ?? id)
 
 /** Re-renders when anything about the sounds changes. */
 export function useSound() {

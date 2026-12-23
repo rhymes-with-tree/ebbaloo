@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { STIMS, type Opts, type Runner, type Stim } from './stims'
 import { Page } from './ui'
 import { HearList, SoundButton } from './sounds'
-import { Melodies, playSong, songsOf, type Song } from './melodies'
+import { Melodies, birdsongFrom, playSong, songsOf, type Song } from './melodies'
 import type { SoundId } from './sound'
 
 /** A canvas running one stim. Tiles run at low resolution; full screen uses the phone's pixels. */
@@ -24,10 +24,8 @@ function StimCanvas({ stim, opts, tile, onLabel, runnerRef }: {
     const size = () => {
       cv.width = Math.round(cv.clientWidth * dpr)
       cv.height = Math.round(cv.clientHeight * dpr)
-      // a resize starts the stim again: carry Birdsong's notes over
-      const kept = runner.current?.getNotes?.()
+      // a resize starts the stim again (Birdsong's loop lives on its own, so nothing is lost)
       runner.current = stim.make(cv.getContext('2d')!, cv.width, cv.height, () => optsRef.current, !!tile)
-      if (kept?.length) runner.current.setNotes?.(kept)
     }
     size()
     const ro = new ResizeObserver(() => { if (Math.abs(cv.width - cv.clientWidth * dpr) > 2 || Math.abs(cv.height - cv.clientHeight * dpr) > 2) size() })
@@ -89,8 +87,9 @@ export function StimFull({ id, saved, setOpts, go, close, extra, tagSong }: {
   const i = Math.max(0, STIMS.findIndex((s) => s.id === base))
   const stim = STIMS[i]
   const opts = optsFor(saved, stim)
+  if (stim.id === 'drops') birdsongFrom(opts, (o) => setOpts(stim.id, o))
   useEffect(() => {
-    if (variant === 'song') { const song = songsOf(opts).find((x) => x.id === songId); if (song) playSong(song, opts, (o) => setOpts(stim.id, o), running) }
+    if (variant === 'song') { const song = songsOf(opts).find((x) => x.id === songId); if (song) playSong(song, opts, (o) => setOpts(stim.id, o)) }
     else if (variant && stim.variant && opts[stim.variant] !== variant) setOpts(stim.id, { ...opts, [stim.variant]: variant })
   }, [id])
   const [panel, setPanel] = useState(false)
@@ -122,7 +121,7 @@ export function StimFull({ id, saved, setOpts, go, close, extra, tagSong }: {
       {panel && (
         <div class="stim-panel" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
           <div class="stim-panel-name">{stim.name}</div>
-          {stim.id === 'drops' && <Melodies opts={opts} live={running} save={(o) => setOpts(stim.id, o)} tag={tagSong} />}
+          {stim.id === 'drops' && <Melodies opts={opts} save={(o) => setOpts(stim.id, o)} tag={tagSong} />}
           {stim.options.map((op) => {
             const v = opts[op.key]
             if (op.kind === 'step') return (
