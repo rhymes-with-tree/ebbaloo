@@ -13,6 +13,8 @@ import { playable } from './playable'
 import { SOUNDS, type SoundId } from './sound'
 import { STIMS } from './stims'
 import { SoundButton } from './sounds'
+import { STONES, notYet, question } from './onboard'
+import { STONE_PAGE, StepCard, Stones } from './firstVisits'
 import { KIND_SECTION, SECTIONS, type SectionId } from './theme'
 import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtTime } from './ui'
 
@@ -181,18 +183,25 @@ function Motto({ r, set }: { r: Redesign; set: Ctx['set'] }) {
     </div>
 }
 
-export function Home({ go, r, set }: { go: (s: Screen) => void; r: Redesign; set: Ctx['set'] }) {
+export function Home({ ctx }: { ctx: Ctx }) {
+  const { go, r, set } = ctx
   const [editing, setEditing] = useState(false)
-  const hidden = r.hidden ?? []
-  const flip = (id: SectionId) => set({ ...r, hidden: hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id] })
+  const [reopen, setReopen] = useState<string | null>(null)
+  const own = r.hidden ?? []
+  // Parts a new person hasn't reached yet stay off Home (faded while editing) until their stone comes up.
+  const coming = notYet(r.onboard)
+  const hidden = [...own, ...coming]
+  const flip = (id: SectionId) => set({ ...r, hidden: own.includes(id) ? own.filter((x) => x !== id) : [...own, id] })
+  const stone = question(r.onboard) ?? (reopen ? STONES.find((s) => s.id === reopen && r.onboard && !r.onboard.done) ?? null : null)
   const tile = ({ id, go: to, two }: Tile, cls: string) => {
     const off = hidden.includes(id)
+    const later = coming.includes(id)
     return (
-      <button key={id} class={`tile ${cls}${off ? ' off' : ''}`} style={`--c:${SECTIONS[id].color}`} aria-pressed={editing ? !off : undefined}
-        aria-label={editing ? `${SECTIONS[id].name}: ${off ? 'hidden, tap to show' : 'shown, tap to hide'}` : undefined}
-        onClick={() => (editing ? flip(id) : go(to))}>
+      <button key={id} class={`tile ${cls}${off ? ' off' : ''}`} style={`--c:${SECTIONS[id].color}`} aria-pressed={editing && !later ? !off : undefined}
+        aria-label={editing ? `${SECTIONS[id].name}: ${later ? 'coming on a later visit' : off ? 'hidden, tap to show' : 'shown, tap to hide'}` : undefined}
+        onClick={() => (editing ? (later ? undefined : flip(id)) : go(to))}>
         {two ? SECTIONS[id].name.split(' ').map((w, i) => <span key={i}>{w}</span>) : SECTIONS[id].name}
-        {editing && <span class="tile-mark" aria-hidden="true">{off ? '+' : '✕'}</span>}
+        {editing && !later && <span class="tile-mark" aria-hidden="true">{off ? '+' : '✕'}</span>}
       </button>
     )
   }
@@ -208,6 +217,8 @@ export function Home({ go, r, set }: { go: (s: Screen) => void; r: Redesign; set
       <div class="home-top"><Motto r={r} set={set} />
         <SoundButton />
       </div>
+      {r.onboard && !r.onboard.done && !editing && <Stones ctx={ctx} onOpen={(s) => (s === STONES[r.onboard!.step] ? setReopen(s.id) : go(STONE_PAGE[s.id]))} />}
+      {stone && !editing && <StepCard key={stone.id} ctx={{ ...ctx, set: (r2, u) => { setReopen(null); set(r2, u) } }} stone={stone} />}
       {cluster([
         row([[{ id: 'scan', go: { name: 'list', kind: 'scan' } }, 'mid'], [{ id: 'triggers', go: { name: 'list', kind: 'trigger' } }, 'mid'], [{ id: 'symptoms', go: { name: 'list', kind: 'symptom' } }, 'mid']]),
         row([[{ id: 'patterns', go: { name: 'patterns' } }, 'mid full']]),
@@ -225,7 +236,8 @@ export function Home({ go, r, set }: { go: (s: Screen) => void; r: Redesign; set
       ])}
       <div class="home-end">
         {editing
-          ? <button class="home-backup" onClick={() => setEditing(false)}>Done</button>
+          ? <>{coming.length > 0 && <button class="home-backup" onClick={() => set({ ...r, onboard: { ...r.onboard!, step: STONES.length - 1, done: true } })}>Show all now</button>}
+            <button class="home-backup" onClick={() => setEditing(false)}>Done</button></>
           : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class="home-backup" onClick={() => go({ name: 'backup' })}>Backup</button></>}
       </div>
     </main>

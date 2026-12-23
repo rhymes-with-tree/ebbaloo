@@ -140,9 +140,16 @@ describe('example patterns', () => {
     const [r] = addPat(emptyRedesign(), 'Mine')
     expect(withExamples(r)).toBe(r)
   })
-  it('fresh data gets them through the one-time fixes', () => {
+  it('fresh data starts on the first-visit questions instead of getting every example', () => {
     const d = withRedesign(defaultData())
-    expect(d.redesign.pats.map((p) => p.name)).toEqual(['Migraines', 'Asthma', 'Psoriatic arthritis', 'Autistic shutdown'])
+    expect(d.redesign.pats).toEqual([])
+    expect(d.redesign.onboard).toEqual({ step: 0, day: '' })
     expect(withRedesign(d)).toBe(d)
+  })
+  it('adds only the examples picked, once each', async () => {
+    const { withExamples } = await import('./data')
+    const r = withExamples(emptyRedesign(), ['Asthma', 'Migraines'])
+    expect(r.pats.map((p) => p.name)).toEqual(['Migraines', 'Asthma'])
+    expect(withExamples(r, ['Asthma'])).toBe(r)
   })
 })

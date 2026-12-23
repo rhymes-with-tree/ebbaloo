@@ -1522,7 +1522,7 @@ function AddTracker({ onSave, onBack }: { onSave: (t: Tracker) => void; onBack: 
   )
 }
 
-export function Backup({ data, onImport, onBack, onSaved }: { data: Data; onImport: (d: Data) => void; onBack: () => void; onSaved: () => void }) {
+export function Backup({ data, onImport, onBack, onSaved, children }: { data: Data; onImport: (d: Data) => void; onBack: () => void; onSaved: () => void; children?: preact.ComponentChildren }) {
   const [err, setErr] = useState('')
   return (
     <main class="app">
@@ -1539,6 +1539,7 @@ export function Backup({ data, onImport, onBack, onSaved }: { data: Data; onImpo
       </label>
       <p class="muted">Restoring replaces what's on this device.</p>
       {err && <p role="alert">{err}</p>}
+      {children}
     </main>
   )
 }
