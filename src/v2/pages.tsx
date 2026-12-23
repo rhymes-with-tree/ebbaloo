@@ -101,7 +101,20 @@ function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
  * from there too (the same link as ticking it on the pattern). compact is one line, for the stim options panel.
  */
 
-export function ForPats({ ctx, thing, compact, label = 'For' }: { ctx: Ctx; thing: AppThing; compact?: boolean; label?: string }) {
+/** The patterns and feelings something is tagged for, by name (Birdsong shows a scale's beside its name). */
+export function forNames(ctx: Ctx, thing: AppThing): string[] {
+  const item = toolFor(ctx, thing)
+  return item ? [...ctx.r.pats.filter((p) => p.tools.includes(item.id)).map((p) => p.name), ...feelsOf(ctx.r, item).map(feelWord)] : []
+}
+
+/**
+ * The row that tags something for patterns or feelings. word adds a box at the top of its panel for a word of your own
+ * (Birdsong's mood word for a scale), shown first on the row.
+ */
+export function ForPats({ ctx, thing, compact, label = 'For', word }: {
+  ctx: Ctx; thing: AppThing; compact?: boolean; label?: string
+  word?: { value: string; set: (s: string) => void }
+}) {
   const { r, set } = ctx
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
@@ -120,6 +133,9 @@ export function ForPats({ ctx, thing, compact, label = 'For' }: { ctx: Ctx; thin
   }
   const panel = open && (
     <Panel title={`${thing.name} · for`} onClose={() => setOpen(false)}>
+      {word && <label class="for-word"><span>Your own word</span>
+        <input class="field" value={word.value} onInput={(e) => word.set(e.currentTarget.value)} aria-label="Your own word" />
+      </label>}
       <div class="panel-list">
         {r.pats.map((p) => {
           const on = pats.includes(p)
@@ -146,7 +162,7 @@ export function ForPats({ ctx, thing, compact, label = 'For' }: { ctx: Ctx; thin
   )
   if (compact) return <>
     <div class="sp-row"><span>{label}</span>
-      <button class="sp-for" onClick={() => setOpen(true)}>{[...pats.map((p) => p.name), ...feels.map(feelWord)].join(', ') || '+ Pattern or feeling'}</button>
+      <button class="sp-for" onClick={() => setOpen(true)}>{[...(word?.value.trim() ? [word.value.trim()] : []), ...pats.map((p) => p.name), ...feels.map(feelWord)].join(', ') || '+ Pattern or feeling'}</button>
     </div>
     {panel}
   </>

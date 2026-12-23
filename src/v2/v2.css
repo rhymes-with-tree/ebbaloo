@@ -502,3 +502,10 @@
 /* Birdsong's loop under ♪: a dimmed play dot until there are notes, and a small dropdown of saved melodies */
 .play-dot.off { display: inline-flex; align-items: center; justify-content: center; opacity: 0.35; cursor: default; }
 .snd-song { display: block; margin: 6px 0 0 48px; max-width: calc(100% - 48px); font: inherit; font-size: 15px; font-weight: 700; color: var(--c, #4E7A80); background: #fff; border: 2px solid var(--c, #4E7A80); border-radius: 10px; padding: 4px 8px; min-height: 36px; }
+/* a word of your own at the top of a For panel (Birdsong's word for a scale) */
+.for-word { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; font-weight: 700; }
+/* a panel opened from a stim's Options (For, a scale's word) covers the ‹ Close › buttons, so they step aside */
+.stim-full:has(.panel-wrap) .stim-nav { display: none; }
+/* "… is a tool for" rows: when the sentence and its button don't fit on one line, the button moves under it, on the right */
+.sp-row:has(> .sp-for) { flex-wrap: wrap; row-gap: 6px; }
+.sp-row > .sp-for { margin-left: auto; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

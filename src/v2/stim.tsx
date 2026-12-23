@@ -75,12 +75,19 @@ export function StimHome({ saved, open, openSound, back }: { saved?: Record<stri
 }
 
 /** One stim filling the screen. Swipe (Watch, except Spin) or ‹ › to go to the next one; Options opens and closes its settings. */
-export function StimFull({ id, saved, setOpts, go, close, extra, tagSong }: {
+export function StimFull({ id, saved, setOpts, go, close, extra, tagSong, tagWord, variantNames }: {
   id: string; saved?: Record<string, Opts>; setOpts: (id: string, o: Opts) => void; go: (id: string) => void; close: () => void
   /** Shown at the end of the Options panel (which patterns this stim is a tool for). */
   extra?: (stim: Stim) => ComponentChildren
   /** The For row for one saved Birdsong melody. */
   tagSong?: (song: Song) => ComponentChildren
+  /**
+   * The one row for a variant (Birdsong's scale): its own word plus the patterns and feelings it's for, from the app.
+   * Without it (the try-it page) the word is a plain box.
+   */
+  tagWord?: (stim: Stim, value: string, label: string, word: { value: string; set: (s: string) => void }) => ComponentChildren
+  /** What a variant is tagged for, shown beside its name in the dropdown. */
+  variantNames?: (stim: Stim, value: string) => string[]
 }) {
   // an id like drops:Lydian opens Birdsong set to that scale; drops:song:<id> plays a saved melody (both from tags)
   const [base, variant, songId] = id.split(':')
@@ -146,7 +153,11 @@ export function StimFull({ id, saved, setOpts, go, close, extra, tagSong }: {
             if (op.kind === 'pick') return (
               <label class="sp-row" key={op.key}><span>{op.label}</span>
                 <select class="sp-pick" value={String(v)} onChange={(e) => set(op.key, e.currentTarget.value)}>
-                  {op.choices.map((c) => <option key={c} value={c}>{op.labelOf?.(c, opts) ?? c}</option>)}
+                  {op.choices.map((c) => {
+                    // the scale's word, then what it's tagged for: Mixolydian · easygoing, Migraine
+                    const base = op.labelOf?.(c, opts) ?? c, more = (stim.variant === op.key && variantNames?.(stim, c)) || []
+                    return <option key={c} value={c}>{!more.length ? base : base === c ? `${c} · ${more.join(', ')}` : `${base}, ${more.join(', ')}`}</option>
+                  })}
                 </select>
               </label>
             )
@@ -154,6 +165,8 @@ export function StimFull({ id, saved, setOpts, go, close, extra, tagSong }: {
               const of = String(opts[op.of])
               let map: Record<string, string> = {}
               try { map = JSON.parse(String(v ?? '{}')) } catch { /* starts fresh */ }
+              const word = { value: map[of] ?? op.start(of), set: (s: string) => set(op.key, JSON.stringify({ ...map, [of]: s })) }
+              if (tagWord) return <div key={op.key}>{tagWord(stim, of, op.label, word)}</div>
               return (
                 <label class="sp-row" key={op.key}><span>{op.label}</span>
                   <input class="sp-name sp-word" value={map[of] ?? op.start(of)} aria-label={`${op.label} for ${of}`}
