@@ -21,6 +21,7 @@ import { STONES, notYet, question } from './onboard'
 import { STONE_PAGE, StepCard, Stones } from './firstVisits'
 import { KIND_SECTION, SECTIONS, type SectionId } from './theme'
 import { ToolTagPanel, tagNames, tagsOf } from './tags'
+import { SKILLS } from './skills'
 import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtTime } from './ui'
 
 export type Screen =
@@ -38,6 +39,7 @@ export type Screen =
   | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string } | { name: 'backup' }
   | { name: 'values' } | { name: 'valueSort' } | { name: 'bullseye' }
   | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' } | { name: 'feeling'; core: string; word: string } | { name: 'body' }
+  | { name: 'skills' } | { name: 'skill'; id: string }
   | { name: 'soon'; section: SectionId }
 
 export interface Ctx {
@@ -69,6 +71,7 @@ export function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
   const { r, app } = ctx
   return ([
     ['sensory', 'SENSORY · SEEK', app.sensory.items.filter((x) => x.side === 'seek').map((x) => ({ name: x.name, link: { name: 'sense', id: x.sense }, sense: x.id }))],
+    ['skills', 'SKILLS', SKILLS.map((x) => ({ name: x.name, link: { name: 'skill', id: x.id } }))],
     ['practice', 'PRACTICE EXERCISES', (r.practice?.exs ?? []).map((x) => ({ name: x.name, link: { name: 'exercise', id: x.id } }))],
     ['stim', 'SOOTHE AND PLAY', [...STIMS.flatMap((x) => [{ name: x.name, link: { name: 'stimFull', id: x.id } }, ...(x.id === 'drops' ? melodyThings() : [])]), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
     ['routines', 'ROUTINES', routinesOf(r).map((x) => ({ name: x.name, link: { name: 'routine', id: x.id } }))],
@@ -242,7 +245,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
       {cluster([row([[{ id: 'routines', go: { name: 'routines' } }, 'small'], [{ id: 'meals', go: { name: 'meals' }, two: true }, 'small'], [{ id: 'sleep', go: { name: 'sleep' } }, 'small']])])}
       {cluster([
         row([[{ id: 'sensory', go: { name: 'senses' } }, 'tiny'], [{ id: 'values', go: { name: 'values' } }, 'tiny'], [{ id: 'favorites', go: { name: 'favorites' } }, 'tiny']]),
-        row([[{ id: 'practice', go: { name: 'practice' } }, 'tiny'], [{ id: 'feelings', go: { name: 'feelings' } }, 'tiny']]),
+        row([[{ id: 'practice', go: { name: 'practice' } }, 'tiny'], [{ id: 'feelings', go: { name: 'feelings' } }, 'tiny'], [{ id: 'skills', go: { name: 'skills' } }, 'tiny']]),
       ])}
       <div class="home-end">
         {editing

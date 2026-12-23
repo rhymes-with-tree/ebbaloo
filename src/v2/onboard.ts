@@ -13,7 +13,7 @@ export const STONES: Stone[] = [
   { id: 'calm', label: 'Calm', sections: ['words', 'stim', 'timer'], color: 'stim' },
   { id: 'daily', label: 'Daily', sections: ['routines', 'meals', 'sleep'], color: 'sleep' },
   { id: 'senses', label: 'Senses', sections: ['sensory', 'feelings'], color: 'sensory' },
-  { id: 'me', label: 'Me', sections: ['values', 'favorites', 'practice'], color: 'favorites' },
+  { id: 'me', label: 'Me', sections: ['values', 'favorites', 'practice', 'skills'], color: 'favorites' },
 ]
 
 /** Still on the first-visit questions (what to track, how to start). */

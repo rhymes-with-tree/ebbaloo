@@ -497,6 +497,7 @@ export function ExercisePage({ ctx, id }: { ctx: Ctx; id: string }) {
       sub={ex.summary ? <div class="pg-sub">{ex.summary}</div> : undefined}
       footer={<><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn>
         <FootBtn onClick={() => set({ ...r, practice: { ...p, done: { ...p.done, [today]: doneToday ? p.done[today].filter((y) => y !== id) : [...(p.done[today] ?? []), id] } } })}>{doneToday ? '✓ Done today' : 'Done today'}</FootBtn></>}>
+      {ex.skill && <button class="btn-solid sk-open" onClick={() => ctx.go({ name: 'skill', id: ex.skill! })}>Open {ex.name} ›</button>}
       {ex.how.length > 0 && <>
         <Bar>HOW</Bar>
         <Stripes cols={1} blocks={ex.how.map((h, i) => [<div class="row" key={i}><Hold text={h} class="row-main"><span class="row-name">{i + 1}. {h}</span></Hold></div>])} />
