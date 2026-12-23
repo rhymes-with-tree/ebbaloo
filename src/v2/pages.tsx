@@ -8,6 +8,9 @@ import {
 import { routinesOf } from './daily'
 import { SENSE_NAMES, type SenseEntry, type SenseName, type Sensory } from './extras'
 import { BodyPanel } from './bodyPage'
+import { ScanCircles } from './scanPage'
+import { ToolCircles } from './toolCircles'
+import { Honey, STRIPE_SHADES, Tabs, tint, type Circle } from './circles'
 import { FeelDot, FeelFold, FeelPanel, FeelRow, FeltBar, MightFeel, openFeel } from './feel'
 import { playable } from './playable'
 import { SOUNDS, type SoundId } from './sound'
@@ -301,7 +304,9 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
 
   return (
     <Page section={section} onBack={back} footer={footer}>
-      {groups.map((g) => {
+      {kind === 'scan' && mode !== 'edit' && <ScanCircles items={r.items.filter((x) => x.kind === 'scan')} groups={groups} picked={picked} logging={mode === 'log'}
+        onTap={(x) => mode === 'log' ? setPicked(picked.includes(x.id) ? picked.filter((i) => i !== x.id) : [...picked, x.id]) : go({ name: 'item', id: x.id })} />}
+      {(kind !== 'scan' || mode === 'edit') && groups.map((g) => {
         const blocks = itemBlocks(r.items.filter((x) => x.kind === kind && x.group === g))
         if (!blocks.length) return null
         return <Fragment key={g}><Bar>{g}</Bar><Stripes cols={1} blocks={blocks.map((b) => b.items.map(row))}
@@ -696,52 +701,65 @@ export function PickItems({ ctx, kind, title, chosen, first, senses, only, onTog
   const [name, setName] = useState('')
   const all = groupsOf(r, kind)
   const groups = only && all.includes(only) ? [only] : all
-  const [group, setGroup] = useState(groups[0] ?? 'OTHER')
-  const check = (x: Item) => {
-    const on = chosen.includes(x.id)
-    return (
-      <label class="row check" key={x.id}>
-        <input type="checkbox" checked={on} onChange={() => onToggle(x, !on)} /><span>{x.name}</span>
-      </label>
-    )
-  }
-  const firstItems = (first?.ids ?? []).map((i) => r.items.find((x) => x.id === i)).filter((x): x is Item => !!x)
+  const color = SECTIONS[KIND_SECTION[kind]].color
   // Tools from elsewhere in the app are listed under where they live, not in the tool groups.
   const fromApp = (x: Item) => kind === 'tool' && (!!x.link || x.sub === 'sensory')
-  const [open, setOpen] = useState<string[]>([])
   const things = kind === 'tool' ? appThings(ctx) : []
-  const sensed = (x: SenseEntry) => {
+  const item = (x: Item, shade: number): Circle => {
+    const on = chosen.includes(x.id)
+    return { text: x.name, bg: tint(color, shade), on, tap: () => onToggle(x, !on) }
+  }
+  const sensed = (x: SenseEntry): Circle => {
     const id = x.side === 'avoid' ? x.trigger : x.tool
     const on = !!id && chosen.includes(id)
-    return (
-      <label class="row check" key={x.id}>
-        <input type="checkbox" checked={on} onChange={() => {
-          const [r2, item] = senseItem(r, ctx.app.sensory, x)
-          if (on) onToggle(item, false); else onToggle(item, true, r2)
-        }} /><span>{x.name}</span>
-      </label>
-    )
+    return { text: x.name, bg: tint(SECTIONS.sensory.color, 40), on, tap: () => {
+      const [r2, it] = senseItem(r, ctx.app.sensory, x)
+      if (on) onToggle(it, false); else onToggle(it, true, r2)
+    } }
   }
-  const thing = (t: AppThing, k: number) => {
+  const thing = (t: AppThing, sec: SectionId): Circle => {
     const have = toolFor(ctx, t)
     const on = !!have && chosen.includes(have.id)
-    return (
-      <label class="row check" key={k}>
-        <input type="checkbox" checked={on} onChange={() => {
-          if (on) { onToggle(have!, false); return }
-          const [r2, item] = makeTool(ctx, t)
-          onToggle(item, true, r2)
-        }} /><span>{t.name}</span>
-      </label>
-    )
+    return { text: t.name, bg: tint(SECTIONS[sec].color, 40), on, tap: () => {
+      if (on) { onToggle(have!, false); return }
+      const [r2, it] = makeTool(ctx, t)
+      onToggle(it, true, r2)
+    } }
   }
+  // Every group is a tab, the same as Word Help (Stellyn picked circles for the log, 2026-12-23).
+  // The pattern's own things come first, then the groups, then Sensory and the rest of the app.
+  const firstItems = (first?.ids ?? []).map((i) => r.items.find((x) => x.id === i)).filter((x): x is Item => !!x)
+  const tabs: { id: string; name: string; color: string; circles: () => Circle[] }[] = []
+  if (firstItems.length) tabs.push({ id: 'first', name: sentence(first!.label), color: SECTIONS.patterns.color, circles: () => firstItems.map((x) => item(x, 40)) })
+  for (const g of groups) {
+    const xs = r.items.filter((x) => x.kind === kind && x.group === g && !fromApp(x))
+    if (xs.length) tabs.push({ id: `g:${g}`, name: sentence(g), color, circles: () => itemBlocks(xs).flatMap((b, i) => b.items.map((x) => item(x, STRIPE_SHADES[i % 3] + 10))) })
+  }
+  if (senses) for (const side of ['avoid', 'seek'] as const) {
+    // Avoided things that are triggers already are in the groups.
+    const xs = ctx.app.sensory.items.filter((x) => x.side === side && !(side === 'avoid' && r.items.some((i) => i.id === x.trigger)))
+    if (xs.length) tabs.push({ id: `s:${side}`, name: side === 'avoid' ? 'Sensory avoid' : 'Sensory seek', color: SECTIONS.sensory.color, circles: () => xs.map(sensed) })
+  }
+  // "FAVORITES · Comfort shows" keeps the list's own name as the person wrote it.
+  const tabName = (label: string) => {
+    const [head, rest] = label.split(' · ')
+    const fav = rest && head === 'FAVORITES' ? ctx.app.favs.find((l) => l.name.toUpperCase() === rest) : undefined
+    return rest ? `${sentence(head)}: ${fav?.name ?? sentence(rest)}` : sentence(head)
+  }
+  for (const [sec, label, ts] of things) tabs.push({ id: `a:${label}`, name: tabName(label), color: SECTIONS[sec].color, circles: () => ts.map((t) => thing(t, sec)) })
+  const [open, setOpen] = useState(tabs[0]?.id ?? '')
+  const tab = tabs.find((t) => t.id === open) ?? tabs[0]
+  // A new one goes in the group whose tab was opened last, unless the person picks another.
+  const [group, setGroup] = useState(groups[0] ?? 'OTHER')
   return (
     <Panel title={title} onClose={onClose}>
+      {tabs.length > 1 && <Tabs label={title} open={tab.id} onOpen={(id) => { setOpen(id); if (id.startsWith('g:')) setGroup(id.slice(2)) }} tabs={tabs} />}
+      {tab && <div class="circles-page" style={`--c:${tab.color}`}><Honey label={tab.name} circles={tab.circles()} /></div>}
       <form class="inline-add" onSubmit={(e) => {
         e.preventDefault()
         if (!name.trim()) return
-        const [r2, item] = addItem(r, kind, name, group)
-        onToggle(item, true, r2)
+        const [r2, it] = addItem(r, kind, name, group)
+        onToggle(it, true, r2)
         setName('')
       }}>
         <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={`New ${KIND_WORD[kind]}`} aria-label={`New ${KIND_WORD[kind]}`} />
@@ -750,36 +768,6 @@ export function PickItems({ ctx, kind, title, chosen, first, senses, only, onTog
       {name.trim() && <div class="pick-groups">
         {groups.map((g) => <button type="button" key={g} class={`pick-group${group === g ? ' on' : ''}`} onClick={() => setGroup(g)}>{g}</button>)}
       </div>}
-      <div class="panel-list" style={`--c:${SECTIONS[KIND_SECTION[kind]].color}`}>
-        {firstItems.length > 0 && <><Bar>{first!.label}</Bar><div class="plain">{firstItems.map(check)}</div></>}
-        {groups.map((g) => {
-          const xs = r.items.filter((x) => x.kind === kind && x.group === g && !fromApp(x))
-          return xs.length ? <Fragment key={g}><Bar>{g}</Bar><div class="plain">{itemBlocks(xs).map((b) => <Fragment key={b.subgroup ?? ''}>
-            {b.subgroup && <div class="stripe-label">{b.subgroup}</div>}{b.items.map(check)}</Fragment>)}</div></Fragment> : null
-        })}
-        {senses && (['avoid', 'seek'] as const).map((side) => {
-          // Avoided things that are triggers already are in the list above.
-          const xs = ctx.app.sensory.items.filter((x) => x.side === side && !(side === 'avoid' && r.items.some((i) => i.id === x.trigger)))
-          const isOpen = open.includes(side)
-          return xs.length > 0 && (
-            <Fragment key={side}>
-              <Bar section="sensory" onClick={() => setOpen(isOpen ? open.filter((x) => x !== side) : [...open, side])}
-                right={<span class="bar-fold" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>}>{`SENSORY · ${side.toUpperCase()}`}</Bar>
-              {isOpen && <div class="plain">{xs.map(sensed)}</div>}
-            </Fragment>
-          )
-        })}
-        {things.map(([sec, label, ts]) => {
-          const isOpen = open.includes(label)
-          return (
-            <Fragment key={label}>
-              <Bar section={sec} onClick={() => setOpen(isOpen ? open.filter((x) => x !== label) : [...open, label])}
-                right={<span class="bar-fold" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>}>{label}</Bar>
-              {isOpen && <div class="plain">{ts.map(thing)}</div>}
-            </Fragment>
-          )
-        })}
-      </div>
     </Panel>
   )
 }
@@ -845,7 +833,8 @@ export function ToolsFor({ ctx, pat, feel }: { ctx: Ctx; pat?: string; feel?: st
         <FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>Log</FootBtn></>
   return (
     <Page section="tools" title={name ? `For ${name}` : 'All tools'} onBack={back} footer={footer}>
-      {grouped.map(([g, xs]) => (
+      {name && tools.length > 0 && <ToolCircles name={name} color={p ? SECTIONS.patterns.color : SECTIONS.feelings.color} grouped={grouped} onTool={(x) => openItem(ctx, x)} />}
+      {!name && grouped.map(([g, xs]) => (
         <Fragment key={g}>
           <Bar>{g}</Bar>
           {mode === 'edit'
