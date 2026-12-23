@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks'
 import { newId } from '../model'
-import { EXAMPLE_PATS, addPat, newEvent, norm, withExamples, type Redesign } from './data'
+import { EXAMPLE_PATS, addExample, addPat, newEvent, norm, toolName, type Example, type Redesign } from './data'
 import { SENSE_NAMES, today, type Quality, type SenseName } from './extras'
 import { STONES, asked, next, started, type Stone } from './onboard'
-import { FootBtn, Page } from './ui'
+import { Bar, FootBtn, Page } from './ui'
 import { SECTIONS, type SectionId } from './theme'
 import type { Ctx, Screen } from './pages'
 
@@ -12,24 +12,60 @@ export function FirstVisit({ r, set }: { r: Redesign; set: Ctx['set'] }) {
   const [picked, setPicked] = useState<string[]>([])
   const [other, setOther] = useState('')
   const [otherOn, setOtherOn] = useState(false)
-  const [howStart, setHowStart] = useState(false)
+  /** null while picking; then which ticked pattern is being confirmed; picked.length means How do you want to start. */
+  const [at, setAt] = useState<number | null>(null)
+  /** What the person confirmed for each example, as kind:name. Nothing is in until they tick it. */
+  const [kept, setKept] = useState<Record<string, string[]>>({})
   const flip = (n: string) => setPicked(picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n])
+  const exs = EXAMPLE_PATS.filter((ex) => picked.includes(ex.name))
 
   const start = (allNow: boolean) => {
-    let r2 = withExamples(r, picked)
+    let r2 = r
+    for (const ex of exs) {
+      if (r2.pats.some((p) => norm(p.name) === norm(ex.name))) continue
+      const k = kept[ex.name] ?? []
+      r2 = addExample(r2, {
+        ...ex,
+        triggers: ex.triggers.filter((n) => k.includes(`trigger:${n}`)),
+        symptoms: ex.symptoms.filter((n) => k.includes(`symptom:${n}`)),
+        tools: ex.tools.filter((t) => k.includes(`tool:${toolName(t)}`)),
+      } as Example)
+    }
     const name = other.trim()
     if (otherOn && name && !r2.pats.some((p) => norm(p.name) === norm(name))) r2 = addPat(r2, name)[0]
     set({ ...r2, onboard: started(r2.onboard ?? { step: 0, day: '' }, allNow) })
   }
 
-  if (howStart) return (
-    <Page section="patterns" title="How do you want to start?" onBack={() => setHowStart(false)}>
+  if (at !== null && at >= exs.length) return (
+    <Page section="patterns" title="How do you want to start?" onBack={() => setAt(exs.length ? exs.length - 1 : null)}>
       <div class="ob-start">
         <button class="tile full" style={`--c:${SECTIONS.events.color}`} onClick={() => start(false)}>A little at a time<span>a new part each visit</span></button>
         <button class="tile full" style={`--c:${SECTIONS.patterns.color}`} onClick={() => start(true)}>Everything now<span>all of it on Home</span></button>
       </div>
     </Page>
   )
+
+  if (at !== null) {
+    const ex = exs[at]
+    const k = kept[ex.name] ?? []
+    const flipK = (key: string) => setKept({ ...kept, [ex.name]: k.includes(key) ? k.filter((x) => x !== key) : [...k, key] })
+    const part = (label: string, section: SectionId, kind: string, names: string[]) => (
+      <>
+        <Bar section={section}>{label}</Bar>
+        <div class="plain">{names.map((n) => (
+          <label class="row check" key={n}><input type="checkbox" style={`accent-color:${SECTIONS[section].color}`} checked={k.includes(`${kind}:${n}`)} onChange={() => flipK(`${kind}:${n}`)} /><span class="row-name">{n}</span></label>
+        ))}</div>
+      </>
+    )
+    return (
+      <Page section="patterns" title={ex.name} onBack={() => setAt(at ? at - 1 : null)} sub={exs.length > 1 ? <p class="pg-sub">{at + 1} of {exs.length}</p> : undefined}
+        footer={<FootBtn onClick={() => setAt(at + 1)}>Next</FootBtn>}>
+        {part('TRIGGERS', 'triggers', 'trigger', ex.triggers)}
+        {part('SYMPTOMS', 'symptoms', 'symptom', ex.symptoms)}
+        {part('TOOLS', 'tools', 'tool', ex.tools.map(toolName))}
+      </Page>
+    )
+  }
 
   const row = (name: string, small: string) => (
     <label class="row check" key={name}>
@@ -39,7 +75,7 @@ export function FirstVisit({ r, set }: { r: Redesign; set: Ctx['set'] }) {
     </label>
   )
   return (
-    <Page section="patterns" title="What do you want to track?" footer={<FootBtn onClick={() => setHowStart(true)}>Next</FootBtn>}>
+    <Page section="patterns" title="What do you want to track?" footer={<FootBtn onClick={() => setAt(0)}>Next</FootBtn>}>
       <div class="stripes">
         {EXAMPLE_PATS.map((ex, i) => <div class={`stripe c1${i % 2 ? '' : ' on'}`} key={ex.name}>{row(ex.name, ex.symptoms.slice(0, 2).join(', '))}</div>)}
         <div class={`stripe c1${EXAMPLE_PATS.length % 2 ? '' : ' on'}`}>
@@ -116,17 +152,8 @@ export function StepCard({ ctx, stone }: { ctx: Ctx; stone: Stone }) {
       break
     }
     case 'tools': {
-      const pat = r.pats.find((p) => p.tools.length)
-      if (!pat) {
-        head = 'What helps you?'
-        btns = [btn('Open Tools', () => { done(); go({ name: 'tools' }) })]
-        break
-      }
-      const opts = pat.tools.map((id) => r.items.find((x) => x.id === id)).filter((x) => !!x)
-      const on = ticks ?? pat.tools
-      head = `What helps your ${pat.name}?`
-      body = checks(opts, on)
-      btns = [btn('Keep', () => done({ ...r, pats: r.pats.map((p) => (p === pat ? { ...p, tools: p.tools.filter((t) => on.includes(t)) } : p)) }))]
+      head = 'What else helps you?'
+      btns = [btn('Open Tools', () => { done(); go({ name: 'tools' }) })]
       break
     }
     case 'calm': {

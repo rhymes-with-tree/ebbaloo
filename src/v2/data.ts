@@ -588,16 +588,24 @@ export function withExamples(r: Redesign, only?: string[]): Redesign {
   if (!only && (r.pats.length || r.events.length)) return r
   for (const ex of EXAMPLE_PATS) {
     if (only && (!only.includes(ex.name) || r.pats.some((p) => norm(p.name) === norm(ex.name)))) continue
-    const ids = (kind: LinkKind, names: string[]) => names.map((n) => { const [r2, x] = addItem(r, kind, n, starterGroup(kind, n)); r = r2; return x.id })
-    const triggers = ids('trigger', ex.triggers), symptoms = ids('symptom', ex.symptoms)
-    const tools = ex.tools.map((t) => {
-      const [r2, x] = typeof t === 'string' ? addItem(r, 'tool', t, starterGroup('tool', t)) : linkTool(r, t[0], t[1])
-      r = r2
-      return x.id
-    })
-    r = { ...r, pats: [...r.pats, { id: newId(), name: ex.name, triggers, symptoms, tools }] }
+    r = addExample(r, ex)
   }
   return r
+}
+
+export type Example = (typeof EXAMPLE_PATS)[number]
+export const toolName = (t: ExampleTool) => (typeof t === 'string' ? t : t[0])
+
+/** Adds one example pattern as given (the first visit passes only the parts the person confirmed). */
+export function addExample(r: Redesign, ex: Example): Redesign {
+  const ids = (kind: LinkKind, names: string[]) => names.map((n) => { const [r2, x] = addItem(r, kind, n, starterGroup(kind, n)); r = r2; return x.id })
+  const triggers = ids('trigger', ex.triggers), symptoms = ids('symptom', ex.symptoms)
+  const tools = ex.tools.map((t) => {
+    const [r2, x] = typeof t === 'string' ? addItem(r, 'tool', t, starterGroup('tool', t)) : linkTool(r, t[0], t[1])
+    r = r2
+    return x.id
+  })
+  return { ...r, pats: [...r.pats, { id: newId(), name: ex.name, triggers, symptoms, tools }] }
 }
 
 /** One-time fixes, in order. */

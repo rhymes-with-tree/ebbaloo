@@ -146,6 +146,13 @@ describe('example patterns', () => {
     expect(d.redesign.onboard).toEqual({ step: 0, day: '' })
     expect(withRedesign(d)).toBe(d)
   })
+  it('adds an example with only the parts the person confirmed', async () => {
+    const { EXAMPLE_PATS, addExample } = await import('./data')
+    const ex = EXAMPLE_PATS.find((e) => e.name === 'Migraines')!
+    const r = addExample(emptyRedesign(), { ...ex, triggers: ['Slept poorly'], symptoms: [], tools: ['Dark room'] })
+    const p = r.pats[0], name = (id: string) => r.items.find((x) => x.id === id)?.name
+    expect([p.triggers.map(name), p.symptoms, p.tools.map(name)]).toEqual([['Slept poorly'], [], ['Dark room']])
+  })
   it('adds only the examples picked, once each', async () => {
     const { withExamples } = await import('./data')
     const r = withExamples(emptyRedesign(), ['Asthma', 'Migraines'])
