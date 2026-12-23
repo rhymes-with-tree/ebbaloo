@@ -76,7 +76,7 @@ export function wordOrder(catIds: string[], catNames: string[], saved?: string[]
 /** The Feelings Wheel among the words: tapping one of its words shows it big, like any other word here. */
 function WordWheel() {
   const show = useContext(BigWord)
-  return <div class="word-wheel"><Wheel onWord={(_, word) => show(word)} /></div>
+  return <div class="word-wheel"><Wheel onWord={(_, word) => show(phrase('I feel', word))} /></div>
 }
 
 /** The body among the words, the same as the Body page: tap an area, then a word shows big. */
@@ -127,10 +127,24 @@ function Honey({ circles, label }: { circles: Omit<Round, 'x' | 'y' | 'r' | 'siz
   )
 }
 
-/** A Word Help group's words as circles, all one shade of plum. */
+/**
+ * The whole phrase for a group named like "I need" or "I feel": Quiet shows big as "I need quiet".
+ * A word that already starts with the group's words stays as it is.
+ */
+export function phrase(lead: string | undefined, word: string): string {
+  const w = word.trim()
+  if (!lead || !/^I\s/i.test(lead.trim()) || w.toLowerCase().startsWith(lead.trim().toLowerCase())) return w
+  const head = lead.trim().replace(/^i\b/, 'I')
+  // Keep I and short capitals like TV as they are.
+  const first = w.split(/\s+/)[0]
+  const lower = first === 'I' || /^I'/.test(first) || (first.length > 1 && first === first.toUpperCase()) ? w : w.charAt(0).toLowerCase() + w.slice(1)
+  return `${head} ${lower}`
+}
+
+/** A Word Help group's words as circles, all one shade of plum. Tapping one shows the whole phrase big. */
 function WordCircles({ ws, label }: { ws: Word[]; label: string }) {
   const show = useContext(BigWord)
-  return <Honey label={label} circles={ws.map((w) => ({ text: w.text, bg: tint('#7A4E68', 24), tap: () => show(w.text) }))} />
+  return <Honey label={label} circles={ws.map((w) => ({ text: w.text, bg: tint('#7A4E68', 24), tap: () => show(phrase(label, w.text)) }))} />
 }
 
 /** Shades for groups round the ring, all from the one section color. */
@@ -172,7 +186,7 @@ function KindWheel({ data, kind }: { data: Data2; kind: Kind }) {
 
 const OPEN = 'tracker-words-open'
 
-/** What each link is called on its little circle, and its color. */
+/** What each link is called on its tab, and its color. */
 const DOOR: Record<LinkId, [string, string]> = {
   'link:feelings': ['Feel', SECTIONS.feelings.color],
   'link:body': ['Body', SECTIONS.symptoms.color],
@@ -181,8 +195,8 @@ const DOOR: Record<LinkId, [string, string]> = {
 }
 
 /**
- * Every group and link as a little circle in a row (or two). Tapping one grows it into its words below, and the
- * one that was open shrinks; tapping the open one again shrinks it. The last one open is remembered.
+ * Every group and link as a tab (Stellyn picked tabs, 2026-12-23). The open tab's words show below as circles;
+ * the last one open is remembered.
  * The I feel group holds the Feelings Wheel, so Feel only gets its own circle when there's no such group.
  */
 function Doors({ data, order }: { data: Data2; order: string[] }) {
@@ -191,19 +205,18 @@ function Doors({ data, order }: { data: Data2; order: string[] }) {
   const ids = order.filter((id) => !(id === 'link:feelings' && feel))
   const [open, setOpenRaw] = useState<string | null>(() => {
     const saved = localStorage.getItem(OPEN)
-    return saved === '' ? null : saved && ids.includes(saved) ? saved : ids[0] ?? null
+    return saved && ids.includes(saved) ? saved : ids[0] ?? null
   })
-  const setOpen = (id: string | null) => { setOpenRaw(id); localStorage.setItem(OPEN, id ?? '') }
+  const setOpen = (id: string) => { setOpenRaw(id); localStorage.setItem(OPEN, id) }
   const look = (id: string): [string, string] => isLink(id) ? DOOR[id] : [cats.find((c) => c.id === id)?.name ?? '', id === feel ? SECTIONS.feelings.color : SECTIONS.words.color]
   const c = open && !isLink(open) ? cats.find((x) => x.id === open) : undefined
   const nums = c ? c.words.filter(isNum) : [], rest = c ? c.words.filter((w) => !isNum(w)) : []
   return <>
-    <div class="doors" role="group" aria-label="Word groups">
+    <div class="word-tabs" role="tablist" aria-label="Word groups">
       {ids.map((id) => {
         const [name, color] = look(id)
         const on = id === open
-        return <button key={id} class={`door${on ? ' on' : ''}`} aria-pressed={on} onClick={() => setOpen(on ? null : id)}
-          style={`--d:${color};background:${on ? color : `color-mix(in srgb, ${color} ${id === feel || isLink(id) ? 50 : 30}%, #fff)`};color:${on ? '#fff' : '#2c211d'}`}>{name}</button>
+        return <button key={id} role="tab" class={`word-tab${on ? ' on' : ''}`} aria-selected={on} onClick={() => setOpen(id)} style={`--d:${color}`}>{name}</button>
       })}
     </div>
     {open === 'link:feelings' && <WordWheel />}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { sensoryFrom, thisWeek } from './extras'
-import { honeySlots, wordOrder } from './words'
+import { honeySlots, phrase, wordOrder } from './words'
 
 describe('sensory', () => {
   it('turns likes into Seek and dislikes into Avoid, under the new sense names', () => {
@@ -38,5 +38,16 @@ describe('Word Help circles', () => {
     const s = honeySlots(6)
     expect(s.map((p) => p.y)).toEqual([58, 58, 58, 156, 156, 254])
     expect(s[3].x).toBeGreaterThan(s[0].x)
+  })
+})
+
+describe('Word Help phrases', () => {
+  it('shows the whole phrase for I feel and I need groups', () => {
+    expect(phrase('I need', 'Quiet')).toBe('I need quiet')
+    expect(phrase('I need', 'A break')).toBe('I need a break')
+    expect(phrase('I feel', 'Overwhelmed')).toBe('I feel overwhelmed')
+    expect(phrase('I need', 'I need help')).toBe('I need help')
+    expect(phrase('Quick', 'Yes')).toBe('Yes')
+    expect(phrase('I need', 'TV')).toBe('I need TV')
   })
 })
