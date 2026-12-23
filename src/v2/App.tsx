@@ -124,8 +124,7 @@ export function App() {
       case 'senses': return <SensoryPage ctx={ctx} data={data} />
       case 'sense': return <SensoryPage key={screen.id} ctx={ctx} data={data} only={SENSE_NAMES.find((n) => n === screen.id)} />
       case 'favorites': return <FavShelf data={data} update={update} undoable={undoable} back={back} open={(id) => go({ name: 'favorite', id })} />
-      case 'favorite': return <FavList key={screen.id} id={screen.id} data={data} update={update} undoable={undoable} back={back}
-        extra={<ForPats ctx={ctx} thing={{ name: data.favorites.find((x) => x.id === screen.id)?.name ?? '', link: { name: 'favorite', id: screen.id } }} />} />
+      case 'favorite': return <FavList key={screen.id} id={screen.id} data={data} update={update} undoable={undoable} back={back} ctx={ctx} />
       case 'values': return <ValuesPage ctx={ctx} />
       case 'valueSort': return <ValueSort ctx={ctx} />
       case 'bullseye': return <Bullseye ctx={ctx} />

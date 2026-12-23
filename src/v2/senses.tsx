@@ -1,11 +1,12 @@
-import { Fragment, type ComponentChildren } from 'preact'
+import { Fragment } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import {
   FAVORITE_KINDS, addFavorite, addFavoriteGroup, addFavoriteList, favoriteCount, newId, removeFavorite, removeFavoriteList,
   type Data, type FavoriteList,
 } from '../model'
 import { SENSE_NAMES, sensoryFrom, type SenseEntry, type SenseName, type Sensory, type Side } from './extras'
-import { eventsWith, feelsOf, linkNames, newEvent, senseItem, sensesThisMonth, type Data2, type Item, type Kind, type Redesign } from './data'
+import { dropFavTools, eventsWith, favLink, feelsOf, linkNames, linkTool, newEvent, renameFavTool, sameLink, senseItem, sensesThisMonth, type Data2, type Item, type Kind, type Redesign } from './data'
+import { NO_TAGS, PendingTags, ToolTagPanel, applyTags, tagNames, tagsOf, type Tags } from './tags'
 import type { Ctx } from './pages'
 import { playable } from './playable'
 import { setNoise, toggle, useSound } from './sound'
@@ -230,6 +231,12 @@ function AddSense({ onAdd, onClose, sense: fixed }: { onAdd: (x: SenseEntry) => 
 
 const SHADES = ['#BB955C', '#A88449', '#C9A770', '#9E7A40', '#B08D55', '#C29E63']
 
+/** Changes Favorites and the redesign's data together (a favorite's tool lives there). */
+const withR = (d: Data, f: (r: Redesign) => Redesign): Data => {
+  const r = (d as Data2).redesign
+  return r ? { ...d, redesign: f(r) } as Data : d
+}
+
 type FavProps = { data: Data; update: (d: Data) => void; undoable: (d: Data, text: string) => void; back: () => void }
 
 /** "Remind me" button on top; a shelf of list tiles with counts. */
@@ -264,7 +271,7 @@ export function FavShelf({ data, update, undoable, back, open }: FavProps & { op
           ? <div class="shelf-tile edit" key={l.id} style={`background:${SHADES[i % SHADES.length]}`}>
             <input class="shelf-name" value={l.name} aria-label="List name"
               onChange={(e) => update({ ...data, favorites: data.favorites.map((x) => x.id === l.id ? { ...x, name: e.currentTarget.value.trim() || l.name } : x) })} />
-            <button class="shelf-x" aria-label={`Delete ${l.name}`} onClick={() => undoable(removeFavoriteList(data, l.id), `${l.name} deleted`)}>✕</button>
+            <button class="shelf-x" aria-label={`Delete ${l.name}`} onClick={() => undoable(withR(removeFavoriteList(data, l.id), (r) => dropFavTools(r, l.id)), `${l.name} deleted`)}>✕</button>
           </div>
           : <button class="shelf-tile" key={l.id} style={`background:${SHADES[i % SHADES.length]}`} onClick={() => open(l.id)}>
             <span>{l.name}</span><small>{favoriteCount(l)} {favoriteCount(l) === 1 ? 'item' : 'items'}</small>
@@ -276,25 +283,45 @@ export function FavShelf({ data, update, undoable, back, open }: FavProps & { op
 }
 
 /** One favorites list: items, then subtitled groups under bars. */
-export function FavList({ data, update, undoable, back, id, extra }: FavProps & { id: string; extra?: ComponentChildren }) {
+export function FavList({ data, update, undoable, back, id, ctx }: FavProps & { id: string; ctx: Ctx }) {
   const l = data.favorites.find((x) => x.id === id)
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
+  // the one favorite whose tags are open, and the tags picked in the Add panel before it exists
+  const [tagging, setTagging] = useState<string | null>(null)
+  const [newTags, setNewTags] = useState<Tags>(NO_TAGS)
+  const [pickingNew, setPickingNew] = useState(false)
   if (!l) return <Page section="favorites" onBack={back} />
   const groups = l.groups ?? []
   const NONE = 'IN THIS LIST'
-  const setList = (f: (l: FavoriteList) => FavoriteList) => update({ ...data, favorites: data.favorites.map((x) => x.id === id ? f(x) : x) })
+  const r = ctx.r
+  const toolOf = (x: string) => r.items.find((i) => i.kind === 'tool' && sameLink(i.link, favLink(id, x)))
+  const setList = (f: (l: FavoriteList) => FavoriteList, rf?: (r: Redesign) => Redesign) => {
+    const d = { ...data, favorites: data.favorites.map((x) => x.id === id ? f(x) : x) }
+    update(rf ? withR(d, rf) : d)
+  }
   const rename = (items: string[], from: string, to: string) => items.map((x) => x === from ? to : x)
   const rows = (items: string[], group?: string) => editing
     ? <div class="plain">{items.map((x) => (
       <div class="row edit" key={x}>
         <input class="edit-name" value={x} aria-label="Name" onChange={(e) => {
           const to = e.currentTarget.value.trim() || x
-          setList((l) => group ? { ...l, groups: groups.map((g) => g.id === group ? { ...g, items: rename(g.items, x, to) } : g) } : { ...l, items: rename(l.items, x, to) })
+          setList((l) => group ? { ...l, groups: groups.map((g) => g.id === group ? { ...g, items: rename(g.items, x, to) } : g) } : { ...l, items: rename(l.items, x, to) },
+            (r) => renameFavTool(r, id, x, to))
         }} />
-        <button class="x" aria-label={`Delete ${x}`} onClick={() => undoable(removeFavorite(data, id, x, group), `${x} deleted`)}>✕</button>
+        <button class="x" aria-label={`Delete ${x}`} onClick={() => undoable(withR(removeFavorite(data, id, x, group), (r) => dropFavTools(r, id, x)), `${x} deleted`)}>✕</button>
       </div>))}</div>
-    : <Stripes cols={1} blocks={[items.map((x) => <div class="row" key={x}><Hold text={x} class="row-main"><span class="row-name">{x}</span></Hold></div>)]} />
+    : <Stripes cols={1} blocks={[items.map((x) => {
+      // tap to tag this one thing; what it's a tool for shows small on the right
+      const names = tagNames(r, tagsOf(r, toolOf(x)))
+      return (
+        <div class="row" key={x}>
+          <Hold text={x} class="row-main" onTap={() => setTagging(x)}>
+            <span class="row-name">{x}</span><span class={`row-small${names.length ? '' : ' faint'}`}>{names.join(', ') || '+'}</span>
+          </Hold>
+        </div>
+      )
+    })]} />
   return (
     <Page section="favorites" title={l.name} onBack={back}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
@@ -306,7 +333,10 @@ export function FavList({ data, update, undoable, back, id, extra }: FavProps & 
           {rows(g.items, g.id)}
         </Fragment>
       ))}
-      {adding && <AddPanel title="Add" groups={[NONE, ...groups.map((g) => g.name.toUpperCase())]} onClose={() => setAdding(false)}
+      {adding && <AddPanel title="Add" groups={[NONE, ...groups.map((g) => g.name.toUpperCase())]} onClose={() => { setAdding(false); setNewTags(NO_TAGS) }}
+        extra={<div class="panel-label sub-pick">Is a tool for
+          <button type="button" class="quiet-select inline tag-pick" onClick={() => setPickingNew(true)}>{tagNames(r, newTags).join(', ') || 'None'} ▾</button>
+        </div>}
         onAdd={(name, gname) => {
           let d = data
           let g = groups.find((x) => x.name.toUpperCase() === gname)
@@ -314,10 +344,14 @@ export function FavList({ data, update, undoable, back, id, extra }: FavProps & 
             d = addFavoriteGroup(d, id, gname.charAt(0) + gname.slice(1).toLowerCase())
             g = d.favorites.find((x) => x.id === id)?.groups?.find((x) => x.name.toUpperCase() === gname)
           }
-          update(addFavorite(d, id, name, g?.id))
+          const tagged = newTags.pats.length + newTags.syms.length + newTags.feels.length > 0
+          update(tagged ? withR(addFavorite(d, id, name, g?.id), (r) => { const [r2, t] = linkTool(r, name, favLink(id, name)); return applyTags(r2, t, newTags) }) : addFavorite(d, id, name, g?.id))
           setAdding(false)
+          setNewTags(NO_TAGS)
         }} />}
-      {!editing && extra}
+      {pickingNew && <PendingTags ctx={ctx} title="Is a tool for" tags={newTags} setTags={setNewTags} base={(r2) => ctx.set(r2)} onClose={() => setPickingNew(false)} />}
+      {tagging && <ToolTagPanel ctx={ctx} title={`${tagging} · is a tool for`} tool={toolOf(tagging)}
+        make={(base) => linkTool(base, tagging, favLink(id, tagging))} onClose={() => setTagging(null)} />}
     </Page>
   )
 }

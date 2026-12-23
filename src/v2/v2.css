@@ -516,3 +516,6 @@
 .honey { margin-top: 14px; }
 .word-body { margin-top: 8px; }
 .pg .round-word { padding: 0 7%; text-wrap: balance; white-space: pre-line; line-height: 1.05; }
+
+/* a favorite with nothing tagged yet: a faint + where its tags would go */
+.row-small.faint { opacity: .45; font-size: 18px; }

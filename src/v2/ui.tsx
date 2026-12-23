@@ -124,8 +124,10 @@ export function Panel({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** Name plus "Which group?" (and, where lists have them, a small Subgroup dropdown), then Add. */
-export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose }: {
+export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, extra }: {
   title: string; groups?: string[]; group?: string
+  /** More to fill in before Add (Favorites' "Is a tool for"). */
+  extra?: ComponentChildren
   /** The subgroups in a group. Given on lists that can have subgroups. */
   subsOf?: (group: string) => string[]
   onAdd: (name: string, group: string, subgroup?: string) => void; onClose: () => void
@@ -161,6 +163,7 @@ export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose }
             {sub === '+' && <input class="field" value={newSub} onInput={(e) => setNewSub(e.currentTarget.value)} placeholder="Subgroup name" aria-label="Subgroup name" />}
           </>}
         </>}
+        {extra}
         <button class="btn-solid wide" disabled={!ok}>Add</button>
       </form>
     </Panel>
