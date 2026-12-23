@@ -455,3 +455,23 @@
 .body-all.on { background: var(--c); color: #fff; }
 .body .body-wheel { width: 100%; margin: -36px auto 8px; }
 .panel .body { padding: 0; }
+
+/* ---------- First visits: what to track, how to start, stepping stones, one question a visit ---------- */
+.ob-start { display: flex; flex-direction: column; gap: 14px; margin: 40px 22px; }
+.ob-start .tile { min-height: 96px; font-size: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.ob-start .tile span { font-size: 15px; font-weight: 600; opacity: .9; }
+.ob-name { flex: 1; min-width: 0; font: inherit; font-size: 18px; font-weight: 600; border: 2px solid var(--c); border-radius: 10px; padding: 2px 10px; background: #fff; color: #343730; }
+.ob-stones { display: block; width: 100%; height: auto; margin: -6px 0 8px; font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 700; font-size: 12.5px; }
+.ob-stone { cursor: pointer; outline: none; }
+.ob-stone.later:not([tabindex="0"]) { cursor: default; }
+.ob-stone:focus-visible ellipse { stroke: #343730; stroke-width: 3; }
+.ob-card { background: #fff; border: 3px solid var(--c); border-radius: 16px; margin-bottom: 16px; overflow: hidden; }
+.ob-head { background: var(--c); color: #fff; font-size: 19px; display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 14px; }
+.ob-x { background: none; border: 0; color: #fff; font-size: 20px; width: 40px; height: 40px; cursor: pointer; }
+.ob-checks { padding: 4px 12px 0; }
+.ob-checks .row { font-size: 19px; min-height: 40px; }
+.ob-checks .row:nth-child(odd) { background: var(--t); border-radius: 10px; margin: 0 -6px; padding: 0 8px; }
+.ob-btns { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 10px 10px; }
+.ob-btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 2px solid var(--c); background: #fff; color: var(--c); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+.ob-btn.solid { background: var(--c); color: #fff; }
+.row.check input.ob-name { width: auto; height: 36px; flex: 1; }

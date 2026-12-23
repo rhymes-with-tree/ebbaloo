@@ -73,7 +73,12 @@ export interface Redesign {
   wordOrder?: string[]
   /** One-time fixes already run on this data. */
   fixes?: string[]
+  /** A new person's first visits, a step at a time. Left out for anyone who started before it existed. */
+  onboard?: Onboard
 }
+
+/** Where a new person is in their first visits. step counts the stones reached; done ends it (also when they chose Everything now). */
+export interface Onboard { step: number; day: string; done?: boolean; asked?: string[] }
 
 export type Data2 = Data & { redesign?: Redesign }
 
@@ -632,24 +637,36 @@ function starterGroup(kind: Kind, name: string): string {
   return OTHER
 }
 
-/** Adds the example patterns, making any item they need that isn't there yet. Only for an app with no patterns or events. */
-export function withExamples(r: Redesign): Redesign {
-  if (r.pats.length || r.events.length) return r
+/** Adds the example patterns (or only the ones named), making any item they need that isn't there yet. */
+export function withExamples(r: Redesign, only?: string[]): Redesign {
+  if (!only && (r.pats.length || r.events.length)) return r
   for (const ex of EXAMPLE_PATS) {
-    const ids = (kind: LinkKind, names: string[]) => names.map((n) => { const [r2, x] = addItem(r, kind, n, starterGroup(kind, n)); r = r2; return x.id })
-    const triggers = ids('trigger', ex.triggers), symptoms = ids('symptom', ex.symptoms)
-    const tools = ex.tools.map((t) => {
-      const [r2, x] = typeof t === 'string' ? addItem(r, 'tool', t, starterGroup('tool', t)) : linkTool(r, t[0], t[1])
-      r = r2
-      return x.id
-    })
-    r = { ...r, pats: [...r.pats, { id: newId(), name: ex.name, triggers, symptoms, tools }] }
+    if (only && (!only.includes(ex.name) || r.pats.some((p) => norm(p.name) === norm(ex.name)))) continue
+    r = addExample(r, ex)
   }
   return r
 }
 
+export type Example = (typeof EXAMPLE_PATS)[number]
+export const toolName = (t: ExampleTool) => (typeof t === 'string' ? t : t[0])
+
+/** Adds one example pattern as given (the first visit passes only the parts the person confirmed). */
+export function addExample(r: Redesign, ex: Example): Redesign {
+  const ids = (kind: LinkKind, names: string[]) => names.map((n) => { const [r2, x] = addItem(r, kind, n, starterGroup(kind, n)); r = r2; return x.id })
+  const triggers = ids('trigger', ex.triggers), symptoms = ids('symptom', ex.symptoms)
+  const tools = ex.tools.map((t) => {
+    const [r2, x] = typeof t === 'string' ? addItem(r, 'tool', t, starterGroup('tool', t)) : linkTool(r, t[0], t[1])
+    r = r2
+    return x.id
+  })
+  return { ...r, pats: [...r.pats, { id: newId(), name: ex.name, triggers, symptoms, tools }] }
+}
+
 /** One-time fixes, in order. */
-const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt], ['examples', (_d, r) => withExamples(r)]]
+const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt], ['examples', (_d, r) => newApp(r)]]
+
+/** A brand-new app starts on the first-visit questions, which pick its example patterns. */
+const newApp = (r: Redesign): Redesign => (r.pats.length || r.events.length ? r : { ...r, onboard: { step: 0, day: '' } })
 
 /** Word Help's I feel group, which holds the Feelings Wheel. */
 export const feelGroup = (cats: WordCategory[] = []) => cats.find((c) => c.id === 'feel') ?? cats.find((c) => /feel/i.test(c.name))
