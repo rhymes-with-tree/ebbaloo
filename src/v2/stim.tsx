@@ -49,7 +49,7 @@ function StimCanvas({ stim, opts, tile, onLabel, runnerRef }: {
     return [((e.clientX - r.left) * cv.width) / r.width, ((e.clientY - r.top) * cv.height) / r.height] as const
   }
   return (
-    <canvas ref={ref} class={tile ? 'stim-tile-cv' : 'stim-cv'}
+    <canvas ref={ref} class={tile ? 'stim-tile-cv' : 'stim-cv'} onContextMenu={(e) => e.preventDefault()}
       onPointerDown={tile ? undefined : (e) => { (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId); runner.current?.down?.(...at(e), e.pointerId) }}
       onPointerMove={tile ? undefined : (e) => runner.current?.move?.(...at(e), e.pointerId)}
       onPointerUp={tile ? undefined : (e) => runner.current?.up?.(e.pointerId)}
