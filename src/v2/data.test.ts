@@ -142,7 +142,7 @@ describe('example patterns', () => {
   })
   it('fresh data gets them through the one-time fixes', () => {
     const d = withRedesign(defaultData())
-    expect(d.redesign.pats.map((p) => p.name)).toEqual(['Migraines', 'Asthma', 'Psoriatic arthritis', 'Autistic shutdown'])
+    expect(d.redesign.pats.map((p) => p.name)).toEqual(['Migraines', 'Asthma', 'Psoriasis', 'Arthritis', 'Autistic shutdown'])
     expect(withRedesign(d)).toBe(d)
   })
 })

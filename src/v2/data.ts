@@ -100,7 +100,7 @@ export const STARTER: Record<Kind, Starter> = {
     ['BREATHING', [['Wheezing', 'Short of breath', 'Tight chest', 'Coughing']]],
     ['STOMACH', [['Nausea', 'No appetite']]],
     ['BODY', [['Tired', 'Tense muscles', 'Shaky']]],
-    ['JOINTS AND SKIN', [['Joint pain', 'Stiff joints', 'Swollen joints'], ['Skin flare']]],
+    ['JOINTS AND SKIN', [['Joint pain', 'Stiff joints', 'Swollen joints'], ['Skin flare', 'Itchy skin', 'Dry skin']]],
     ['MIND AND MOOD', [['Irritable', 'Anxious', 'Racing thoughts'], ['Overload', 'Shutdown', 'Hard to talk']]],
   ],
   tool: [
@@ -559,10 +559,16 @@ export const EXAMPLE_PATS: { name: string; triggers: string[]; symptoms: string[
     tools: ['Rescue inhaler', 'Sit upright', 'Slow breathing', 'Daily medicine'],
   },
   {
-    name: 'Psoriatic arthritis',
-    triggers: ['Stress', 'Getting sick', 'Missed medicine', 'Skin injury', 'Weather change', 'Slept poorly', 'Alcohol'],
-    symptoms: ['Joint pain', 'Stiff joints', 'Swollen joints', 'Skin flare', 'Tired'],
-    tools: ['Heat pack', 'Cold pack', 'Gentle movement', 'Daily medicine', 'Moisturizer', 'Take a break'],
+    name: 'Psoriasis',
+    triggers: ['Stress', 'Getting sick', 'Skin injury', 'Weather change', 'Missed medicine', 'Alcohol'],
+    symptoms: ['Skin flare', 'Itchy skin', 'Dry skin'],
+    tools: ['Moisturizer', 'Daily medicine', 'Cold pack'],
+  },
+  {
+    name: 'Arthritis',
+    triggers: ['Weather change', 'Stress', 'Getting sick', 'Missed medicine', 'Slept poorly'],
+    symptoms: ['Joint pain', 'Stiff joints', 'Swollen joints', 'Tired'],
+    tools: ['Heat pack', 'Cold pack', 'Gentle movement', 'Pain reliever', 'Daily medicine', 'Take a break'],
   },
   {
     name: 'Autistic shutdown',
