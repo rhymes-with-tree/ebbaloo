@@ -87,7 +87,8 @@ function ValuePanel({ value, onSave, onRemove, onClose }: { value: MyValue; onSa
 }
 
 type SortStep = 'sort' | 'review' | 'ten' | 'five' | 'why'
-const STEP_NO: Record<SortStep, string> = { sort: '1 of 4 · Sort', review: '1 of 4 · Review', ten: '2 of 4', five: '3 of 4', why: '4 of 4' }
+const STEP_NO: Record<SortStep, string> = { sort: '1', review: '1', ten: '2', five: '3', why: '4' }
+const STEP_NAME: Partial<Record<SortStep, string>> = { sort: 'Sort', review: 'Review' }
 const PILES: [Sort, string][] = [['very', 'Very important'], ['some', 'Somewhat'], ['not', 'Not for me']]
 
 /** Every card: the built-in values, then my own (any sorted or kept name that isn't built in). */
@@ -175,7 +176,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
     save({ sort })
     setUndo(undo.slice(0, -1))
   }
-  const sub = (extra?: string) => <div class="pg-sub">Step {STEP_NO[step]}{extra ? ` · ${extra}` : ''}</div>
+  const sub = (extra?: string) => <div class="pg-sub">Step {STEP_NO[step]} of 4<br />{extra ?? STEP_NAME[step]}</div>
   const addPanel = adding && <AddPanel title="Add my own value" onClose={() => setAdding(false)} onAdd={(name) => {
     const have = deck.find(([n]) => n.toLowerCase() === name.toLowerCase())
     save({ sort: { ...v.sort, [have?.[0] ?? name]: 'very' } })
@@ -194,7 +195,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
             <button class="big-btn" onClick={() => setFly('some')}>Somewhat</button>
             <button class="big-btn" onClick={() => setFly('very')}>Very</button>
           </div>
-          <div class="value-count">{sorted + 1} of {deck.length} · {very.length} very</div>
+          <div class="value-count">Card {sorted + 1} of {deck.length}<br />{very.length} very important</div>
           {undo.length > 0 && <button class="link value-undo" onClick={unpick}>↶ Undo</button>}
         </> : <>
           <div class="value-card done"><span>All sorted!</span><small>{very.length} very important</small></div>
@@ -241,7 +242,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
   if (step === 'ten') {
     const full = tenNow.length >= 10
     return (
-      <Page section="values" title="My top ten" onBack={back} sub={sub(`Tick up to ten · ${tenNow.length} picked`)}
+      <Page section="values" title="My top ten" onBack={back} sub={sub(`${tenNow.length} of 10 picked`)}
         footer={<><FootBtn onClick={() => toStep('review')}>Back</FootBtn><FootBtn onClick={() => {
           if (!tenNow.length) return
           save({ ten: tenNow })
@@ -301,7 +302,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
     <input class="field" value={m[k] ?? ''} onInput={(e) => edit(k, e.currentTarget.value)} aria-label={label} />
   </>
   return (
-    <Page section="values" title="My top five" onBack={back} sub={sub(`${at + 1} of ${names.length}`)}
+    <Page section="values" title="My top five" onBack={back} sub={sub(`Value ${at + 1} of ${names.length}`)}
       footer={<><FootBtn onClick={() => { keep(); if (at) setAt(at - 1); else toStep('five') }}>Back</FootBtn>
         <FootBtn solid onClick={() => { keep(); if (last) go({ name: 'values' }); else { setAt(at + 1); window.scrollTo(0, 0) } }}>{last ? 'Done' : 'Next value'}</FootBtn></>}>
       <Bar>{at + 1} · {n.toUpperCase()}</Bar>
