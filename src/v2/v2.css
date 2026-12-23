@@ -127,12 +127,15 @@
 .num { min-height: 56px; border: 0; border-radius: 10px; font-size: 20px; padding: 0; cursor: pointer; }
 .bar-input { flex: 1; min-width: 0; background: transparent; border: 0; color: #fff !important; font-size: 17px; padding: 0; }
 
-/* Stim Support */
+/* Soothe and Play (stims and sounds) */
 .stim-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 16px 0; }
 .stim-tile { position: relative; height: 128px; border-radius: 16px; overflow: hidden; border: 0; padding: 0; background: #1E2A30; cursor: pointer; }
 .stim-tile-cv { width: 100%; height: 100%; display: block; }
 .stim-tile span { position: absolute; left: 10px; bottom: 6px; color: #fff; font-size: 17px; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
-.stim-full { position: fixed; inset: 0; z-index: 50; background: #000; font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 700; touch-action: none; }
+.stim-full { position: fixed; inset: 0; z-index: 50; background: #000; font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 700; touch-action: none;
+  /* holding a finger down (Birdsong, tracing) must not start the phone's own text selection or its long-press menu */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.stim-panel input, .stim-panel select { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .stim-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .stim-label { position: absolute; top: calc(28px + env(safe-area-inset-top)); width: 100%; text-align: center; font-size: 28px; pointer-events: none; }
 .stim-close { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; width: 48px; height: 48px; border-radius: 50%; border: 0;

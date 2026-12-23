@@ -7,7 +7,7 @@ export const SECTIONS = {
   tools: { name: 'Tools', color: '#56705F', tint: '#E4EAE5' },
   events: { name: 'Event Log', color: '#58938C', tint: '#E2EFED' },
   words: { name: 'Word Help', color: '#7A4E68', tint: '#EFE4EA' },
-  stim: { name: 'Stim Support', color: '#4E7A80', tint: '#E0ECEE' },
+  stim: { name: 'Soothe and Play', color: '#4E7A80', tint: '#E0ECEE' },
   timer: { name: 'Visual Timer', color: '#6E6A86', tint: '#ECEBF1' },
   routines: { name: 'Routines', color: '#7B926A', tint: '#E7ECE3' },
   meals: { name: 'Quick Meals', color: '#9C7A8A', tint: '#F0E7EB' },

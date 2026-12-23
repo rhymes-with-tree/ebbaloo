@@ -49,7 +49,7 @@ function StimCanvas({ stim, opts, tile, onLabel, runnerRef }: {
     return [((e.clientX - r.left) * cv.width) / r.width, ((e.clientY - r.top) * cv.height) / r.height] as const
   }
   return (
-    <canvas ref={ref} class={tile ? 'stim-tile-cv' : 'stim-cv'}
+    <canvas ref={ref} class={tile ? 'stim-tile-cv' : 'stim-cv'} onContextMenu={(e) => e.preventDefault()}
       onPointerDown={tile ? undefined : (e) => { (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId); runner.current?.down?.(...at(e), e.pointerId) }}
       onPointerMove={tile ? undefined : (e) => runner.current?.move?.(...at(e), e.pointerId)}
       onPointerUp={tile ? undefined : (e) => runner.current?.up?.(e.pointerId)}
@@ -112,7 +112,7 @@ export function StimFull({ id, saved, setOpts, go, close, extra, tagSong }: {
       <StimCanvas key={stim.id} stim={stim} opts={opts} onLabel={setLabel} runnerRef={running} />
       {stim.id === 'breathe' && <div class="stim-label" style={`color:${opts.fg}`}>{label}</div>}
       <div class="stim-snd"><SoundButton dark /></div>
-      <button class="stim-close" onClick={close} aria-label="Back to Stim Support">✕</button>
+      <button class="stim-close" onClick={close} aria-label="Back to Soothe and Play">✕</button>
       <div class="stim-nav">
         <button class="stim-pill" onClick={() => step(-1)} aria-label="Previous">‹</button>
         <button class="stim-pill" onClick={() => setPanel(!panel)}>{panel ? 'Close' : 'Options'}</button>

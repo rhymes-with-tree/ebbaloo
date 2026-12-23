@@ -1,4 +1,4 @@
-Stim Support sounds — sources and licences
+Soothe and Play sounds — sources and licences
 ==========================================
 
 All three come from Wikimedia Commons. Originals are in originals/ unchanged.

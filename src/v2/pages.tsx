@@ -62,7 +62,7 @@ function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
   return ([
     ['sensory', 'SENSORY · SEEK', app.sensory.items.filter((x) => x.side === 'seek').map((x) => ({ name: x.name, link: { name: 'sense', id: x.sense }, sense: x.id }))],
     ['practice', 'PRACTICE EXERCISES', (r.practice?.exs ?? []).map((x) => ({ name: x.name, link: { name: 'exercise', id: x.id } }))],
-    ['stim', 'STIM SUPPORT', [...STIMS.map((x) => ({ name: x.name, link: { name: 'stimFull', id: x.id } })), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
+    ['stim', 'SOOTHE AND PLAY', [...STIMS.map((x) => ({ name: x.name, link: { name: 'stimFull', id: x.id } })), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
     ['routines', 'ROUTINES', routinesOf(r).map((x) => ({ name: x.name, link: { name: 'routine', id: x.id } }))],
     ['favorites', 'FAVORITES', app.favs.map((x) => ({ name: x.name, link: { name: 'favorite', id: x.id } }))],
     ['patterns', 'OTHER PAGES', PAGES.map(([sec, to]) => ({ name: SECTIONS[sec].name, link: to as AppLink }))],
@@ -166,6 +166,9 @@ const LINK_WORD: Record<LinkKind, string> = { trigger: 'CAN LEAD TO', symptom: '
 
 type Tile = { id: SectionId; go: Screen; two?: boolean }
 
+/** A tile name on two lines: a short joining word stays with the word after it ("Soothe" / "and Play"). */
+const twoLines = (name: string) => name.replace(/ (and|or|&) /g, ' $1\u00a0').split(' ')
+
 export const MOTTO = 'We’ve got this.'
 
 /** The words at the top of Home. Tap to change them. */
@@ -199,7 +202,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
       <button key={id} class={`tile ${cls}${off ? ' off' : ''}`} style={`--c:${SECTIONS[id].color}`} aria-pressed={editing && !later ? !off : undefined}
         aria-label={editing ? `${SECTIONS[id].name}: ${later ? 'coming on a later visit' : off ? 'hidden, tap to show' : 'shown, tap to hide'}` : undefined}
         onClick={() => (editing ? (later ? undefined : flip(id)) : go(to))}>
-        {two ? SECTIONS[id].name.split(' ').map((w, i) => <span key={i}>{w}</span>) : SECTIONS[id].name}
+        {two ? twoLines(SECTIONS[id].name).map((w, i) => <span key={i}>{w}</span>) : SECTIONS[id].name}
         {editing && !later && <span class="tile-mark" aria-hidden="true">{off ? '+' : '✕'}</span>}
       </button>
     )
