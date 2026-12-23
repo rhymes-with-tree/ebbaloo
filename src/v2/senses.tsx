@@ -1,7 +1,7 @@
 import { Fragment, type ComponentChildren } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import {
-  addFavorite, addFavoriteGroup, addFavoriteList, favoriteCount, newId, removeFavorite, removeFavoriteList,
+  FAVORITE_KINDS, addFavorite, addFavoriteGroup, addFavoriteList, favoriteCount, newId, removeFavorite, removeFavoriteList,
   type Data, type FavoriteList,
 } from '../model'
 import { SENSE_NAMES, sensoryFrom, type SenseEntry, type SenseName, type Sensory, type Side } from './extras'
@@ -237,15 +237,28 @@ export function FavShelf({ data, update, undoable, back, open }: FavProps & { op
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   const [pick, setPick] = useState<{ name: string; list: string } | null>(null)
+  /** Makes the list and opens it. */
+  const start = (name: string) => {
+    const d = addFavoriteList(data, name)
+    update(d)
+    const made = d.favorites.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase())
+    if (made) open(made.id)
+  }
   const all = data.favorites.flatMap((l) => [...l.items, ...(l.groups ?? []).flatMap((g) => g.items)].map((name) => ({ name, list: l.name })))
   return (
     <Page section="favorites" onBack={back}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
-        : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>}>
+        : <>{data.favorites.length > 0 && <FootBtn onClick={() => setEditing(true)}>Edit</FootBtn>}<FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>}>
       {all.length > 0 && <div class="fav-top">
         <button class="remind" onClick={() => setPick(all[Math.floor(Math.random() * all.length)])}>♥ Remind me of something I love</button>
         {pick && <Hold text={pick.name} class="remind-out"><span>{pick.name}</span><small>{pick.list}</small></Hold>}
       </div>}
+      {!data.favorites.length && !editing && <>
+        <Bar>START A LIST</Bar>
+        <Stripes cols={1} blocks={[[...FAVORITE_KINDS.map((k) => (
+          <div class="row" key={k}><button class="row-main" onClick={() => start(k)}><span class="row-name">{k}</span><span class="row-go" aria-hidden="true">›</span></button></div>
+        )), <div class="row" key="+"><button class="row-main" onClick={() => setAdding(true)}><span class="row-name">+ Add your own</span></button></div>]]} />
+      </>}
       <div class="shelf">
         {data.favorites.map((l, i) => editing
           ? <div class="shelf-tile edit" key={l.id} style={`background:${SHADES[i % SHADES.length]}`}>
@@ -257,7 +270,7 @@ export function FavShelf({ data, update, undoable, back, open }: FavProps & { op
             <span>{l.name}</span><small>{favoriteCount(l)} {favoriteCount(l) === 1 ? 'item' : 'items'}</small>
           </button>)}
       </div>
-      {adding && <AddPanel title="Add a list" onClose={() => setAdding(false)} onAdd={(name) => { update(addFavoriteList(data, name)); setAdding(false) }} />}
+      {adding && <AddPanel title="Add a list" onClose={() => setAdding(false)} onAdd={(name) => { setAdding(false); if (data.favorites.length) update(addFavoriteList(data, name)); else start(name) }} />}
     </Page>
   )
 }

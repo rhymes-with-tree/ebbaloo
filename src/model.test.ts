@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { addToList, groupsIn, leaveCat, unnoteOnEvent, onEvent, openEvent, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, defaultWords, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
+import { defaultFavorites, addToList, groupsIn, leaveCat, unnoteOnEvent, onEvent, openEvent, dismissIdea, editListItem, filterList, keepIdea, listIdeas, noteOnEvent, cleanNotes, defaultData, defaultWords, effectLabel, effectPattern, evidence, isData, upgrade, vocabulary, type Data, type Entry } from './model'
 
 const entry = (p: Partial<Entry>): Entry => ({
   id: Math.random().toString(), trackerId: 'arthritis', at: '2026-09-24T10:00:00Z', triggers: [], symptoms: [], tried: [], ...p,
 })
 const data = (entries: Entry[]): Data => ({ ...defaultData(), entries })
+/** Data with the lists older saves were given. */
+const oldLists = (): Data => ({ ...defaultData(), favorites: defaultFavorites() })
 
 describe('vocabulary', () => {
   it('lists past names for the tracker, most used first, ignoring letter case', () => {
@@ -157,16 +159,16 @@ describe('deleting sense items', () => {
 })
 
 describe('favorites', () => {
-  it('starts with TV, music, movies and foods, and older saves get them too', async () => {
+  it('a new app starts with no lists; older saves with none get TV, music, movies and foods', async () => {
     const { defaultData, upgrade } = await import('./model')
-    expect(defaultData().favorites.map((l) => l.name)).toEqual(['TV', 'Music', 'Movies', 'Foods'])
+    expect(defaultData().favorites).toEqual([])
     const { favorites: _, ...old } = defaultData()
     expect(upgrade(old as Data).favorites.map((l) => l.id)).toEqual(['tv', 'music', 'movies', 'foods'])
   })
 
   it('adds, orders and removes items, skipping repeats', async () => {
-    const { defaultData, addFavorite, moveFavorite, removeFavorite } = await import('./model')
-    let d = defaultData()
+    const { addFavorite, moveFavorite, removeFavorite } = await import('./model')
+    let d = oldLists()
     d = addFavorite(d, 'music', ' Ólafur Arnalds ')
     d = addFavorite(d, 'music', 'Nils Frahm')
     d = addFavorite(d, 'music', 'nils frahm')
@@ -180,8 +182,8 @@ describe('favorites', () => {
   })
 
   it('adds and removes whole lists', async () => {
-    const { defaultData, addFavoriteList, removeFavoriteList } = await import('./model')
-    let d = addFavoriteList(defaultData(), 'Books')
+    const { addFavoriteList, removeFavoriteList } = await import('./model')
+    let d = addFavoriteList(oldLists(), 'Books')
     expect(addFavoriteList(d, 'books')).toBe(d)
     const books = d.favorites.at(-1)!
     expect(books).toMatchObject({ name: 'Books', icon: 'star', items: [] })
@@ -192,8 +194,8 @@ describe('favorites', () => {
 
 describe('favorite subtitles', () => {
   it('keeps items under their own subtitle, ordered and counted with the rest', async () => {
-    const { defaultData, addFavorite, addFavoriteGroup, moveFavorite, moveFavoriteGroup, removeFavorite, removeFavoriteGroup, favoriteCount } = await import('./model')
-    let d = addFavoriteGroup(defaultData(), 'foods', 'Snacks')
+    const { addFavorite, addFavoriteGroup, moveFavorite, moveFavoriteGroup, removeFavorite, removeFavoriteGroup, favoriteCount } = await import('./model')
+    let d = addFavoriteGroup(oldLists(), 'foods', 'Snacks')
     d = addFavoriteGroup(d, 'foods', 'snacks')
     d = addFavoriteGroup(d, 'foods', 'Comfort Food')
     const foods = (x: Data) => x.favorites.find((l) => l.id === 'foods')!
@@ -217,8 +219,8 @@ describe('favorite subtitles', () => {
 
 describe('renaming subtitles and moving items between them', () => {
   it('renames unless the name is empty or taken, and moves items across', async () => {
-    const { defaultData, addFavorite, addFavoriteGroup, renameFavoriteGroup, moveFavoriteTo } = await import('./model')
-    let d = addFavoriteGroup(addFavoriteGroup(defaultData(), 'music', 'Artists'), 'music', 'Albums')
+    const { addFavorite, addFavoriteGroup, renameFavoriteGroup, moveFavoriteTo } = await import('./model')
+    let d = addFavoriteGroup(addFavoriteGroup(oldLists(), 'music', 'Artists'), 'music', 'Albums')
     const music = (x: Data) => x.favorites.find((l) => l.id === 'music')!
     const [artists, albums] = music(d).groups!
     d = renameFavoriteGroup(d, 'music', artists.id, '  Bands ')
