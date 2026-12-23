@@ -72,7 +72,7 @@ export function appThings(ctx: Ctx): [SectionId, string, AppThing[]][] {
   return ([
     ['sensory', 'SENSORY · SEEK', app.sensory.items.filter((x) => x.side === 'seek').map((x) => ({ name: x.name, link: { name: 'sense', id: x.sense }, sense: x.id }))],
     ['skills', 'SKILLS', SKILLS.map((x) => ({ name: x.name, link: { name: 'skill', id: x.id } }))],
-    ['practice', 'PRACTICE EXERCISES', (r.practice?.exs ?? []).map((x) => ({ name: x.name, link: { name: 'exercise', id: x.id } }))],
+    ['practice', 'MY PRACTICE', (r.practice?.exs ?? []).map((x) => ({ name: x.name, link: { name: 'exercise', id: x.id } }))],
     ['stim', 'SOOTHE AND PLAY', [...STIMS.flatMap((x) => [{ name: x.name, link: { name: 'stimFull', id: x.id } }, ...(x.id === 'drops' ? melodyThings() : [])]), ...SOUNDS.map((x) => ({ name: x.name, link: { name: 'sound', id: x.id } }))]],
     ['routines', 'ROUTINES', routinesOf(r).map((x) => ({ name: x.name, link: { name: 'routine', id: x.id } }))],
     // one fold per Favorites list, with each thing in it on its own (a list as a whole isn't a tool)
@@ -243,7 +243,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
         row([[{ id: 'scan', go: { name: 'list', kind: 'scan' } }, 'mid'], [{ id: 'feelings', go: { name: 'feelings' }, two: true }, 'mid'], [{ id: 'meals', go: { name: 'meals' }, two: true }, 'mid']]),
       ])}
       {group('EVERY DAY', [
-        row([[{ id: 'routines', go: { name: 'routines' } }, 'small'], [{ id: 'sleep', go: { name: 'sleep' } }, 'small'], [{ id: 'practice', go: { name: 'practice' }, two: true }, 'small']]),
+        row([[{ id: 'routines', go: { name: 'routines' } }, 'small'], [{ id: 'sleep', go: { name: 'sleep' } }, 'small'], [{ id: 'practice', go: { name: 'practice' } }, 'small']]),
       ])}
       {group('KEEP TRACK', [
         row([[{ id: 'triggers', go: { name: 'list', kind: 'trigger' } }, 'small'], [{ id: 'symptoms', go: { name: 'list', kind: 'symptom' } }, 'small']]),

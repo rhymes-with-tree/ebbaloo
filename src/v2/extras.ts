@@ -111,7 +111,7 @@ export interface MyValue { name: string; why?: string; looks?: string; now?: str
  */
 export interface Values { sort: Record<string, Sort>; mine: MyValue[]; ten?: string[]; five?: string[] }
 
-// ---------- Practice Exercises ----------
+// ---------- My Practice ----------
 
 /** days: which days it's due, 0 = Monday to 6 = Sunday. */
 export interface Exercise { id: string; name: string; group: string; summary?: string; how: string[]; reps?: number; notes?: string; days: number[]
