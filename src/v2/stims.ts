@@ -202,7 +202,7 @@ const fireflies: Stim = {
 }
 
 const bubbles: Stim = {
-  id: 'bubbles', name: 'Bubbles', group: 'DO',
+  id: 'bubbles', name: 'Bubbles', group: 'DO', handlesDrag: true,
   options: [
     { kind: 'step', key: 'Amount', label: 'Amount', min: 1, max: 30 },
     { kind: 'step', key: 'Speed', label: 'Speed', min: 1, max: 10 },
@@ -214,7 +214,10 @@ const bubbles: Stim = {
     type B = { x: number; y: number; r: number; ph: number; hue: number }
     let B: B[] = [], pops: { x: number; y: number; r: number; a: number }[] = [], t = 0
     const s = scaleOf(W, H) * (tile ? 0.7 : 1)
-    const add = (y?: number) => B.push({ x: W * 0.1 + Math.random() * W * 0.8, y: y ?? H + 60 * s, r: (25 + Math.random() * 35) * num(o(), 'Size') / 5 * s, ph: Math.random() * 6, hue: Math.random() * 360 })
+    const add = (y?: number, at?: number, small?: boolean) => B.push({ x: at ?? W * 0.1 + Math.random() * W * 0.8, y: y ?? H + 60 * s, r: (small ? 12 + Math.random() * 22 : 25 + Math.random() * 35) * num(o(), 'Size') / 5 * s, ph: Math.random() * 6, hue: Math.random() * 360 })
+    // Dragging a finger blows a trail of smaller bubbles; a tap still pops.
+    const drag = new Map<number, { x: number; y: number }>()
+    const BLOW = 34
     for (let i = 0; i < 6; i++) add(H * 0.25 + Math.random() * H * 0.75)
     const bubble = (b: B) => {
       const g = x.createRadialGradient(b.x, b.y, b.r * 0.6, b.x, b.y, b.r)
@@ -234,6 +237,7 @@ const bubbles: Stim = {
         if (B.length < (tile ? 6 : num(P, 'Amount')) && Math.random() < 0.02 * sp * k) add()
         B.forEach((b) => { b.y -= 0.9 * sp * (60 / (b.r / s)) * s * k; b.x += Math.sin(t * 1.5 + b.ph) * 0.6 * s * k; b.hue = (b.hue + 0.3 * k) % 360; bubble(b) })
         B = B.filter((b) => b.y > -b.r * 2)
+        if (B.length > 120) B = B.slice(B.length - 120)
         pops.forEach((p) => {
           x.strokeStyle = `rgba(255,255,255,${p.a})`; x.lineWidth = 2
           for (let i = 0; i < 8; i++) {
@@ -244,18 +248,29 @@ const bubbles: Stim = {
         })
         pops = pops.filter((p) => p.a > 0)
       },
-      down(px, py) {
+      down(px, py, id) {
+        drag.set(id, { x: px, y: py })
         B = B.filter((b) => {
           if (Math.hypot(b.x - px, b.y - py) < b.r) { pops.push({ x: b.x, y: b.y, r: b.r, a: 1 }); navigator.vibrate?.(10); return false }
           return true
         })
       },
+      move(px, py, id) {
+        const d = drag.get(id)
+        if (!d) return
+        const gap = BLOW * s, dist = Math.hypot(px - d.x, py - d.y)
+        if (dist < gap) return
+        const n = Math.min(8, Math.floor(dist / gap))
+        for (let i = 1; i <= n; i++) add(d.y + ((py - d.y) * i) / n + (Math.random() - 0.5) * 10 * s, d.x + ((px - d.x) * i) / n + (Math.random() - 0.5) * 10 * s, true)
+        drag.set(id, { x: px, y: py })
+      },
+      up(id) { drag.delete(id) },
     }
   },
 }
 
 const ripples: Stim = {
-  id: 'ripples', name: 'Ripples', group: 'DO',
+  id: 'ripples', name: 'Ripples', group: 'DO', handlesDrag: true,
   options: [
     { kind: 'step', key: 'Speed', label: 'Speed', min: 1, max: 10 },
     { kind: 'color', key: 'fg', label: 'Ripples' },
@@ -267,6 +282,9 @@ const ripples: Stim = {
     let rip: { x: number; y: number; r: number; h: number }[] = [], since = 0, hue = Math.random() * 360
     const add = (px: number, py: number) => { rip.push({ x: px, y: py, r: 0, h: hue }); hue = (hue + 47) % 360 }
     const s = scaleOf(W, H), max = 440 * s
+    // Dragging a finger leaves a trail of ripples, one every GAP pixels.
+    const drag = new Map<number, { x: number; y: number }>()
+    const GAP = 30
     return {
       frame(dt) {
         const P = o()
@@ -282,8 +300,19 @@ const ripples: Stim = {
           }
         })
         rip = rip.filter((r) => r.r < max + 80 * s)
+        if (rip.length > 90) rip = rip.slice(rip.length - 90)
       },
-      down(px, py) { add(px, py) },
+      down(px, py, id) { add(px, py); drag.set(id, { x: px, y: py }) },
+      move(px, py, id) {
+        const d = drag.get(id)
+        if (!d) return
+        const gap = GAP * s, dist = Math.hypot(px - d.x, py - d.y)
+        if (dist < gap) return
+        const n = Math.min(8, Math.floor(dist / gap))
+        for (let i = 1; i <= n; i++) add(d.x + ((px - d.x) * i) / n, d.y + ((py - d.y) * i) / n)
+        drag.set(id, { x: px, y: py })
+      },
+      up(id) { drag.delete(id) },
     }
   },
 }
