@@ -5,6 +5,7 @@ import { FavList, FavShelf, SensoryPage, sensoryOf } from './senses'
 import { Bullseye, ExercisePage, FeelingPage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
 import { StimFull, StimHome } from './stim'
 import { WordHelp } from './words'
+import { BodyPage } from './bodyPage'
 import { SoundPage } from './sounds'
 import { SOUNDS } from './sound'
 import { TimerPage } from './timerPage'
@@ -115,6 +116,7 @@ export function App() {
       case 'practiceToday': return <PracticeToday ctx={ctx} />
       case 'exercise': return <ExercisePage key={screen.id} ctx={ctx} id={screen.id} />
       case 'feelings': return <FeelingsPage ctx={ctx} />
+      case 'body': return <BodyPage ctx={ctx} />
       case 'feeling': return <FeelingPage key={screen.core + screen.word} ctx={ctx} core={screen.core} word={screen.word} />
       case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); back() }} /></div>
     }

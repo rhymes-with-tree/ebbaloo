@@ -430,3 +430,28 @@
 .tile-plus { position: relative; }
 .tile-plus:empty { display: none; }
 .tile-add { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); background: transparent; color: #fff; font-family: inherit; font-size: 30px; font-weight: 700; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0 0 3px; }
+
+/* The tappable body: the figure on the left, the tapped area's words in one column on the right. */
+.body { display: flex; gap: 12px; padding: 4px 14px 0; align-items: flex-start; --c: #985F58; --t: #F2E4E1; }
+.body-left { flex: 0 0 40%; display: flex; flex-direction: column; align-items: center; gap: 8px; position: sticky; top: 8px; }
+.body-turn { display: flex; }
+.body-turn button { border: 2px solid var(--c); background: #fff; color: var(--c); font-size: 15px; padding: 2px 14px; min-height: 34px; cursor: pointer; }
+.body-turn button:first-child { border-radius: 10px 0 0 10px; }
+.body-turn button:last-child { border-radius: 0 10px 10px 0; border-left: 0; }
+.body-turn button.on { background: var(--c); color: #fff; }
+.body-fig { width: 100%; max-height: 56dvh; display: block; overflow: visible; }
+.body-fig path { fill: #fffaf5; stroke: #4a3a35; stroke-width: 3; stroke-linejoin: round; cursor: pointer; transition: fill .15s; -webkit-tap-highlight-color: transparent; }
+.body-fig path:focus { outline: none; }
+.body-fig path:focus-visible { stroke: var(--c); stroke-width: 5; }
+.body-fig path.on { fill: var(--c); stroke: var(--c); }
+.body-fig .body-spine { fill: none; stroke: #4a3a35; stroke-width: 2; stroke-dasharray: 5 6; pointer-events: none; opacity: .55; }
+.body-all { width: 100%; min-height: 40px; border-radius: 12px; border: 2px solid var(--c); background: #fff; color: var(--c); font-size: 17px; cursor: pointer; }
+.body-all.on { background: var(--c); color: #fff; }
+.body-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.body-name { background: none; border: 0; color: var(--c); font-size: 22px; text-align: left; padding: 0 2px; line-height: 1.2; cursor: default; }
+.body-line { display: flex; flex-direction: column; gap: 6px; }
+.body-word { background: #fff; border: 2px solid var(--c); color: var(--ink); border-radius: 12px; padding: 6px 10px; min-height: 40px; font-size: 17px; line-height: 1.15; text-align: left; cursor: pointer; }
+.body-word.on { background: var(--c); color: #fff; }
+.body-word .hold-line { left: 10px; bottom: 5px; }
+.body-word.holding .hold-line { width: calc(100% - 20px); }
+.panel .body { padding: 0; }

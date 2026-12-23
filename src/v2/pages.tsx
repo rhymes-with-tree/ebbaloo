@@ -7,6 +7,7 @@ import {
 } from './data'
 import { routinesOf } from './daily'
 import { SENSE_NAMES, type SenseEntry, type SenseName, type Sensory } from './extras'
+import { BodyPanel } from './bodyPage'
 import { FeelDot, FeelFold, FeelPanel, FeelRow, FeltBar, MightFeel, openFeel } from './feel'
 import { playable } from './playable'
 import { SOUNDS, type SoundId } from './sound'
@@ -29,7 +30,7 @@ export type Screen =
   | { name: 'timer' } | { name: 'routines' } | { name: 'routine'; id: string } | { name: 'meals' } | { name: 'sleep' }
   | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string } | { name: 'backup' }
   | { name: 'values' } | { name: 'valueSort' } | { name: 'bullseye' }
-  | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' } | { name: 'feeling'; core: string; word: string }
+  | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' } | { name: 'feeling'; core: string; word: string } | { name: 'body' }
   | { name: 'soon'; section: SectionId }
 
 export interface Ctx {
@@ -893,6 +894,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   const [picking, setPicking] = useState<Kind | null>(null)
   const [saving, setSaving] = useState(false)
   const [feeling, setFeeling] = useState<'felt' | 'then' | null>(null)
+  const [body, setBody] = useState(false)
   const toggleFeel = (f: 'felt' | 'then', k: string, on: boolean) => setE((cur) => ({ ...cur, [f]: on ? [...(cur[f] ?? []), k] : (cur[f] ?? []).filter((x) => x !== k) }))
   const felt = (f: 'felt' | 'then', label: string) => (
     <FeltBar label={label} keys={e[f] ?? []} onRemove={(k) => toggleFeel(f, k, false)} right={<button class="bar-link" onClick={() => setFeeling(f)}>+ Add</button>} />
@@ -933,7 +935,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
 
       {felt('felt', 'I FELT')}
 
-      <Bar section="symptoms" right={add('symptom')}>SYMPTOMS</Bar>
+      <Bar section="symptoms" right={<span><button class="bar-link" onClick={() => setBody(true)}>Body</button>{add('symptom')}</span>}>SYMPTOMS</Bar>
       <div class="plain">
         {e.symptoms.map((s) => (
           <div class="row log-row" key={s.id}>
@@ -996,6 +998,8 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
       {feeling && <FeelPanel title={feeling === 'felt' ? 'I felt' : 'Then I felt'} r={r} chosen={e[feeling] ?? []} onClose={() => setFeeling(null)}
         first={feeling === 'felt' ? [...(pat ? [{ label: `FOR ${pat.name.toUpperCase()}`, keys: pat.feelings ?? [] }] : []), { label: 'I MIGHT FEEL', keys: likelyFeelings(r, e) }] : []}
         onToggle={(k, on) => toggleFeel(feeling, k, on)} />}
+
+      {body && <BodyPanel ctx={ctx} e={e} onChange={setE} onClose={() => setBody(false)} />}
 
       {picking && <PickItems ctx={{ ...ctx, set }} kind={picking} title={SECTIONS[KIND_SECTION[picking]].name} chosen={ids(picking)}
         first={pat && picking !== 'scan' ? { label: `FOR ${pat.name.toUpperCase()}`, ids: pat[patField(picking as LinkKind)] } : undefined}
