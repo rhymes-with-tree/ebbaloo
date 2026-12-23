@@ -121,6 +121,13 @@ export function StimFull({ id, saved, setOpts, go, close, extra }: {
                 <input type="checkbox" checked={!!v} onChange={(e) => set(op.key, e.currentTarget.checked)} />
               </label>
             )
+            if (op.kind === 'pick') return (
+              <label class="sp-row" key={op.key}><span>{op.label}</span>
+                <select class="sp-pick" value={String(v)} onChange={(e) => set(op.key, e.currentTarget.value)}>
+                  {op.choices.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+            )
             if (op.kind === 'swatches') return (
               <div class="sp-block" key={op.key}><span>{op.label}</span>
                 <div class="sp-swatches">

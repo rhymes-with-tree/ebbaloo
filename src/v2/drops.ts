@@ -1,34 +1,14 @@
 /**
- * Raindrops: tap the staff to drop a note. The playhead sweeps left to right once a loop (6 seconds to start),
- * and every drop plays each time it passes, so taps layer into a little tune. Up and down is the pitch, on a treble
- * staff from middle C to high C; across is when in the loop it plays. Tap a drop again to take it away.
- * The colored circles along the bottom choose the instrument for the next drops.
+ * Raindrops: shapes already laid out to tap. Tap one and it plays its note, then again every loop (6 seconds to start)
+ * from when you tapped it, so taps layer into a little tune; tap it again to stop it. Each shape sits at its note's
+ * height on faint staff lines (no clef), so musical people can read the notes and nobody else has to.
+ * The Scale dropdown picks major, minor, a mode or a pentatonic. Modes use the white keys from their own starting
+ * note (Dorian from D, and so on), so the staff stays true without sharps or flats.
+ * The colored circles along the bottom choose the instrument a shape plays when you turn it on.
  * The sounds are made here (no recordings), through a soft room echo.
  */
 import { audioCtx } from './sound'
 import type { Opts, Stim } from './stims'
-
-/** Treble clef outline from the Gonville music font (Simon Tatham), as packaged in VexFlow (MIT). y points up; 0 is the G line. */
-const CLEF = 'm 521 1558 b 524 1558 522 1558 523 1558 b 579 1515 537 1558 556 1543 b 718 1118 662 1415 718 1254 b 717 1089 718 1108 718 1098 b 505 667 707 930 639 793 b 470 633 493 655 477 640 l 456 620 l 483 495 b 510 369 498 426 510 369 b 510 369 510 369 510 369 b 519 370 511 369 514 370 b 558 372 525 371 542 372 b 590 371 572 372 585 371 b 897 45 760 350 885 217 b 898 22 897 38 898 30 b 666 -316 898 -120 805 -256 b 657 -320 661 -318 657 -320 b 675 -403 657 -320 665 -357 b 695 -500 685 -448 694 -491 b 704 -596 701 -534 704 -566 b 642 -796 704 -677 683 -744 b 407 -909 582 -871 495 -909 b 176 -804 323 -909 238 -874 b 137 -704 150 -774 137 -739 b 168 -612 137 -672 147 -640 b 291 -550 198 -571 245 -550 b 405 -604 333 -550 376 -568 b 437 -694 427 -632 437 -663 b 305 -834 437 -764 384 -831 l 294 -835 l 298 -836 b 405 -861 330 -853 367 -861 b 539 -823 453 -861 501 -848 b 655 -596 617 -774 655 -699 b 644 -490 655 -564 651 -528 b 611 -336 640 -471 611 -336 b 611 -336 611 -336 611 -336 b 598 -339 610 -336 605 -337 b 536 -349 579 -343 558 -347 b 498 -350 529 -350 514 -350 b 449 -349 478 -350 457 -350 b 0 149 189 -320 0 -110 b 102 460 0 264 33 364 b 342 742 175 562 250 650 l 374 774 l 360 839 b 342 922 352 874 344 912 b 321 1024 329 983 323 1013 b 312 1124 315 1057 312 1091 b 477 1523 312 1275 371 1420 b 521 1558 501 1546 513 1556 z m 591 1349 b 574 1351 586 1350 580 1351 b 471 1297 542 1351 506 1332 b 376 1044 410 1236 376 1145 b 383 967 376 1019 378 993 b 415 814 385 956 414 814 b 415 814 415 814 415 814 b 460 860 416 814 450 848 b 644 1242 578 991 644 1132 b 639 1295 644 1261 643 1278 b 591 1349 632 1327 618 1342 z m 418 565 b 415 577 417 571 416 577 b 290 431 412 577 327 479 b 160 220 210 331 182 284 b 135 74 143 172 135 122 b 209 -162 135 -11 160 -94 b 495 -314 278 -259 385 -314 b 550 -310 514 -314 532 -313 b 602 -296 570 -306 602 -298 b 574 -164 602 -295 590 -236 b 522 81 559 -92 535 18 b 497 196 508 144 497 196 b 497 196 497 196 497 196 b 457 179 493 196 469 186 b 358 16 391 144 358 79 b 438 -128 358 -40 384 -95 b 455 -151 449 -135 455 -143 b 448 -165 455 -156 452 -160 b 434 -172 444 -169 440 -172 b 401 -159 427 -172 417 -168 b 256 82 305 -110 256 -15 b 386 322 256 172 299 264 b 462 358 408 337 453 358 b 462 359 462 358 462 358 b 462 360 462 359 462 359 b 418 565 462 362 422 547 z m 581 203 b 558 204 576 204 565 204 l 545 204 l 546 202 b 589 -1 546 201 565 109 b 634 -214 613 -112 633 -208 b 642 -251 636 -220 639 -237 l 648 -277 l 651 -275 b 776 -137 710 -241 752 -195 b 795 -42 789 -106 795 -73 b 581 203 795 78 707 188 z'
-
-let clefPath: Path2D | null = null
-/** The clef as a Path2D in its own units (y flipped so it points down), built once. */
-function clef() {
-  if (clefPath) return clefPath
-  const p = new Path2D(), n = CLEF.split(' ')
-  for (let i = 0; i < n.length;) {
-    const c = n[i++], v = () => Number(n[i++])
-    if (c === 'm') p.moveTo(v(), -v())
-    else if (c === 'l') p.lineTo(v(), -v())
-    else if (c === 'b') { const x = v(), y = -v(), x1 = v(), y1 = -v(), x2 = v(), y2 = -v(); p.bezierCurveTo(x1, y1, x2, y2, x, y) }
-    else if (c === 'z') p.closePath()
-  }
-  return (clefPath = p)
-}
-/** One staff space in the clef's units, so the clef stands about seven spaces tall. */
-const CLEF_SPACE = 380
-/** The clef's width in its own units. */
-const CLEF_W = 900
 
 export interface Instrument { id: string; name: string; color: string }
 export const INSTRUMENTS: Instrument[] = [
@@ -39,17 +19,39 @@ export const INSTRUMENTS: Instrument[] = [
   { id: 'soft', name: 'Flute', color: '#C7B8F0' },
 ]
 
-/** Steps on the staff, 0 = middle C (one ledger line below) up to 14 = high C (two above). */
-export const STEPS = 15
+/* ---------- notes and scales ---------- */
+
+/** Staff steps count white keys from middle C (0 = C4, 2 = E4 bottom line, 10 = F5 top line, -2 = A3). */
 const LETTERS = 'CDEFGAB'
-export const letterOf = (step: number) => LETTERS[step % 7]
-/** Pitch of a step in Hz (C major: the white keys). */
+const mod7 = (n: number) => ((n % 7) + 7) % 7
+export const letterOf = (step: number) => LETTERS[mod7(step)]
+/** Pitch of a staff step in Hz (white keys). */
 export const freqOf = (step: number) => {
-  const midi = 60 + Math.floor(step / 7) * 12 + [0, 2, 4, 5, 7, 9, 11][step % 7]
+  const midi = 60 + Math.floor(step / 7) * 12 + [0, 2, 4, 5, 7, 9, 11][mod7(step)]
   return 440 * 2 ** ((midi - 69) / 12)
 }
-/** In the five-note scale (C D E G A), F and B are left out, so any mix of drops sounds good together. */
-export const inFive = (step: number) => step % 7 !== 3 && step % 7 !== 6
+
+/** Each scale: the staff step it starts on (kept near the staff) and which white-key steps it uses in an octave. */
+export const SCALES: Record<string, { from: number; use: number[] }> = {
+  Major: { from: 0, use: [0, 1, 2, 3, 4, 5, 6] },
+  Minor: { from: -2, use: [0, 1, 2, 3, 4, 5, 6] },
+  Dorian: { from: 1, use: [0, 1, 2, 3, 4, 5, 6] },
+  Phrygian: { from: 2, use: [0, 1, 2, 3, 4, 5, 6] },
+  Lydian: { from: -4, use: [0, 1, 2, 3, 4, 5, 6] },
+  Mixolydian: { from: -3, use: [0, 1, 2, 3, 4, 5, 6] },
+  Locrian: { from: -1, use: [0, 1, 2, 3, 4, 5, 6] },
+  'Major pentatonic': { from: 0, use: [0, 1, 2, 4, 5] },
+  'Minor pentatonic': { from: -2, use: [0, 2, 3, 4, 6] },
+}
+export const SCALE_NAMES = Object.keys(SCALES)
+/** How many shapes there are: a whole octave of a seven-note scale, home note to home note. */
+export const COUNT = 8
+/** The staff steps of the shapes, low to high. */
+export function stepsOf(scale: string) {
+  const s = SCALES[scale] ?? SCALES.Major, out: number[] = []
+  for (let oct = 0; out.length < COUNT; oct++) for (const k of s.use) if (out.length < COUNT) out.push(s.from + oct * 7 + k)
+  return out
+}
 
 /* ---------- the instruments ---------- */
 
@@ -145,8 +147,6 @@ export function note(v: Voices, inst: string, f: number, t: number) {
 
 /* ---------- the stim ---------- */
 
-interface Drop { ph: number; step: number; inst: number; lit: number; born: number }
-
 /** A raindrop shape, round at the bottom with a point on top, centered on its line or space. */
 function drop(x: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
   x.beginPath()
@@ -157,38 +157,46 @@ function drop(x: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
   x.fill()
 }
 
-const DEMO: [number, number, number][] = [[0.05, 4, 0], [0.2, 7, 1], [0.38, 9, 3], [0.52, 6, 0], [0.7, 11, 4], [0.86, 2, 2]]
+/** Shapes are mixed up across the screen, so neighbors in pitch aren't neighbors on screen. */
+const COLS = [0, 4, 1, 6, 2, 5, 3, 7]
+
+/** One shape. on: playing, with the instrument it plays, and the audio time of its next play. */
+interface Item { on: boolean; inst: number; next: number; lit: number; plays: number[] }
+
+const num = (o: Opts, k: string) => Number(o[k])
 
 export const drops: Stim = {
   id: 'drops', name: 'Raindrops', group: 'DO',
   options: [
+    { kind: 'pick', key: 'scale', label: 'Scale', choices: SCALE_NAMES },
     { kind: 'step', key: 'Loop', label: 'Loop', min: 2, max: 16, unit: 's' },
     { kind: 'step', key: 'Volume', label: 'Volume', min: 1, max: 10 },
     { kind: 'check', key: 'names', label: 'Note names' },
-    { kind: 'check', key: 'five', label: 'Five-note scale' },
     { kind: 'swatches', key: 'bg', label: 'Background', choices: ['#1B2A38', '#16242A', '#000000', '#2C4A55', '#4E7A80', '#F1F0EC'] },
-    { kind: 'swatches', key: 'fg', label: 'Staff', choices: ['#A9CBD0', '#FFFFFF', '#F2C46D', '#C7B8F0', '#56705F', '#1E2A30'] },
+    { kind: 'swatches', key: 'fg', label: 'Lines', choices: ['#A9CBD0', '#FFFFFF', '#F2C46D', '#C7B8F0', '#56705F', '#1E2A30'] },
   ],
-  defaults: { Loop: 6, Volume: 6, names: true, five: false, bg: '#1B2A38', fg: '#A9CBD0' },
+  defaults: { scale: 'Major', Loop: 6, Volume: 6, names: false, bg: '#1B2A38', fg: '#A9CBD0' },
   make(x, W, H, o, tile) {
     const u = tile ? Math.min(W / 180, H / 128) : Math.min(W / 390, H / 700)
-    let pos = 0, inst = 0, t = 0, v: Voices | null = null
-    let list: Drop[] = tile ? DEMO.map(([ph, step, i]) => ({ ph, step, inst: i, lit: 0, born: -9 })) : []
-    const splash: { x: number; y: number; c: string; a: number }[] = []
+    let inst = 0, t = 0, v: Voices | null = null
+    const items: Item[] = [...Array(COUNT)].map(() => ({ on: false, inst: 0, next: 0, lit: 0, plays: [] }))
+    if (tile) [1, 4, 6].forEach((i, k) => { items[i].on = true; items[i].inst = k; items[i].next = k * 0.9 })
 
     // where things go
     const pickY = H - (tile ? 0 : 150 * u)
-    const top = tile ? 8 * u : 80 * u, bottom = tile ? H - 8 * u : pickY - 44 * u
-    const half = Math.min((bottom - top) / (STEPS + 1), 22 * u)
-    const mid = (top + bottom) / 2                    // B line (step 6) sits a bit below middle
-    const yOf = (step: number) => mid + (7 - step) * half
-    const cs = (2 * half) / CLEF_SPACE
-    const xL = (tile ? 6 : 10) * u + CLEF_W * cs + (tile ? 10 : 20) * u, xR = W - (tile ? 10 : 34) * u
-    const xOf = (ph: number) => xL + ph * (xR - xL)
-    const R = half * 0.82
-    const picks = INSTRUMENTS.length + 1, gap = Math.min(64 * u, (W - 20 * u) / picks)
+    const top = tile ? 8 * u : 80 * u, bottom = tile ? H - 8 * u : pickY - 50 * u
+    const xL = (tile ? 16 : 40) * u, xR = W - (tile ? 16 : 40) * u
+    const colX = (i: number) => xL + (COLS[i] * (xR - xL)) / (COUNT - 1)
+    const picks = INSTRUMENTS.length + 1, gap = Math.min(60 * u, (W - 20 * u) / picks)
     const pickX = (i: number) => W / 2 + (i - (picks - 1) / 2) * gap
-    const PR = Math.min(22 * u, gap * 0.36)
+    const PR = Math.min(20 * u, gap * 0.34)
+    /** Fits the scale's lowest and highest notes and the five staff lines in the space, centered. */
+    const layout = (steps: number[]) => {
+      const lo = Math.min(steps[0], 2) - 1.5, hi = Math.max(steps[steps.length - 1], 10) + 1.5
+      const half = Math.min((bottom - top) / (hi - lo), 26 * u)
+      const mid = (top + bottom) / 2, c = (lo + hi) / 2
+      return { half, yOf: (s: number) => mid - (s - c) * half }
+    }
 
     const sound = () => {
       const a = audioCtx()
@@ -196,97 +204,62 @@ export const drops: Stim = {
       v.out.gain.value = (num(o(), 'Volume') / 10) ** 1.5
       return v
     }
-    const hear = (d: Drop, at?: number) => {
-      if (tile) return
-      const s = sound()
-      note(s, INSTRUMENTS[d.inst].id, freqOf(d.step), at ?? s.a.currentTime + 0.01)
-    }
 
     return {
       frame(dt) {
         const P = o(), L = num(P, 'Loop') || 6, fg = String(P.fg), bg = String(P.bg)
+        const steps = stepsOf(String(P.scale)), { half, yOf } = layout(steps)
+        const R = Math.min(half * 0.95, ((xR - xL) / (COUNT - 1)) * 0.42)
         t += dt
-        const p0 = pos, p1 = pos + dt / L
-        pos = p1
-        // sound: schedule notes a tenth of a second ahead so they land on time
-        if (!tile && v && list.length) {
-          const la = 0.1 / L, now = v.a.currentTime
-          for (const d of list) for (let k = Math.floor(p0 + la); k <= Math.floor(p1 + la); k++) {
-            const at = k + d.ph
-            if (at > p0 + la && at <= p1 + la) hear(d, now + (at - p1) * L)
-          }
+        // sound: each playing shape is scheduled a little ahead on the audio clock, so it lands on time
+        if (tile) {
+          items.forEach((it) => { if (it.on && t >= it.next) { it.lit = 1; it.next += 3.2 } })
+        } else if (v) {
+          const now = v.a.currentTime
+          items.forEach((it, i) => {
+            if (!it.on) return
+            while (it.next <= now + 0.1) { note(v!, INSTRUMENTS[it.inst].id, freqOf(steps[i]), Math.max(now, it.next)); it.plays.push(it.next); it.next += L }
+            while (it.plays.length && it.plays[0] <= now) { it.plays.shift(); it.lit = 1 }
+          })
         }
-        // light up drops as the playhead reaches them
-        for (const d of list) {
-          for (let k = Math.floor(p0); k <= Math.floor(p1); k++) if (k + d.ph > p0 && k + d.ph <= p1) d.lit = 1
-          d.lit = Math.max(0, d.lit - dt * 1.4)
-        }
+        items.forEach((it) => (it.lit = Math.max(0, it.lit - dt * 1.3)))
 
         x.fillStyle = bg; x.fillRect(0, 0, W, H)
-        const five = !!P.five
-        // staff lines, plus faint ledger lines for middle C and above the staff
-        x.strokeStyle = fg; x.lineCap = 'round'
-        for (let s = 2; s <= 10; s += 2) { x.globalAlpha = 0.75; x.lineWidth = Math.max(1, 1.6 * u); x.beginPath(); x.moveTo(8 * u, yOf(s)); x.lineTo(xR + 10 * u, yOf(s)); x.stroke() }
-        x.globalAlpha = 0.22; x.setLineDash([3 * u, 7 * u])
-        for (const s of [0, 12, 14]) { x.beginPath(); x.moveTo(xL - 6 * u, yOf(s)); x.lineTo(xR + 10 * u, yOf(s)); x.stroke() }
-        x.setLineDash([])
-        // rows left out of the five-note scale are shaded
-        if (five) {
-          x.fillStyle = fg; x.globalAlpha = 0.07
-          for (let s = 0; s < STEPS; s++) if (!inFive(s)) x.fillRect(xL - 6 * u, yOf(s) - half / 2, xR - xL + 16 * u, half)
-        }
-        // clef
-        x.globalAlpha = 0.9; x.fillStyle = fg
-        x.save(); x.translate((tile ? 6 : 10) * u, yOf(4)); x.scale(cs, cs); x.fill(clef()); x.restore()
-        // note names down the right edge (C's a bit brighter, to find the octaves)
+        // faint staff lines, no clef
+        x.strokeStyle = fg; x.lineWidth = Math.max(1, 1.4 * u); x.globalAlpha = 0.3
+        for (let s = 2; s <= 10; s += 2) { x.beginPath(); x.moveTo(0, yOf(s)); x.lineTo(W, yOf(s)); x.stroke() }
+        // note names down the right edge, for those who want them
         if (P.names && !tile) {
-          x.font = `700 ${Math.min(13 * u, half * 0.95)}px 'Baloo 2', system-ui, sans-serif`
+          x.globalAlpha = 0.7; x.fillStyle = fg
+          x.font = `700 ${Math.min(14 * u, half * 0.9)}px 'Baloo 2', system-ui, sans-serif`
           x.textAlign = 'center'; x.textBaseline = 'middle'
-          for (let s = 0; s < STEPS; s++) {
-            x.globalAlpha = five && !inFive(s) ? 0.15 : s % 7 === 0 ? 0.9 : 0.5
-            x.fillText(letterOf(s), W - 14 * u, yOf(s) + 0.5 * u)
-          }
+          steps.forEach((s, i) => x.fillText(letterOf(s), colX(i), yOf(s) + R * 1.55))
         }
-        // playhead
-        const hx = xOf(pos % 1)
-        const grad = x.createLinearGradient(hx - 30 * u, 0, hx, 0)
-        grad.addColorStop(0, 'rgba(255,255,255,0)'); grad.addColorStop(1, 'rgba(255,255,255,0.10)')
-        x.globalAlpha = 1; x.fillStyle = grad
-        x.fillRect(hx - 30 * u, yOf(14) - half, 30 * u, yOf(0) - yOf(14) + 2 * half)
-        x.fillStyle = fg; x.globalAlpha = 0.5
-        x.fillRect(hx - u, yOf(14) - half, 2 * u, yOf(0) - yOf(14) + 2 * half)
-        // drops
-        for (const d of list) {
-          const c = INSTRUMENTS[d.inst].color, cx = xOf(d.ph), cy = yOf(d.step)
-          const grow = Math.min(1, (t - d.born) / 0.18)
-          if (d.step === 0 || d.step >= 12) {
-            x.strokeStyle = fg; x.globalAlpha = 0.75; x.lineWidth = Math.max(1, 1.6 * u)
-            for (const s of [0, 12, 14]) if (s === 0 ? d.step === 0 : s <= d.step) { x.beginPath(); x.moveTo(cx - R * 1.7, yOf(s)); x.lineTo(cx + R * 1.7, yOf(s)); x.stroke() }
+        steps.forEach((s, i) => {
+          const it = items[i], cx = colX(i), cy = yOf(s)
+          // short ledger lines for notes above or below the staff
+          x.globalAlpha = 0.3; x.strokeStyle = fg; x.lineWidth = Math.max(1, 1.4 * u)
+          for (let l = s % 2 === 0 ? s : s + (s < 2 ? 1 : -1); s < 2 ? l < 2 : l > 10; l += s < 2 ? 2 : -2) {
+            x.beginPath(); x.moveTo(cx - R * 1.5, yOf(l)); x.lineTo(cx + R * 1.5, yOf(l)); x.stroke()
           }
-          if (d.lit > 0) {
-            x.strokeStyle = c; x.globalAlpha = d.lit * 0.8; x.lineWidth = 2 * u
-            x.beginPath(); x.ellipse(cx, cy, R * (1 + (1 - d.lit) * 2.2), R * (0.5 + (1 - d.lit) * 1.1), 0, 0, 7); x.stroke()
+          const c = it.on ? INSTRUMENTS[it.inst].color : fg
+          if (it.lit > 0) {
+            x.strokeStyle = c; x.globalAlpha = it.lit * 0.8; x.lineWidth = 2 * u
+            x.beginPath(); x.ellipse(cx, cy, R * (1 + (1 - it.lit) * 2), R * (0.5 + (1 - it.lit)), 0, 0, 7); x.stroke()
           }
-          x.globalAlpha = 1; x.fillStyle = c
-          x.shadowColor = c; x.shadowBlur = tile ? 0 : (6 + 18 * d.lit) * u
-          drop(x, cx, cy, R * grow * (1 + 0.15 * d.lit))
+          x.globalAlpha = it.on ? 1 : 0.35; x.fillStyle = c
+          x.shadowColor = c; x.shadowBlur = tile || !it.on ? 0 : (6 + 18 * it.lit) * u
+          drop(x, cx, cy, R * (1 + 0.15 * it.lit))
           x.shadowBlur = 0
-          x.fillStyle = 'rgba(255,255,255,0.55)'
-          x.beginPath(); x.ellipse(cx - R * 0.35, cy - R * 0.2, R * 0.16 * grow, R * 0.26 * grow, -0.4, 0, 7); x.fill()
-        }
-        // little splashes where a drop was taken away
-        for (const sp of splash) {
-          x.strokeStyle = sp.c; x.globalAlpha = sp.a; x.lineWidth = 2 * u
-          for (let i = 0; i < 6; i++) {
-            const an = -Math.PI / 2 + (i - 2.5) * 0.45, d0 = R * (1.8 - sp.a), d1 = d0 + R * 0.6
-            x.beginPath(); x.moveTo(sp.x + Math.cos(an) * d0, sp.y + Math.sin(an) * d0); x.lineTo(sp.x + Math.cos(an) * d1, sp.y + Math.sin(an) * d1); x.stroke()
+          if (it.on) {
+            x.fillStyle = 'rgba(255,255,255,0.55)'
+            x.beginPath(); x.ellipse(cx - R * 0.35, cy - R * 0.2, R * 0.16, R * 0.26, -0.4, 0, 7); x.fill()
           }
-          sp.a -= dt * 2.5
-        }
-        while (splash.length && splash[0].a <= 0) splash.shift()
+        })
         // instrument circles, then Clear
         if (!tile) {
           x.font = `700 ${13 * u}px 'Baloo 2', system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'top'
+          const anyOn = items.some((it) => it.on)
           INSTRUMENTS.forEach((ins, i) => {
             const cx = pickX(i)
             x.globalAlpha = 1; x.fillStyle = ins.color
@@ -296,7 +269,7 @@ export const drops: Stim = {
             x.fillText(ins.name, cx, pickY + PR + 9 * u)
           })
           const cx = pickX(INSTRUMENTS.length)
-          x.globalAlpha = list.length ? 0.8 : 0.3; x.strokeStyle = fg; x.lineWidth = 2 * u; x.setLineDash([4 * u, 4 * u])
+          x.globalAlpha = anyOn ? 0.8 : 0.3; x.strokeStyle = fg; x.lineWidth = 2 * u; x.setLineDash([4 * u, 4 * u])
           x.beginPath(); x.arc(cx, pickY, PR * 0.9, 0, 7); x.stroke(); x.setLineDash([])
           x.fillStyle = fg; x.fillText('Clear', cx, pickY + PR + 9 * u)
           x.font = `700 ${18 * u}px system-ui, sans-serif`; x.textBaseline = 'middle'; x.fillText('✕', cx, pickY + u)
@@ -307,33 +280,24 @@ export const drops: Stim = {
         // instrument circles and Clear
         if (Math.abs(py - pickY) < PR + 22 * u) {
           for (let i = 0; i < picks; i++) if (Math.abs(px - pickX(i)) < gap / 2) {
-            if (i < INSTRUMENTS.length) { inst = i; navigator.vibrate?.(8); hear({ ph: 0, step: 7, inst: i, lit: 0, born: 0 }) }
-            else { list.forEach((d) => splash.push({ x: xOf(d.ph), y: yOf(d.step), c: INSTRUMENTS[d.inst].color, a: 1 })); list = [] }
+            if (i < INSTRUMENTS.length) { inst = i; navigator.vibrate?.(8); const s = sound(); note(s, INSTRUMENTS[i].id, freqOf(stepsOf(String(o().scale))[0]), s.a.currentTime + 0.01) }
+            else items.forEach((it) => { it.on = false; it.plays = [] })
             return
           }
           return
         }
-        // tapping a drop takes it away
-        const hit = list.findIndex((d) => Math.hypot(xOf(d.ph) - px, yOf(d.step) - py) < R * 1.6)
-        if (hit >= 0) {
-          const d = list[hit]
-          splash.push({ x: xOf(d.ph), y: yOf(d.step), c: INSTRUMENTS[d.inst].color, a: 1 })
-          list.splice(hit, 1)
-          return
-        }
-        // anywhere else on the staff adds one, on the nearest line or space
-        if (px < xL - 20 * u || px > xR + 20 * u) return
-        let step = Math.round(7 - (py - mid) / half)
-        if (step < -1 || step > STEPS) return
-        step = Math.max(0, Math.min(STEPS - 1, step))
-        if (o().five && !inFive(step)) step += py < yOf(step) ? 1 : -1
-        const d: Drop = { ph: Math.max(0, Math.min(0.999, (px - xL) / (xR - xL))), step, inst, lit: 1, born: t }
-        list.push(d)
-        hear(d)
+        // tap a shape to start it looping, tap again to stop it
+        const steps = stepsOf(String(o().scale)), { half, yOf } = layout(steps)
+        const R = Math.min(half * 0.95, ((xR - xL) / (COUNT - 1)) * 0.42)
+        let best = -1, bd = R * 1.6
+        steps.forEach((s, i) => { const d = Math.hypot(colX(i) - px, yOf(s) - R * 0.4 - py); if (d < bd) { bd = d; best = i } })
+        if (best < 0) return
+        const it = items[best]
         navigator.vibrate?.(8)
+        if (it.on) { it.on = false; it.plays = []; return }
+        const s = sound()
+        it.on = true; it.inst = inst; it.next = s.a.currentTime + 0.01
       },
     }
   },
 }
-
-const num = (o: Opts, k: string) => Number(o[k])

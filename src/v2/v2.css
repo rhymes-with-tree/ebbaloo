@@ -455,3 +455,4 @@
 .body-all.on { background: var(--c); color: #fff; }
 .body .body-wheel { width: 100%; margin: -36px auto 8px; }
 .panel .body { padding: 0; }
+.sp-pick { width: auto; field-sizing: content; min-height: 44px; font: inherit; font-size: 18px; color: #4E7A80; background: #fff; border: 2px solid #4E7A80; border-radius: 22px; padding: 0 14px; }

@@ -11,6 +11,7 @@ export type Opt =
   | { kind: 'colors'; key: string; label: string; max: number }
   | { kind: 'check'; key: string; label: string }
   | { kind: 'swatches'; key: string; label: string; choices: string[] }
+  | { kind: 'pick'; key: string; label: string; choices: string[] }
 
 export type Opts = Record<string, number | string | string[] | boolean>
 
