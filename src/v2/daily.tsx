@@ -1,7 +1,7 @@
 import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { newId } from '../model'
-import { patsOf, norm, type AppLink, type Redesign } from './data'
+import { addItem, addPat, patsOf, norm, setLink, type AppLink, type Redesign } from './data'
 import {
   MEAL_GROUPS, NEED_GROUPS, QUALITY, defaultMeals, defaultRoutines, defaultSleep, defaultTimer, today,
   type Meal, type Night, type Quality, type Routine, type SenseEntry, type SleepLists,
@@ -247,13 +247,24 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
         <button class={`ready-tile${deep ? ' on' : ''}`} style={`--c:${SECTIONS.stim.color}`} onClick={() => (deep ? stop('noise') : playDeepBrown())}>♪ Deep brown</button>
         <button class="ready-tile" style={`--c:${SECTIONS.timer.color}`} onClick={() => { set({ ...r, timer: { ...(r.timer ?? defaultTimer()), min: 30, sec: 0 } }); go({ name: 'timer' }) }}>Lights out timer</button>
       </div>
-      {leads.length > 0 && <>
+      {(leads.length > 0 || editing) && <>
         <Bar section="patterns">POOR OR LATE SLEEP LEADS TO</Bar>
-        <Stripes cols={1} blocks={leads.map(({ p, n }) => [
-          <div class="row" key={p.id}><Hold text={p.name} class="row-main" onTap={() => go({ name: 'pat', id: p.id })}>
-            <span class="row-name">{p.name}</span><span class="row-small">{n ? `${n} ${n === 1 ? 'time' : 'times'} this month` : ''}</span><span class="row-go" aria-hidden="true">›</span>
-          </Hold></div>,
-        ])} />
+        {editing
+          ? <LeadsEdit pats={leads.map(({ p }) => p)} others={r.pats.filter((p) => !leads.some((l) => l.p.id === p.id))}
+              onAdd={(name) => {
+                // link the pattern (new or existing) to "Slept poorly", making that trigger if it was deleted
+                const have = r.pats.find((p) => norm(p.name) === norm(name))
+                let [next, pat] = have ? [r, have] : addPat(r, name)
+                const poor = next.items.find((x) => x.kind === 'trigger' && norm(x.name) === 'slept poorly')
+                const [withPoor, item] = poor ? [next, poor] : addItem(next, 'trigger', 'Slept poorly', "HOW I'VE BEEN")
+                set(setLink(withPoor, pat.id, item, true))
+              }}
+              onRemove={(p) => set(poorIds.reduce((acc, x) => setLink(acc, p.id, x, false), r), `${p.name} taken off`)} />
+          : <Stripes cols={1} blocks={leads.map(({ p, n }) => [
+            <div class="row" key={p.id}><Hold text={p.name} class="row-main" onTap={() => go({ name: 'pat', id: p.id })}>
+              <span class="row-name">{p.name}</span><span class="row-small">{n ? `${n} ${n === 1 ? 'time' : 'times'} this month` : ''}</span><span class="row-go" aria-hidden="true">›</span>
+            </Hold></div>,
+          ])} />}
       </>}
       {list('cues', 'CUES', 'triggers')}
       {list('signs', 'SIGNS', 'symptoms')}
@@ -272,6 +283,32 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
       </div>
       {logging && <LogSleep onClose={() => setLogging(false)} onSave={(n) => { set({ ...r, nights: [n, ...nights.filter((x) => x.date !== n.date)] }, 'Saved'); setLogging(false) }} />}
     </Page>
+  )
+}
+
+/**
+ * Edit mode for "Poor or late sleep leads to": ✕ unlinks a pattern from the poor-sleep triggers (the pattern stays);
+ * Add links a pattern by name, making it if it's new, or picks one from the patterns not on the list yet.
+ */
+function LeadsEdit({ pats, others, onAdd, onRemove }: { pats: Redesign['pats']; others: Redesign['pats']; onAdd: (name: string) => void; onRemove: (p: Redesign['pats'][number]) => void }) {
+  const [text, setText] = useState('')
+  return (
+    <div class="plain">
+      {pats.map((p) => (
+        <div class="row edit" key={p.id}>
+          <span class="row-name" style="flex:1">{p.name}</span>
+          <button class="x" aria-label={`Take ${p.name} off`} onClick={() => onRemove(p)}>✕</button>
+        </div>
+      ))}
+      <form class="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onAdd(text.trim()); setText('') } }}>
+        <input class="edit-name" value={text} placeholder="Add" aria-label="Add" onInput={(e) => setText(e.currentTarget.value)} />
+        <button class="x" aria-label="Add" disabled={!text.trim()}>+</button>
+      </form>
+      {others.length > 0 && <select class="quiet-select from-seek" value="" aria-label="Add from Patterns" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) onAdd(v) }}>
+        <option value="">From Patterns…</option>
+        {others.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
+      </select>}
+    </div>
   )
 }
 
