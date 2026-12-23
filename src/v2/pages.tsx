@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type Severity } from '../model'
 import {
   addItem, addPat, byGroup, countThisMonth, didntHelp, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
-  feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, stripes, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
+  feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, blocks as itemBlocks, subgroupsOf, renameSubgroup, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
 } from './data'
 import { routinesOf } from './daily'
 import { SENSE_NAMES, type SenseEntry, type SenseName, type Sensory } from './extras'
@@ -96,7 +96,6 @@ function makeTool(ctx: Ctx, t: AppThing, r = ctx.r): [Redesign, Item] {
  * The patterns a page elsewhere in the app is a tool for, shown on that page, with Change to tick patterns
  * from there too (the same link as ticking it on the pattern). compact is one line, for the stim options panel.
  */
-const bySub = (xs: Item[]) => [...xs.reduce((m, x) => m.set(x.sub ?? 'mine', [...(m.get(x.sub ?? 'mine') ?? []), x]), new Map<string, Item[]>()).values()]
 
 export function ForPats({ ctx, thing, compact, label = 'For' }: { ctx: Ctx; thing: AppThing; compact?: boolean; label?: string }) {
   const { r, set } = ctx
@@ -295,38 +294,71 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
   return (
     <Page section={section} onBack={back} footer={footer}>
       {groups.map((g) => {
-        const blocks = stripes(r, kind, g)
+        const blocks = itemBlocks(r.items.filter((x) => x.kind === kind && x.group === g))
         if (!blocks.length) return null
-        return <Fragment key={g}><Bar>{g}</Bar><Stripes cols={1} blocks={blocks.map((b) => b.map(row))} /></Fragment>
+        return <Fragment key={g}><Bar>{g}</Bar><Stripes cols={1} blocks={blocks.map((b) => b.items.map(row))}
+          labels={blocks.map((b) => b.subgroup && <SubLabel ctx={ctx} kind={kind} group={g} name={b.subgroup} editing={mode === 'edit'} />)} /></Fragment>
       })}
-      {adding && <AddPanel title={`Add to ${SECTIONS[section].name}`} groups={groups} onClose={() => setAdding(false)}
-        onAdd={(name, group) => { set(addItem(r, kind, name, group)[0]); setAdding(false) }} />}
+      {adding && <AddPanel title={`Add to ${SECTIONS[section].name}`} groups={groups} subsOf={(g) => subgroupsOf(r, kind, g)} onClose={() => setAdding(false)}
+        onAdd={(name, group, sub) => { set(addItem(r, kind, name, group, sub)[0]); setAdding(false) }} />}
     </Page>
   )
 }
 
-/** In Edit mode: rename in place, move to another group, or ✕ to delete (with Undo). */
+/** A subgroup's name on top of its stripe. In Edit mode it can be renamed; clearing it takes the subgroup away. */
+function SubLabel({ ctx, kind, group, name, editing }: { ctx: Ctx; kind: Kind; group: string; name: string; editing: boolean }) {
+  const { r, set } = ctx
+  if (!editing) return <Hold text={name} class="sub-name">{name}</Hold>
+  return <input class="edit-name" value={name} aria-label={`Rename subgroup ${name}`} placeholder="No subgroup"
+    onChange={(e) => { const v = e.currentTarget.value.trim(); if (v !== name) set(renameSubgroup(r, kind, group, name, v), v ? undefined : `${name} taken away`) }} />
+}
+
+// A place in the Group dropdown: a group alone, or group + subgroup.
+const SEP = '\u0001'
+const placeOf = (x: Item) => (x.subgroup ? `${x.group}${SEP}${x.subgroup}` : x.group)
+
+/** In Edit mode: rename in place, move to another group or subgroup, or ✕ to delete (with Undo). */
 function EditRow({ item, groups, ctx }: { item: Item; groups: string[]; ctx: Ctx }) {
   const { r, set } = ctx
-  const [naming, setNaming] = useState<string | null>(null)
+  // Naming a new group, or a new subgroup inside the item's group.
+  const [naming, setNaming] = useState<{ sub: boolean; text: string } | null>(null)
   const [merging, setMerging] = useState(false)
-  const done = () => { const g = naming?.trim().toUpperCase(); if (g) set(editItem(r, item.id, { group: g })); setNaming(null) }
+  const done = () => {
+    const t = naming?.text.trim()
+    if (t) set(naming!.sub ? editItem(r, item.id, { subgroup: t }) : editItem(r, item.id, { group: t.toUpperCase() }))
+    setNaming(null)
+  }
   if (naming !== null) return (
     <form class="row edit" onSubmit={(e) => { e.preventDefault(); done() }}>
-      <input class="edit-name" value={naming} placeholder="New group" aria-label={`New group for ${item.name}`} autoFocus
-        onInput={(e) => setNaming(e.currentTarget.value)} onBlur={done} />
+      <input class="edit-name" value={naming.text} placeholder={naming.sub ? 'New subgroup' : 'New group'}
+        aria-label={`${naming.sub ? 'New subgroup' : 'New group'} for ${item.name}`} autoFocus
+        onInput={(e) => setNaming({ ...naming, text: e.currentTarget.value })} onBlur={done} />
       <button class="btn-solid">Move</button>
     </form>
   )
+  const here = placeOf(item)
   return (
     <div class="row edit">
       <input class="edit-name" value={item.name} aria-label="Name"
         onChange={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== item.name) set(editItem(r, item.id, { name: v })) }} />
-      <select class="edit-group" value={item.group} aria-label="Group" onChange={(e) => {
+      <select class="edit-group" value={here} aria-label="Group" onChange={(e) => {
         const v = e.currentTarget.value
-        if (v === '+') { e.currentTarget.value = item.group; setNaming('') } else if (v === 'merge') { e.currentTarget.value = item.group; setMerging(true) } else set(editItem(r, item.id, { group: v }))
+        e.currentTarget.value = here
+        if (v === '+') setNaming({ sub: false, text: '' })
+        else if (v === '+sub') setNaming({ sub: true, text: '' })
+        else if (v === 'merge') setMerging(true)
+        else { const [group, sub] = v.split(SEP); set(editItem(r, item.id, { group, subgroup: sub })) }
       }}>
-        {groups.map((g) => <option key={g} value={g}>{sentence(g)}</option>)}
+        {groups.map((g) => {
+          const subs = subgroupsOf(r, item.kind, g)
+          return subs.length
+            ? <optgroup key={g} label={sentence(g)}>
+                <option value={g}>{sentence(g)}</option>
+                {subs.map((x) => <option key={x} value={`${g}${SEP}${x}`}>{x}</option>)}
+              </optgroup>
+            : <option key={g} value={g}>{sentence(g)}</option>
+        })}
+        <option value="+sub">New subgroup…</option>
         <option value="+">New group…</option>
         <option value="merge">Merge with…</option>
       </select>
@@ -706,7 +738,8 @@ export function PickItems({ ctx, kind, title, chosen, first, senses, only, onTog
         {firstItems.length > 0 && <><Bar>{first!.label}</Bar><div class="plain">{firstItems.map(check)}</div></>}
         {groups.map((g) => {
           const xs = r.items.filter((x) => x.kind === kind && x.group === g && !fromApp(x))
-          return xs.length ? <Fragment key={g}><Bar>{g}</Bar><div class="plain">{xs.map(check)}</div></Fragment> : null
+          return xs.length ? <Fragment key={g}><Bar>{g}</Bar><div class="plain">{itemBlocks(xs).map((b) => <Fragment key={b.subgroup ?? ''}>
+            {b.subgroup && <div class="stripe-label">{b.subgroup}</div>}{b.items.map(check)}</Fragment>)}</div></Fragment> : null
         })}
         {senses && (['avoid', 'seek'] as const).map((side) => {
           // Avoided things that are triggers already are in the list above.
@@ -768,8 +801,8 @@ export function Tools({ ctx }: { ctx: Ctx }) {
     <Page section="tools" onBack={back}
       footer={<><FootBtn onClick={() => setAdding(true)}>Add</FootBtn><FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>Log</FootBtn></>}>
       <Stripes cols={1} blocks={rows.map((x) => [x])} />
-      {adding && <AddPanel title="Add a tool" groups={groupsOf(r, 'tool')} onClose={() => setAdding(false)}
-        onAdd={(name, group) => { set(addItem(r, 'tool', name, group)[0]); setAdding(false) }} />}
+      {adding && <AddPanel title="Add a tool" groups={groupsOf(r, 'tool')} subsOf={(g) => subgroupsOf(r, 'tool', g)} onClose={() => setAdding(false)}
+        onAdd={(name, group, sub) => { set(addItem(r, 'tool', name, group, sub)[0]); setAdding(false) }} />}
     </Page>
   )
 }
@@ -800,19 +833,21 @@ export function ToolsFor({ ctx, pat, feel }: { ctx: Ctx; pat?: string; feel?: st
         <Fragment key={g}>
           <Bar>{g}</Bar>
           {mode === 'edit'
-            ? <div class="plain">{xs.map((x) => <EditRow key={x.id} item={x} groups={order} ctx={ctx} />)}</div>
+            ? <div class="plain">{itemBlocks(xs).map((b) => <Fragment key={b.subgroup ?? ''}>
+                {b.subgroup && <div class="stripe-label"><SubLabel ctx={ctx} kind="tool" group={g} name={b.subgroup} editing /></div>}
+                {b.items.map((x) => <EditRow key={x.id} item={x} groups={order} ctx={ctx} />)}</Fragment>)}</div>
             // One column like Triggers; on All tools, the patterns each tool is for sit small on the right.
-            : <Stripes cols={1} blocks={bySub(xs).map((b) => b.map((x) => (
+            : <Stripes cols={1} blocks={itemBlocks(xs).map((b) => b.items.map((x) => (
                 <div class="row" key={x.id}>
                   <Hold text={x.name} onTap={() => openItem(ctx, x)} class="row-main"><span class="row-name">{x.name}</span>
                     {!name && <span class="row-small">{linkNames(r, x)}</span>}</Hold>
                 </div>
-              )))} />}
+              )))} labels={itemBlocks(xs).map((b) => b.subgroup && <SubLabel ctx={ctx} kind="tool" group={g} name={b.subgroup} editing={false} />)} />}
         </Fragment>
       ))}
       {name && !tools.length && <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}
-      {adding && <AddPanel title="Add a tool" groups={order} onClose={() => setAdding(false)}
-        onAdd={(name, group) => { set(addItem(r, 'tool', name, group)[0]); setAdding(false) }} />}
+      {adding && <AddPanel title="Add a tool" groups={order} subsOf={(g) => subgroupsOf(r, 'tool', g)} onClose={() => setAdding(false)}
+        onAdd={(name, group, sub) => { set(addItem(r, 'tool', name, group, sub)[0]); setAdding(false) }} />}
       {picking && ids && <PickItems ctx={ctx} kind="tool" title={`For ${name}`} chosen={ids}
         onToggle={(item, on, r2) => set(p ? setLink(r2 ?? r, p.id, item, on) : setFeel(r2 ?? r, feel!, item, on, 'tools'))} onClose={() => setPicking(false)} />}
     </Page>

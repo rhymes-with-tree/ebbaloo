@@ -101,10 +101,12 @@ export function Hold({ text, onTap, children, class: cls, style }: { text: strin
 }
 
 /** Light stripes alternate between subgroups; rows inside a stripe have no lines between them. */
-export function Stripes({ blocks, cols = 2 }: { blocks: ComponentChildren[][]; cols?: 1 | 2 }) {
+export function Stripes({ blocks, cols = 2, labels }: { blocks: ComponentChildren[][]; cols?: 1 | 2; /** A subgroup's name on top of its stripe. */ labels?: ComponentChildren[] }) {
   return (
     <div class="stripes">
-      {blocks.filter((rows) => rows.length).map((rows, i) => <div class={`stripe c${cols}${i % 2 === 0 ? ' on' : ''}`} key={i}>{rows}</div>)}
+      {blocks.map((rows, i) => [rows, labels?.[i]] as const).filter(([rows]) => rows.length).map(([rows, label], i) => (
+        <div class={`stripe c${cols}${i % 2 === 0 ? ' on' : ''}`} key={i}>{label && <div class="stripe-label">{label}</div>}{rows}</div>
+      ))}
     </div>
   )
 }
@@ -121,18 +123,25 @@ export function Panel({ title, onClose, children }: { title: string; onClose: ()
   )
 }
 
-/** Name plus "Which group?", then Add. */
-export function AddPanel({ title, groups, group: start, onAdd, onClose }: {
-  title: string; groups?: string[]; group?: string; onAdd: (name: string, group: string) => void; onClose: () => void
+/** Name plus "Which group?" (and, where lists have them, a small Subgroup dropdown), then Add. */
+export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose }: {
+  title: string; groups?: string[]; group?: string
+  /** The subgroups in a group. Given on lists that can have subgroups. */
+  subsOf?: (group: string) => string[]
+  onAdd: (name: string, group: string, subgroup?: string) => void; onClose: () => void
 }) {
   const [name, setName] = useState('')
   const [group, setGroup] = useState(start ?? groups?.[0] ?? '')
   const [newGroup, setNewGroup] = useState('')
+  const [sub, setSub] = useState('')
+  const [newSub, setNewSub] = useState('')
   const g = group === '+' ? newGroup.trim().toUpperCase() : group
+  const subs = subsOf && group !== '+' ? subsOf(group) : []
+  const sg = sub === '+' ? newSub.trim() : subs.includes(sub) ? sub : ''
   const ok = name.trim() && (!groups || g)
   return (
     <Panel title={title} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); if (ok) onAdd(name.trim(), g) }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (ok) onAdd(name.trim(), g, sg || undefined) }}>
         <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="Name" autoFocus aria-label="Name" />
         {groups && <>
           <div class="panel-label">Which group?</div>
@@ -141,6 +150,16 @@ export function AddPanel({ title, groups, group: start, onAdd, onClose }: {
             <button type="button" class={`pick-group${group === '+' ? ' on' : ''}`} onClick={() => setGroup('+')}>New group</button>
           </div>
           {group === '+' && <input class="field" value={newGroup} onInput={(e) => setNewGroup(e.currentTarget.value)} placeholder="Group name" aria-label="Group name" />}
+          {subsOf && g && <>
+            <label class="panel-label sub-pick">Subgroup
+              <select class="quiet-select inline" value={sub === '+' || subs.includes(sub) ? sub : ''} onChange={(e) => setSub(e.currentTarget.value)}>
+                <option value="">None</option>
+                {subs.map((x) => <option key={x} value={x}>{x}</option>)}
+                <option value="+">New subgroup…</option>
+              </select>
+            </label>
+            {sub === '+' && <input class="field" value={newSub} onInput={(e) => setNewSub(e.currentTarget.value)} placeholder="Subgroup name" aria-label="Subgroup name" />}
+          </>}
         </>}
         <button class="btn-solid wide" disabled={!ok}>Add</button>
       </form>

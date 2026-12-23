@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultData, type Data } from '../model'
-import { IN_APP, addItem, addPat, countThisMonth, didntHelp, emptyRedesign, linkTool, migrate, patsOf, removeItem, removePat, setLink, stripes, withRedesign, type Redesign } from './data'
+import { IN_APP, addItem, addPat, blocks, countThisMonth, didntHelp, editItem, emptyRedesign, fixActivities, groupsOf, linkTool, migrate, patsOf, removeItem, removePat, renameSubgroup, setLink, stripes, subgroupsOf, withRedesign, type Redesign } from './data'
 
 describe('migrate', () => {
   it('starts a new person with starter lists and no patterns or events', () => {
@@ -158,5 +158,47 @@ describe('example patterns', () => {
     const r = withExamples(emptyRedesign(), ['Asthma', 'Migraines'])
     expect(r.pats.map((p) => p.name)).toEqual(['Migraines', 'Asthma'])
     expect(withExamples(r, ['Asthma'])).toBe(r)
+  })
+})
+
+describe('activities and subgroups', () => {
+  it('a new app has an Activities group on Triggers, with Exercise moved there', () => {
+    const r = emptyRedesign()
+    expect(groupsOf(r, 'trigger')).toContain('ACTIVITIES')
+    expect(r.items.find((x) => x.name === 'Exercise')?.group).toBe('ACTIVITIES')
+    expect(r.items.find((x) => x.name === 'Screen time')?.kind).toBe('trigger')
+  })
+
+  it('an older app gets Activities once, keeping what the person moved and not doubling names', () => {
+    let r = emptyRedesign()
+    r = { ...r, items: r.items.filter((x) => x.group !== 'ACTIVITIES') }
+    r = { ...r, items: [...r.items,
+      { id: 'e', kind: 'trigger', name: 'Exercise', group: "HOW I'VE BEEN", sub: '3' },
+      { id: 'l', kind: 'trigger', name: 'Lifting', group: 'WORK', sub: 'mine' },
+      { id: 'd', kind: 'trigger', name: 'driving', group: 'OTHER', sub: 'mine' }] }
+    const out = fixActivities(r)
+    expect(out.items.find((x) => x.id === 'e')?.group).toBe('ACTIVITIES')
+    expect(out.items.find((x) => x.id === 'l')?.group).toBe('WORK')
+    expect(out.items.filter((x) => x.kind === 'trigger' && x.name.toLowerCase() === 'driving')).toHaveLength(1)
+    expect(out.items.some((x) => x.name === 'Long walk' && x.group === 'ACTIVITIES')).toBe(true)
+  })
+
+  it('subgroups: add into one, list it as its own named stripe, rename it, take it away', () => {
+    let [r, cheese] = addItem(emptyRedesign(), 'trigger', 'Cheese', 'WHAT I TOOK IN', 'Foods')
+    ;[r] = addItem(r, 'trigger', 'Chocolate', 'WHAT I TOOK IN', 'Foods')
+    expect(subgroupsOf(r, 'trigger', 'WHAT I TOOK IN')).toEqual(['Foods'])
+    const bs = blocks(r.items.filter((x) => x.kind === 'trigger' && x.group === 'WHAT I TOOK IN'))
+    expect(bs.at(-1)).toMatchObject({ subgroup: 'Foods' })
+    expect(bs.at(-1)!.items.map((x) => x.name)).toEqual(['Cheese', 'Chocolate'])
+    expect(bs.slice(0, -1).every((b) => !b.subgroup)).toBe(true)
+    r = renameSubgroup(r, 'trigger', 'WHAT I TOOK IN', 'Foods', 'Food')
+    expect(subgroupsOf(r, 'trigger', 'WHAT I TOOK IN')).toEqual(['Food'])
+    r = editItem(r, cheese.id, { group: 'ENVIRONMENT' })
+    expect(r.items.find((x) => x.id === cheese.id)?.subgroup).toBeUndefined()
+    r = editItem(r, cheese.id, { group: 'WHAT I TOOK IN', subgroup: 'Food' })
+    expect(r.items.find((x) => x.id === cheese.id)?.subgroup).toBe('Food')
+    r = renameSubgroup(r, 'trigger', 'WHAT I TOOK IN', 'Food', '')
+    expect(subgroupsOf(r, 'trigger', 'WHAT I TOOK IN')).toEqual([])
+    expect(r.items.find((x) => x.id === cheese.id)?.group).toBe('WHAT I TOOK IN')
   })
 })
