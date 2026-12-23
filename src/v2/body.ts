@@ -3,19 +3,25 @@
 export type BodyView = 'front' | 'back'
 export type ShapeId = 'head' | 'neck' | 'chest' | 'belly' | 'pelvis' | 'arms' | 'legs'
 
-/** One line of words, and the Symptoms group a word joins when it's logged. Lines show as stripes. */
-export interface BodyLine { group: string; words: string[] }
+/**
+ * One line of words, and the Symptoms group a word joins when it's logged. An area with more words than fit round
+ * one circle (RING) opens to its lines first, by name, then to the words.
+ */
+export interface BodyLine { group: string; words: string[]; name?: string }
 export interface BodyArea { id: string; name: string; view: BodyView | 'all'; shape?: ShapeId; lines: BodyLine[] }
+
+/** The most words that fit round one circle. */
+export const RING = 9
 
 const JOINTS = { group: 'JOINTS AND SKIN', words: ['Joint pain', 'Stiff joints', 'Swollen joints'] }
 
 /** Every word is a whole symptom on its own ("Stiff lower back", not "Stiff"), so it still makes sense in the log. */
 export const BODY: BodyArea[] = [
   { id: 'head', name: 'Head', view: 'front', shape: 'head', lines: [
-    { group: 'HEAD', words: ['Headache', 'Throbbing head', 'Head pressure', 'Dizzy', 'Lightheaded', 'Foggy'] },
-    { group: 'SENSES', words: ['Light sensitive', 'Blurry vision', 'Aura', 'Eye strain', 'Dry eyes'] },
-    { group: 'SENSES', words: ['Sound sensitive', 'Ringing ears', 'Ear pain', 'Blocked ears'] },
-    { group: 'HEAD', words: ['Tight jaw', 'Clenched teeth', 'Sinus pressure', 'Dry mouth', 'Flushed face'] },
+    { name: 'Head', group: 'HEAD', words: ['Headache', 'Throbbing head', 'Head pressure', 'Dizzy', 'Lightheaded', 'Foggy'] },
+    { name: 'Eyes', group: 'SENSES', words: ['Light sensitive', 'Blurry vision', 'Aura', 'Eye strain', 'Dry eyes'] },
+    { name: 'Ears', group: 'SENSES', words: ['Sound sensitive', 'Ringing ears', 'Ear pain', 'Blocked ears'] },
+    { name: 'Face and jaw', group: 'HEAD', words: ['Tight jaw', 'Clenched teeth', 'Sinus pressure', 'Dry mouth', 'Flushed face'] },
   ] },
   { id: 'throat', name: 'Neck and throat', view: 'front', shape: 'neck', lines: [
     { group: 'BODY', words: ['Lump in throat', 'Sore throat', 'Hard to swallow', 'Hard to talk'] },
@@ -24,7 +30,7 @@ export const BODY: BodyArea[] = [
   { id: 'chest', name: 'Chest', view: 'front', shape: 'chest', lines: [
     { group: 'BREATHING', words: ['Tight chest', 'Short of breath', 'Wheezing', 'Coughing'] },
     { group: 'BODY', words: ['Heart racing', 'Heart pounding', 'Heart fluttering'] },
-    { group: 'BODY', words: ['Heartburn', 'Chest pain', 'Heavy chest'] },
+    { group: 'BODY', words: ['Heartburn', 'Chest pain'] },
   ] },
   { id: 'belly', name: 'Stomach', view: 'front', shape: 'belly', lines: [
     { group: 'STOMACH', words: ['Nausea', 'Butterflies', 'Knot in stomach', 'Stomach cramps', 'Bloated'] },
@@ -35,12 +41,12 @@ export const BODY: BodyArea[] = [
     { group: 'STOMACH', words: ['Lower belly pain', 'Period pain'] },
   ] },
   { id: 'arms', name: 'Arms and hands', view: 'front', shape: 'arms', lines: [
-    { group: 'BODY', words: ['Shaky', 'Tingling hands', 'Numb hands', 'Weak arms'] },
+    { group: 'BODY', words: ['Shaky', 'Tingling hands', 'Numb hands'] },
     { group: 'BODY', words: ['Sweaty palms', 'Cold hands', 'Fidgety hands'] },
     JOINTS,
   ] },
   { id: 'legs', name: 'Legs and feet', view: 'front', shape: 'legs', lines: [
-    { group: 'BODY', words: ['Restless legs', 'Heavy legs', 'Weak legs', 'Leg cramps'] },
+    { group: 'BODY', words: ['Restless legs', 'Heavy legs', 'Leg cramps'] },
     { group: 'BODY', words: ['Cold feet', 'Swollen feet', 'Tingling feet'] },
     JOINTS,
   ] },
@@ -68,9 +74,9 @@ export const BODY: BodyArea[] = [
     JOINTS,
   ] },
   { id: 'all', name: 'All over', view: 'all', lines: [
-    { group: 'JOINTS AND SKIN', words: ['Itchy', 'Rash', 'Hives', 'Flushed', 'Sweaty'] },
-    { group: 'BODY', words: ['Hot', 'Cold', 'Chills', 'Goosebumps'] },
-    { group: 'BODY', words: ['Tired', 'Achy', 'Tense muscles', 'Buzzy', 'Heavy'] },
+    { name: 'Skin', group: 'JOINTS AND SKIN', words: ['Itchy', 'Rash', 'Hives', 'Flushed', 'Sweaty'] },
+    { name: 'Hot and cold', group: 'BODY', words: ['Hot', 'Cold', 'Chills', 'Goosebumps'] },
+    { name: 'Whole body', group: 'BODY', words: ['Tired', 'Achy', 'Tense muscles', 'Buzzy', 'Heavy'] },
   ] },
 ]
 

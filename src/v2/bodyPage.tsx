@@ -1,50 +1,101 @@
 import { useContext, useState } from 'preact/hooks'
 import { addItem, newEvent, type Ev, type Redesign } from './data'
-import { BODY, SHAPES, areaOn, bodyGroup, type BodyView } from './body'
+import { BODY, RING, SHAPES, areaOn, bodyGroup, type BodyView } from './body'
 import type { Ctx } from './pages'
 import { BigWord, FootBtn, Hold, Page, Panel } from './ui'
 
 const norm = (s: string) => s.trim().toLowerCase()
 
+/** Circle places below are in a square this wide, scaled to the screen, like the Feelings Wheel. */
+const BOX = 346
+
+/** One round word: dark on a light tint, or white on deep brick when it's the middle one or already picked. */
+function BodyCircle({ text, x, y, r, size, dark, onTap }: { text: string; x: number; y: number; r: number; size: number; dark?: boolean; onTap: () => void }) {
+  const longest = Math.max(...text.split(' ').map((w) => w.length))
+  const fs = Math.min(size, (2 * r - 12) / (longest * 0.55))
+  const pc = (v: number) => `${((v / BOX) * 100).toFixed(2)}%`
+  return (
+    <Hold text={text} class={`fw-circle${dark ? ' on' : ''}`} onTap={onTap}
+      style={`left:${pc(BOX / 2 + x - r)};top:${pc(BOX / 2 + y - r)};width:${pc(2 * r)};height:${pc(2 * r)};font-size:${((fs / BOX) * 100).toFixed(2)}cqw;`
+        + `background:${dark ? 'color-mix(in srgb, var(--c) 74%, #000)' : 'color-mix(in srgb, var(--c) 38%, #fff)'};color:${dark ? '#fff' : '#2c211d'}`} />
+  )
+}
+
+/** The figure: each shape is one area of the body, front or back. */
+function Figure({ view, at, onArea }: { view: BodyView; at: string | null; onArea: (id: string) => void }) {
+  return (
+    <svg class="body-fig" viewBox="-4 -4 208 448" role="group" aria-label={view === 'front' ? 'Body, front' : 'Body, back'}>
+      {SHAPES.map(([shape, d]) => {
+        const a = areaOn(view, shape)
+        return (
+          <path key={shape} d={d} class={a.id === at ? 'on' : ''} role="button" tabIndex={0} aria-label={a.name} aria-pressed={a.id === at}
+            onClick={() => onArea(a.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onArea(a.id) } }} />
+        )
+      })}
+      {view === 'back' && <path class="body-spine" d="M100 96V276" />}
+    </svg>
+  )
+}
+
 /**
- * The body beside its words. Tap an area of the body (or All over) and its words fill the column on the right.
- * onWord is what tapping a word does; words in chosen show filled in.
+ * The body, then circles like the Feelings Wheel. Tap an area of the body (or All over): the body moves to the corner
+ * and the area's words open as circles round it. An area with lots of words opens to named parts first (Head: Eyes,
+ * Ears...). Tapping the middle circle goes back a step. onWord is what tapping a word does; words in chosen show dark.
  */
 export function BodyPicker({ chosen = [], onWord }: { chosen?: string[]; onWord: (word: string) => void }) {
   const [view, setView] = useState<BodyView>('front')
-  const [at, setAt] = useState('chest')
-  const area = BODY.find((a) => a.id === at)!
-  const pick = (v: BodyView) => {
+  const [at, setAt] = useState<string | null>(null)
+  const [part, setPart] = useState(-1)
+  const area = at ? BODY.find((a) => a.id === at)! : undefined
+  const open = (id: string) => { setAt(id); setPart(-1) }
+  const turn = (v: BodyView) => {
     setView(v)
     // Keep the same part of the body when turning it round.
-    if (area.shape) setAt(areaOn(v, area.shape).id)
+    if (area?.shape) open(areaOn(v, area.shape).id)
   }
   const on = chosen.map(norm)
+  const toggle = (
+    <div class="body-turn" role="group" aria-label="Front or back">
+      {(['front', 'back'] as const).map((v) => <button key={v} class={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => turn(v)}>{v === 'front' ? 'Front' : 'Back'}</button>)}
+    </div>
+  )
+  const all = <button class={`body-all${at === 'all' ? ' on' : ''}`} aria-pressed={at === 'all'} onClick={() => open('all')}>All over</button>
+
+  if (!area) return (
+    <div class="body body-whole">
+      {toggle}
+      <Figure view={view} at={null} onArea={open} />
+      {all}
+    </div>
+  )
+
+  const words = area.lines.flatMap((l) => l.words)
+  const parts = words.length > RING && part < 0
+  const ring = (texts: string[]) => {
+    const n = texts.length
+    const d = n <= 6 ? 114 : 131, r = n <= 6 ? 54 : n <= 8 ? 48 : 45
+    return texts.map((t, i) => {
+      const a = (i / n) * 2 * Math.PI - Math.PI / 2
+      return { text: t, x: d * Math.cos(a), y: d * Math.sin(a), r, size: n <= 6 ? 19 : 17.5 }
+    })
+  }
+  const line = part >= 0 ? area.lines[part] : undefined
+  const shown = parts ? area.lines.map((l) => l.name!) : line ? line.words : words
   return (
     <div class="body">
-      <div class="body-left">
-        <div class="body-turn" role="group" aria-label="Front or back">
-          {(['front', 'back'] as const).map((v) => <button key={v} class={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => pick(v)}>{v === 'front' ? 'Front' : 'Back'}</button>)}
-        </div>
-        <svg class="body-fig" viewBox="0 0 200 440" role="group" aria-label={view === 'front' ? 'Body, front' : 'Body, back'}>
-          {SHAPES.map(([shape, d]) => {
-            const a = areaOn(view, shape)
-            return (
-              <path key={shape} d={d} class={a.id === at ? 'on' : ''} role="button" tabIndex={0} aria-label={a.name} aria-pressed={a.id === at}
-                onClick={() => setAt(a.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAt(a.id) } }} />
-            )
-          })}
-          {view === 'back' && <path class="body-spine" d="M100 96V276" />}
-        </svg>
-        <button class={`body-all${at === 'all' ? ' on' : ''}`} aria-pressed={at === 'all'} onClick={() => setAt('all')}>All over</button>
+      <div class="body-top">
+        <div class="body-small"><Figure view={view} at={at === 'all' ? null : at} onArea={open} /></div>
+        <div class="body-side">{toggle}{all}</div>
       </div>
-      <div class="body-words">
-        <Hold text={area.name} class="body-name" />
-        {area.lines.map((l, i) => (
-          <div key={`${area.id}${i}`} class="body-line">
-            {l.words.map((w) => <Hold key={w} text={w} class={`body-word${on.includes(norm(w)) ? ' on' : ''}`} onTap={() => onWord(w)} />)}
-          </div>
-        ))}
+      <div class="wheel body-wheel" role="group" aria-label={line?.name ?? area.name}>
+        <div class="fw-box">
+          <BodyCircle key={`mid:${line?.name ?? area.name}`} text={line?.name ?? area.name} x={0} y={0} r={52} size={24} dark
+            onTap={() => (line ? setPart(-1) : setAt(null))} />
+          {ring(shown).map((c, i) => (
+            <BodyCircle key={c.text} {...c} dark={!parts && on.includes(norm(c.text))}
+              onTap={() => (parts ? setPart(i) : onWord(c.text))} />
+          ))}
+        </div>
       </div>
     </div>
   )

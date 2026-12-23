@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BODY, SHAPES, areaOn, bodyGroup } from './body'
+import { BODY, RING, SHAPES, areaOn, bodyGroup } from './body'
 import { addBodyWord } from './bodyPage'
 import { emptyRedesign, newEvent } from './data'
 
@@ -19,5 +19,16 @@ describe('body', () => {
     const [r2, e2] = addBodyWord(r1, e1, 'heart racing')
     expect(r2.items.length).toBe(r1.items.length)
     expect(e2.symptoms.length).toBe(1)
+  })
+})
+
+describe('body circles', () => {
+  it('fits round one circle, or opens to named lines that each fit', () => {
+    for (const a of BODY) {
+      const n = a.lines.flatMap((l) => l.words).length
+      if (n <= RING) continue
+      expect(a.lines.length).toBeLessThanOrEqual(RING)
+      for (const l of a.lines) { expect(l.name).toBeTruthy(); expect(l.words.length).toBeLessThanOrEqual(RING) }
+    }
   })
 })
