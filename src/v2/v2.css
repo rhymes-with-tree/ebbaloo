@@ -426,3 +426,8 @@
 .pg .plain-add.sense-add { margin: 8px auto 0; }
 .home-end .home-backup { margin: 0; }
 .pg .row.seen { font-size: 18px; padding-left: 10px; }
+
+/* Home: + at the right end of the Event Log row starts a log. */
+.tile-plus { position: relative; }
+.tile-plus:empty { display: none; }
+.tile-add { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); background: transparent; color: #fff; font-family: inherit; font-size: 30px; font-weight: 700; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0 0 3px; }
