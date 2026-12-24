@@ -609,3 +609,24 @@
 .row.edit.in .edit-group { width: 24%; }
 .value-btns .big-btn.solid { background: var(--c); color: #fff; }
 .pg .foot-btn:disabled { opacity: .45; }
+
+/* ---------- Daily Life ---------- */
+.life-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px 6px; padding: 4px 12px 2px; justify-items: center; }
+.life-wd { font-size: 12px; font-weight: 700; color: var(--c); opacity: .8; }
+.lv { width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0; display: block; }
+button.lv { cursor: pointer; }
+.lv-none { background: color-mix(in srgb, var(--c) 18%, #fff); }
+.lv-fine { background: #fff; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 45%, #fff); }
+.lv-harder { background: color-mix(in srgb, var(--c) 45%, #fff); }
+.lv-help { background: color-mix(in srgb, var(--c) 78%, #fff); }
+.lv-couldnt { background: color-mix(in srgb, var(--c) 72%, #000); }
+.lv-empty { background: color-mix(in srgb, var(--c) 8%, transparent); }
+.lv-empty.today { background: none; box-shadow: inset 0 0 0 2px var(--c); opacity: .6; }
+.life-legend { display: flex; gap: 12px; justify-content: center; font-size: 13px; font-weight: 700; color: var(--c); margin: 8px 0 2px; }
+.life-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.life-legend .lv { width: 12px; height: 12px; }
+.life-none { font-size: 15px; font-weight: 600; color: var(--c); opacity: .75; padding: 0 10px; }
+.life-row .row-stack { min-width: 0; }
+.life-how { border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--c); padding: 0 2px 6px; margin-top: -8px; width: 100%; }
+.life-how::placeholder { color: var(--c); opacity: .5; }
+.life-how:focus { outline: none; border-bottom: 1.5px solid color-mix(in srgb, var(--c) 45%, transparent); }
