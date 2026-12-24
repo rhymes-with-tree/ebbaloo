@@ -1,6 +1,7 @@
 import type { Data, Effect, Severity, WordCategory } from '../model'
 import { newId } from '../model'
 import type { Opts } from './stims'
+import type { Activity, LifeEntry } from './life'
 import { WHEEL, type FeelingLog, type FeelingNote, type Meal, type Night, type Practice, type Routine, type SenseEntry, type SenseName, type Sensory, type SleepLists, type TimerPrefs, type Values } from './extras'
 
 /** The four lists that link to patterns: what you notice (Scan), what sets things off, what you feel, what you try. */
@@ -49,11 +50,15 @@ export interface Ev {
   felt?: string[]
   then?: string[]
   note?: string
+  /** Daily life: each activity it got in the way of, how hard it was, and how I managed (see life.ts). */
+  life?: LifeEntry[]
 }
 
 /** The redesigned app keeps its lists here, alongside the older fields (which stay in place, untouched). */
 export interface Redesign {
   items: Item[]; pats: Pat[]; events: Ev[]
+  /** Daily Life's activities (Showering, Cooking...). Left out until changed: the defaults in life.ts. */
+  life?: Activity[]
   /** Each stim's settings (colors, speed, breath counts), by stim id. */
   stim?: Record<string, Opts>
   timer?: TimerPrefs

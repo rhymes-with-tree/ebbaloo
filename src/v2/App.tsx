@@ -18,6 +18,7 @@ import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from 
 import { EventLog, ForPats, forNames, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
 import { FirstVisit } from './firstVisits'
 import { SkillPage, SkillsPage } from './skills'
+import { ActivityPage, LifeList } from './lifePages'
 import { onFirstVisit, onVisit, restart } from './onboard'
 import './v2.css'
 
@@ -132,6 +133,8 @@ export function App() {
       case 'practice': return <PracticePage ctx={ctx} />
       case 'practiceToday': return <PracticeToday ctx={ctx} />
       case 'exercise': return <ExercisePage key={screen.id} ctx={ctx} id={screen.id} />
+      case 'life': return <LifeList ctx={ctx} />
+      case 'activity': return <ActivityPage key={screen.id} ctx={ctx} id={screen.id} />
       case 'skills': return <SkillsPage ctx={ctx} />
       case 'skill': return <SkillPage key={screen.id} ctx={ctx} id={screen.id} />
       case 'feelings': return <FeelingsPage ctx={ctx} />

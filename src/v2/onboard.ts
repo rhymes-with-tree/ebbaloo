@@ -8,7 +8,7 @@ export interface Stone { id: string; label: string; sections: SectionId[]; color
 /** The stones in order (Stellyn, 2026-12-23: one feature a visit, guided by a question, with stones to show how far you've got). */
 export const STONES: Stone[] = [
   { id: 'track', label: 'Track', sections: ['patterns', 'events', 'tools'], color: 'events' },
-  { id: 'scan', label: 'Scan', sections: ['scan', 'triggers', 'symptoms'], color: 'scan' },
+  { id: 'scan', label: 'Scan', sections: ['scan', 'triggers', 'symptoms', 'life'], color: 'scan' },
   { id: 'tools', label: 'Tools', sections: [], color: 'tools' },
   { id: 'calm', label: 'Calm', sections: ['words', 'stim', 'timer', 'skills'], color: 'stim' },
   { id: 'daily', label: 'Daily', sections: ['routines', 'meals', 'sleep'], color: 'sleep' },
