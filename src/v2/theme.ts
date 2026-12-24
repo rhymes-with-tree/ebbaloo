@@ -17,6 +17,8 @@ export const SECTIONS = {
   favorites: { name: 'Things I Love', color: '#BB955C', tint: '#F3ECDF' },
   practice: { name: 'My Practice', color: '#8A8A5C', tint: '#EEEEE2' },
   feelings: { name: 'Feelings Wheel', color: '#8C5A4A', tint: '#F1E9E4' },
+  // Daily life (2026-12-23): the brown from the sketches Stellyn picked (A + C).
+  life: { name: 'Daily Life', color: '#8A6450', tint: '#F0E8E3' },
   // DBT and ACT skills (2026-12-23). Color picked here, not yet by Stellyn: easy to change.
   skills: { name: 'Skills', color: '#4B5394', tint: '#E6E7F2' },
 } as const

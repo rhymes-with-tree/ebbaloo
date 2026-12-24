@@ -22,6 +22,8 @@ import { STONE_PAGE, StepCard, Stones } from './firstVisits'
 import { KIND_SECTION, SECTIONS, type SectionId } from './theme'
 import { ToolTagPanel, tagNames, tagsOf } from './tags'
 import { SKILLS } from './skills'
+import { LifePart } from './lifePages'
+import { lifeForPat, lifeLine } from './life'
 import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtTime } from './ui'
 
 export type Screen =
@@ -40,6 +42,7 @@ export type Screen =
   | { name: 'values' } | { name: 'valueSort' } | { name: 'bullseye' }
   | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' } | { name: 'feeling'; core: string; word: string } | { name: 'body' }
   | { name: 'skills' } | { name: 'skill'; id: string }
+  | { name: 'life' } | { name: 'activity'; id: string }
   | { name: 'soon'; section: SectionId }
 
 export interface Ctx {
@@ -246,7 +249,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
         row([[{ id: 'routines', go: { name: 'routines' } }, 'small'], [{ id: 'sleep', go: { name: 'sleep' } }, 'small'], [{ id: 'practice', go: { name: 'practice' } }, 'small']]),
       ])}
       {group('KEEP TRACK', [
-        row([[{ id: 'triggers', go: { name: 'list', kind: 'trigger' } }, 'small'], [{ id: 'symptoms', go: { name: 'list', kind: 'symptom' } }, 'small']]),
+        row([[{ id: 'triggers', go: { name: 'list', kind: 'trigger' } }, 'small'], [{ id: 'symptoms', go: { name: 'list', kind: 'symptom' } }, 'small'], [{ id: 'life', go: { name: 'life' }, two: true }, 'small']]),
         row([[{ id: 'events', go: { name: 'events' } }, 'small log-tile']]),
       ])}
       {group('ABOUT ME', [
@@ -658,6 +661,16 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
           </div>
         ))}</div>
       </>}
+      {lifeForPat(r, p.id).length > 0 && <>
+        <Bar section="life">DAILY LIFE</Bar>
+        <div class="plain">{lifeForPat(r, p.id).map(({ a, days }) => (
+          <div class="row" key={a.id}>
+            <Hold text={a.name} onTap={() => go({ name: 'activity', id: a.id })} class="row-main">
+              <span class="row-name">{a.name}</span><span class="row-small">harder {days} {days === 1 ? 'day' : 'days'}</span><span class="row-go" aria-hidden="true">›</span>
+            </Hold>
+          </div>
+        ))}</div>
+      </>}
       <Bar section="events">EVENTS</Bar>
       {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} /> : <div class="plain" />}
       {unsure.length > 0 && <button class="plain-add" onClick={() => setMoving(true)}>+ Move in from Not sure yet</button>}
@@ -892,6 +905,7 @@ export function EventRows({ ctx, evs, editing }: { ctx: Ctx; evs: Ev[]; editing?
             {scanned && <span class="ev-line">Scan: {scanned}</span>}
             {after && <span class="ev-line">After: {after}</span>}
             {help && <span class="ev-line">Helped: {help}</span>}
+            {lifeLine(r, e) && <span class="ev-line">Daily life: {lifeLine(r, e)}</span>}
           </Hold>
           {editing && <button class="x" aria-label="Delete event" onClick={() => set({ ...r, events: r.events.filter((x) => x.id !== e.id) }, 'Event deleted')}>✕</button>}
         </div>,
@@ -1032,6 +1046,8 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
       </div>
 
       {(e.tools.length > 0 || (e.felt?.length ?? 0) > 0 || (e.then?.length ?? 0) > 0) && felt('then', 'THEN I FELT')}
+
+      <LifePart ctx={ctx} e={e} setE={setE} />
 
       <Bar section="events">NOTE</Bar>
       <textarea class="field note" rows={3} value={e.note ?? ''} aria-label="Note" onInput={(ev) => setE({ ...e, note: ev.currentTarget.value })} />
