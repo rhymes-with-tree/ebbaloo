@@ -124,8 +124,8 @@ export function Panel({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** Name plus "Which group?" (and, where lists have them, a small Subgroup dropdown), then Add. */
-export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, extra }: {
-  title: string; groups?: string[]; group?: string
+export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, extra, placeholder = 'Name' }: {
+  title: string; groups?: string[]; group?: string; placeholder?: string
   /** More to fill in before Add (Favorites' "Is a tool for"). */
   extra?: ComponentChildren
   /** The subgroups in a group. Given on lists that can have subgroups. */
@@ -144,7 +144,7 @@ export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, 
   return (
     <Panel title={title} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); if (ok) onAdd(name.trim(), g, sg || undefined) }}>
-        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="Name" autoFocus aria-label="Name" />
+        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={placeholder} autoFocus aria-label="Name" />
         {groups && <>
           <div class="panel-label">Which group?</div>
           <div class="pick-groups">

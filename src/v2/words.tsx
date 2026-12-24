@@ -120,6 +120,9 @@ function WordCircles({ ws, label, path, setPath }: { ws: Word[]; label: string; 
   return <Honey label={label} circles={circles} />
 }
 
+/** Several words typed at once, split at semicolons: "Sam; Alex; Jo" is three words. */
+export const splitWords = (text: string): string[] => text.split(';').map((t) => t.trim()).filter(Boolean)
+
 /** Words in tree order (each word, then the words inside it), with how deep each one is. */
 export function wordTree(ws: Word[]): { w: Word; depth: number }[] {
   const ids = new Set(ws.map((w) => w.id))
@@ -313,16 +316,17 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
         <button class="bar-link" disabled={!newGroup.trim()} aria-label="Add group">+ Add</button>
       </form>}
       {typing && <TypePanel onClose={() => setTyping(false)} />}
-      {adding && addKind && data.redesign && <AddPanel title={addKind === 'trigger' ? 'Add a trigger' : 'Add a tool'}
+      {adding && addKind && data.redesign && <AddPanel title={addKind === 'trigger' ? 'Add a trigger' : 'Add a tool'} placeholder="Name; another; another"
         groups={groupsOf(data.redesign, addKind)} group={group ?? undefined} subsOf={(g) => subgroupsOf(data.redesign!, addKind, g)}
         onClose={() => setAdding(false)}
         onAdd={(name, g, sub) => {
-          const [r2] = addItem(data.redesign!, addKind, name, g, sub)
+          let r2 = data.redesign!
+          for (const n of splitWords(name)) [r2] = addItem(r2, addKind, n, g, sub)
           update({ ...data, redesign: r2 })
           if (!group || group !== g) setGroup(g)
           setAdding(false)
         }} />}
-      {adding && !addKind && <AddPanel title="Add a word" groups={cats.map((c) => c.name.toUpperCase())} group={openCat?.name.toUpperCase()} onClose={() => setAdding(false)}
+      {adding && !addKind && <AddPanel title="Add a word" placeholder="Word; another; another" groups={cats.map((c) => c.name.toUpperCase())} group={openCat?.name.toUpperCase()} onClose={() => setAdding(false)}
         extra={openCat && openCat.words.length > 0 && <label class="panel-label sub-pick">Inside
           <select class="quiet-select inline" value={inside} onChange={(e) => setInside(e.currentTarget.value)}>
             <option value="">Nothing</option>
@@ -337,7 +341,10 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
             cat = (d.words ?? []).find((c) => c.name.toUpperCase() === group)
           }
           // Inside only counts in the group it belongs to.
-          if (cat) update(addWord(d, cat.id, text, cat.id === openCat?.id ? inside || undefined : undefined))
+          if (cat) {
+            for (const t of splitWords(text)) d = addWord(d, cat.id, t, cat.id === openCat?.id ? inside || undefined : undefined)
+            update(d)
+          }
           setAdding(false)
         }} />}
     </Page>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { VALUE_CARDS, sensoryFrom, thisWeek } from './extras'
-import { honeySlots, phrase, wordOrder } from './words'
+import { honeySlots, phrase, splitWords, wordOrder } from './words'
 
 describe('sensory', () => {
   it('turns likes into Seek and dislikes into Avoid, under the new sense names', () => {
@@ -57,5 +57,12 @@ describe('value cards', () => {
     const names = VALUE_CARDS.map(([n]) => n)
     expect(new Set(names).size).toBe(names.length)
     expect(names.slice(0, 3)).toEqual(['Curiosity', 'Kindness', 'Creativity'])
+  })
+})
+
+describe('adding several words at once', () => {
+  it('splits at semicolons and drops empty bits', () => {
+    expect(splitWords('Sam; Alex ;Jo;;')).toEqual(['Sam', 'Alex', 'Jo'])
+    expect(splitWords('Home')).toEqual(['Home'])
   })
 })
