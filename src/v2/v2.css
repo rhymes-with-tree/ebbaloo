@@ -609,3 +609,14 @@
 .row.edit.in .edit-group { width: 24%; }
 .value-btns .big-btn.solid { background: var(--c); color: #fff; }
 .pg .foot-btn:disabled { opacity: .45; }
+
+/* Home fits on one phone screen without scrolling (Stellyn, 2026-12-23): shorter tiles, tighter gaps. */
+.home { padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+.home .home-top { margin: 0 -4px 10px; }
+.home .motto { font-size: 26px; min-height: 0; padding: 2px 6px; }
+.home .cluster { gap: 6px; margin-bottom: 8px; }
+.home .row3 { gap: 6px; }
+.home-lbl { margin: 0 4px -1px; font-size: 12px; }
+.home .tile.mid { min-height: 66px; font-size: 18px; }
+.home .tile.small { min-height: 54px; font-size: 17px; }
+.home .home-backup { min-height: 40px; }
