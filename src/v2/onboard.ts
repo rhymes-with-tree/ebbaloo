@@ -10,8 +10,8 @@ export const STONES: Stone[] = [
   { id: 'track', label: 'Track', sections: ['patterns', 'events', 'tools'], color: 'events' },
   { id: 'scan', label: 'Scan', sections: ['scan', 'triggers', 'symptoms', 'life'], color: 'scan' },
   { id: 'tools', label: 'Tools', sections: [], color: 'tools' },
-  { id: 'calm', label: 'Calm', sections: ['words', 'stim', 'timer'], color: 'stim' },
-  { id: 'daily', label: 'Daily', sections: ['routines', 'meals', 'sleep'], color: 'sleep' },
+  { id: 'calm', label: 'Calm', sections: ['words', 'stim', 'timer', 'skills'], color: 'stim' },
+  { id: 'daily', label: 'Daily', sections: ['routines', 'meals', 'sleep', 'life'], color: 'sleep' },
   { id: 'senses', label: 'Senses', sections: ['sensory', 'feelings'], color: 'sensory' },
   { id: 'me', label: 'Me', sections: ['values', 'favorites', 'practice', 'skills'], color: 'favorites' },
 ]

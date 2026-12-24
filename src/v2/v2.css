@@ -621,6 +621,8 @@
 .home .tile.small { min-height: 54px; font-size: 17px; }
 .home .home-backup { min-height: 40px; }
 
+.ob-add { gap: 8px; margin: 2px 0 4px; } .ob-add .ob-btn { min-height: 36px; padding: 0 12px; }
+.ob-add .ob-name { flex: 1 1 auto; width: auto; } .ob-add .ob-btn { flex: none; }
 /* ---------- Daily Life ---------- */
 .life-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px 6px; padding: 4px 12px 2px; justify-items: center; }
 .life-wd { font-size: 12px; font-weight: 700; color: var(--c); opacity: .8; }
