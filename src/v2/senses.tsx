@@ -4,7 +4,7 @@ import {
   FAVORITE_KINDS, addFavorite, addFavoriteGroup, addFavoriteList, favoriteCount, newId, removeFavorite, removeFavoriteList,
   type Data, type FavoriteList,
 } from '../model'
-import { SENSE_NAMES, sensoryFrom, type SenseEntry, type SenseName, type Sensory, type Side } from './extras'
+import { SENSE_LABEL, SENSE_NAMES, SENSE_REAL, sensoryFrom, type SenseEntry, type SenseName, type Sensory, type Side } from './extras'
 import { dropFavTools, eventsWith, favLink, feelsOf, linkNames, linkTool, newEvent, renameFavTool, sameLink, senseItem, sensesThisMonth, type Data2, type Item, type Kind, type Redesign } from './data'
 import { NO_TAGS, PendingTags, ToolTagPanel, applyTags, tagNames, tagsOf, type Tags } from './tags'
 import type { Ctx } from './pages'
@@ -29,12 +29,12 @@ function Radar({ levels, counts, onPick, onSet }: { levels: Record<SenseName, nu
   /** The ring nearest the finger, measured along the sense's own line. */
   const levelAt = (i: number, e: PointerEvent) => {
     const b = svg.current!.getBoundingClientRect()
-    const x = ((e.clientX - b.left) / b.width) * 320 - cx, y = ((e.clientY - b.top) / b.height) * 256 - cy
+    const x = ((e.clientX - b.left) / b.width) * 392 - 36 - cx, y = ((e.clientY - b.top) / b.height) * 256 - cy
     const along = (x * Math.cos(angle(i)) + y * Math.sin(angle(i))) / R
     return Math.max(0, Math.min(4, Math.round(along * 4)))
   }
   return (
-    <svg ref={svg} class="radar" viewBox="0 0 320 256" role="img" aria-label="How sensitive each sense is">
+    <svg ref={svg} class="radar" viewBox="-36 0 392 256" role="img" aria-label="How sensitive each sense is">
       {[0.25, 0.5, 0.75, 1].map((k) => <circle key={k} cx={cx} cy={cy} r={R * k} class="radar-ring" />)}
       {SENSE_NAMES.map((s, i) => { const [x, y] = at(i, 1); return <line key={s} x1={cx} y1={cy} x2={x} y2={y} class="radar-ring" /> })}
       <polygon points={pts} class="radar-shape" />
@@ -55,8 +55,13 @@ function Radar({ levels, counts, onPick, onSet }: { levels: Record<SenseName, nu
       {SENSE_NAMES.map((s, i) => {
         const [x, y] = at(i, 1.12)
         const c = Math.cos(angle(i))
+        // A real name goes small on a second line; the pair is lifted so it stays centered on its spoke.
+        const real = SENSE_REAL[s]
+        const lift = !real ? 0 : y < cy - 10 ? -17 : y <= cy + 10 ? -8 : 0
         return <text key={s} x={x} y={y + 6} text-anchor={Math.abs(c) < 0.2 ? 'middle' : c > 0 ? 'start' : 'end'} class="radar-label"
-          role="button" tabIndex={0} onClick={() => onPick(s)} onKeyDown={(e) => { if (e.key === 'Enter') onPick(s) }}>{s}</text>
+          role="button" tabIndex={0} aria-label={SENSE_LABEL[s]} onClick={() => onPick(s)} onKeyDown={(e) => { if (e.key === 'Enter') onPick(s) }}>
+          <tspan x={x} dy={lift}>{SENSE_LABEL[s]}</tspan>{real && <tspan x={x} dy={15} class="radar-real">{real}</tspan>}
+        </text>
       })}
     </svg>
   )
@@ -124,8 +129,8 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
 
   const level = (n: SenseName) => (
     <span class="sense-level">
-      <button aria-label={`Less sensitive to ${n}`} onClick={() => save({ ...s, levels: { ...s.levels, [n]: Math.max(0, s.levels[n] - 1) } })}>−</button>
-      <button aria-label={`More sensitive to ${n}`} onClick={() => save({ ...s, levels: { ...s.levels, [n]: Math.min(4, s.levels[n] + 1) } })}>+</button>
+      <button aria-label={`Less sensitive to ${SENSE_LABEL[n]}`} onClick={() => save({ ...s, levels: { ...s.levels, [n]: Math.max(0, s.levels[n] - 1) } })}>−</button>
+      <button aria-label={`More sensitive to ${SENSE_LABEL[n]}`} onClick={() => save({ ...s, levels: { ...s.levels, [n]: Math.min(4, s.levels[n] + 1) } })}>+</button>
     </span>
   )
   const side = (n: SenseName, k: Side) => s.items.filter((x) => x.sense === n && x.side === k)
@@ -155,8 +160,8 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
     }
     const n = counts[only]
     return (
-      <Page section="sensory" title={only} onBack={back}
-        sub={n ? <div class="pg-sub">Came up {n === 1 ? 'once' : `${n} times`} this month</div> : undefined}
+      <Page section="sensory" title={SENSE_LABEL[only]} onBack={back}
+        sub={n || SENSE_REAL[only] ? <div class="pg-sub">{[SENSE_REAL[only], n ? `Came up ${n === 1 ? 'once' : `${n} times`} this month` : ''].filter(Boolean).join(' · ')}</div> : undefined}
         footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
           : picked ? <><FootBtn quiet onClick={() => setPicked(null)}>Cancel</FootBtn><FootBtn log onClick={startLog}>Next</FootBtn></>
             : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn><FootBtn log onClick={() => setPicked([])}>Log</FootBtn></>}>
@@ -199,8 +204,8 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
         const small = [seek.length ? `${seek.length} seek` : '', avoid.length ? `${avoid.length} avoid` : ''].filter(Boolean).join(' · ')
         return [
           <div class="row" key={n}>
-            <Hold text={n} onTap={() => go({ name: 'sense', id: n })} class="row-main">
-              <span class="row-name">{n}</span><span class="row-small">{small}</span><span class="row-go" aria-hidden="true">›</span>
+            <Hold text={SENSE_LABEL[n]} onTap={() => go({ name: 'sense', id: n })} class="row-main">
+              <span class="row-name">{SENSE_LABEL[n]}{SENSE_REAL[n] && <span class="row-real"> · {SENSE_REAL[n]}</span>}</span><span class="row-small">{small}</span><span class="row-go" aria-hidden="true">›</span>
             </Hold>
           </div>,
         ]
@@ -219,7 +224,7 @@ function AddSense({ onAdd, onClose, sense: fixed }: { onAdd: (x: SenseEntry) => 
       <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onAdd({ id: newId(), sense, side, name: name.trim() }) }}>
         <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="Name" autoFocus aria-label="Name" />
         {!fixed && <div class="panel-label">Which sense?</div>}
-        {!fixed && <div class="pick-groups">{SENSE_NAMES.map((x) => <button type="button" key={x} class={`pick-group${sense === x ? ' on' : ''}`} onClick={() => setSense(x)}>{x}</button>)}</div>}
+        {!fixed && <div class="pick-groups">{SENSE_NAMES.map((x) => <button type="button" key={x} class={`pick-group${sense === x ? ' on' : ''}`} onClick={() => setSense(x)}>{SENSE_LABEL[x]}</button>)}</div>}
         <div class="pick-groups">{(['seek', 'avoid'] as const).map((x) => <button type="button" key={x} class={`pick-group${side === x ? ' on' : ''}`} onClick={() => setSide(x)}>{x === 'seek' ? 'Seek' : 'Avoid'}</button>)}</div>
         <button class="btn-solid wide" disabled={!name.trim()}>Add</button>
       </form>

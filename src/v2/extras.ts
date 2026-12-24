@@ -49,6 +49,14 @@ export const today = () => new Date().toLocaleDateString('en-CA')
 
 export const SENSE_NAMES = ['Sound', 'Light', 'Touch', 'Smell', 'Taste', 'Motion', 'Body', 'Inside'] as const
 export type SenseName = (typeof SENSE_NAMES)[number]
+/**
+ * What each sense is called on screen. The ids above are what's saved, so they never change;
+ * only these words do. Three have their real name too, shown small under the short one.
+ */
+export const SENSE_LABEL: Record<SenseName, string> = { Sound: 'Sound', Light: 'Visual', Touch: 'Touch', Smell: 'Smell', Taste: 'Taste', Motion: 'Balance', Body: 'Pressure', Inside: 'Inner signals' }
+export const SENSE_REAL: Partial<Record<SenseName, string>> = { Motion: 'vestibular', Body: 'proprioception', Inside: 'interoception' }
+/** The on-screen word for a saved sense id. Anything unknown is shown as it is. */
+export const senseLabel = (s: string) => SENSE_LABEL[s as SenseName] ?? s
 export type Side = 'seek' | 'avoid'
 /** One thing a sense seeks or avoids. An avoided one marked as a trigger names that trigger's item. */
 /** Opt-in: a Seek item ticked as a tool names that tool's item; an Avoid item ticked as a trigger names that trigger's item. */

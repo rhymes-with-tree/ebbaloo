@@ -6,7 +6,7 @@ import {
   feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, blocks as itemBlocks, subgroupsOf, renameSubgroup, symptomsFor, toolsForSymptom, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
 } from './data'
 import { routinesOf } from './daily'
-import { SENSE_NAMES, type SenseEntry, type SenseName, type Sensory } from './extras'
+import { SENSE_LABEL, SENSE_NAMES, senseLabel, type SenseEntry, type SenseName, type Sensory } from './extras'
 import { BodyPanel } from './bodyPage'
 import { ScanCircles } from './scanPage'
 import { ToolCircles } from './toolCircles'
@@ -455,7 +455,7 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
   }
   return (
     <Page section={section} title={item.name} onBack={back} sub={<div class="pg-sub">{sentence(item.group)}
-        {item.sense && <> · <button class="sub-link" onClick={() => go({ name: 'sense', id: item.sense! })}>{item.sense}</button></>}
+        {item.sense && <> · <button class="sub-link" onClick={() => go({ name: 'sense', id: item.sense! })}>{senseLabel(item.sense)}</button></>}
         {same && <> · <button class="sub-link" onClick={() => openFeel(ctx, same)}>Feeling</button></>}
       </div>}
       footer={<FootBtn log onClick={log}>Log</FootBtn>}>
@@ -499,7 +499,7 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
           <select class="quiet-select" value={item.sense ?? ''} autoFocus={sensing && !item.sense}
             onChange={(e) => set(setSense(r, item.id, (e.currentTarget.value || undefined) as SenseName | undefined))}>
             <option value="">None</option>
-            {SENSE_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}
+            {SENSE_NAMES.map((s) => <option key={s} value={s}>{SENSE_LABEL[s]}</option>)}
           </select>
         </label>
         : <button class="plain-add sense-add" onClick={() => setSensing(true)}>+ Sense</button>}

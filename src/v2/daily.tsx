@@ -4,7 +4,7 @@ import { newId } from '../model'
 import { addItem, addPat, patsOf, norm, setLink, type AppLink, type Redesign } from './data'
 import {
   MEAL_GROUPS, NEED_GROUPS, QUALITY, defaultMeals, defaultRoutines, defaultSleep, defaultTimer, today,
-  type Meal, type Night, type Quality, type Routine, type SenseEntry, type SleepLists,
+  type Meal, type Night, type Quality, type Routine, type SenseEntry, senseLabel, type SleepLists,
 } from './extras'
 import { playSong, shelf, songsOf } from './melodies'
 import { ForPats, appThings, type Ctx, type Screen } from './pages'
@@ -318,7 +318,7 @@ function ListEdit({ items, editing, onChange, seek = [], onOpen }: { items: stri
   if (!editing) return <Stripes cols={1} blocks={[items.map((x) => {
     const from = seek.find((y) => norm(y.name) === norm(x))
     return <div class="row" key={x}><Hold text={x} class="row-main" onTap={from && onOpen ? () => onOpen(from.sense) : undefined}><span class="row-name">{x}</span>
-      {from && <><span class="row-small">{from.sense}</span><span class="row-go" aria-hidden="true">›</span></>}</Hold></div>
+      {from && <><span class="row-small">{senseLabel(from.sense)}</span><span class="row-go" aria-hidden="true">›</span></>}</Hold></div>
   })]} />
   const left = seek.filter((x) => !items.some((y) => norm(y) === norm(x.name)))
   return (
