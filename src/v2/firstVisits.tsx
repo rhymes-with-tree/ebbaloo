@@ -1,38 +1,51 @@
 import { useState } from 'preact/hooks'
 import { newId } from '../model'
-import { EXAMPLE_PATS, addExample, addPat, newEvent, norm, toolName, type Example, type Redesign } from './data'
+import { EXAMPLE_PATS, addExample, newEvent, norm, toolName, type Example, type Redesign } from './data'
 import { SENSE_NAMES, today, type Quality, type SenseName } from './extras'
 import { STONES, asked, next, started, type Stone } from './onboard'
 import { Bar, FootBtn, Page } from './ui'
 import { SECTIONS, type SectionId } from './theme'
 import type { Ctx, Screen } from './pages'
 
-/** The first visit: what to track, then how to start. Nothing else shows until both are answered. */
+type Part = 'trigger' | 'symptom' | 'tool'
+
+/** Several names typed at once, split at semicolons: "Cats; Dust" is two. */
+const splitNames = (text: string) => text.split(';').map((t) => t.trim()).filter(Boolean)
+
+/** The first visit: what to track, then confirming each pattern, then how to start. Nothing else shows until all are answered. */
 export function FirstVisit({ r, set }: { r: Redesign; set: Ctx['set'] }) {
   const [picked, setPicked] = useState<string[]>([])
   const [other, setOther] = useState('')
   const [otherOn, setOtherOn] = useState(false)
-  /** null while picking; then which ticked pattern is being confirmed; picked.length means How do you want to start. */
+  /** null while picking; then which pattern is being confirmed; past the last one means How do you want to start. */
   const [at, setAt] = useState<number | null>(null)
-  /** What the person confirmed for each example, as kind:name. Nothing is in until they tick it. */
+  /** What the person confirmed for each pattern, as kind:name. Nothing is in until they tick it. */
   const [kept, setKept] = useState<Record<string, string[]>>({})
+  /** Their own triggers, symptoms and tools typed in on a pattern's page, by pattern. */
+  const [own, setOwn] = useState<Record<string, Record<Part, string[]>>>({})
+  const [typed, setTyped] = useState<Record<string, string>>({})
   const flip = (n: string) => setPicked(picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n])
-  const exs = EXAMPLE_PATS.filter((ex) => picked.includes(ex.name))
+  const custom = otherOn ? other.trim() : ''
+  // Ticked examples, then the one they named themselves, which starts empty.
+  const exs: Example[] = [
+    ...EXAMPLE_PATS.filter((ex) => picked.includes(ex.name)),
+    ...(custom && !EXAMPLE_PATS.some((ex) => norm(ex.name) === norm(custom)) ? [{ name: custom, triggers: [], symptoms: [], tools: [] } as Example] : []),
+  ]
+  const namesOf = (ex: Example, kind: Part) => {
+    const given = kind === 'trigger' ? ex.triggers : kind === 'symptom' ? ex.symptoms : ex.tools.map(toolName)
+    const mine = (own[ex.name]?.[kind] ?? []).filter((n) => !given.some((g) => norm(g) === norm(n)))
+    return [...given, ...mine]
+  }
 
   const start = (allNow: boolean) => {
     let r2 = r
     for (const ex of exs) {
       if (r2.pats.some((p) => norm(p.name) === norm(ex.name))) continue
       const k = kept[ex.name] ?? []
-      r2 = addExample(r2, {
-        ...ex,
-        triggers: ex.triggers.filter((n) => k.includes(`trigger:${n}`)),
-        symptoms: ex.symptoms.filter((n) => k.includes(`symptom:${n}`)),
-        tools: ex.tools.filter((t) => k.includes(`tool:${toolName(t)}`)),
-      } as Example)
+      const on = (kind: Part) => namesOf(ex, kind).filter((n) => k.includes(`${kind}:${n}`))
+      const tools = on('tool').map((n) => ex.tools.find((t) => toolName(t) === n) ?? n)
+      r2 = addExample(r2, { ...ex, triggers: on('trigger'), symptoms: on('symptom'), tools } as Example)
     }
-    const name = other.trim()
-    if (otherOn && name && !r2.pats.some((p) => norm(p.name) === norm(name))) r2 = addPat(r2, name)[0]
     set({ ...r2, onboard: started(r2.onboard ?? { step: 0, day: '' }, allNow) })
   }
 
@@ -49,20 +62,44 @@ export function FirstVisit({ r, set }: { r: Redesign; set: Ctx['set'] }) {
     const ex = exs[at]
     const k = kept[ex.name] ?? []
     const flipK = (key: string) => setKept({ ...kept, [ex.name]: k.includes(key) ? k.filter((x) => x !== key) : [...k, key] })
-    const part = (label: string, section: SectionId, kind: string, names: string[]) => (
-      <>
-        <Bar section={section}>{label}</Bar>
-        <div class="plain">{names.map((n) => (
-          <label class="row check" key={n}><input type="checkbox" style={`accent-color:${SECTIONS[section].color}`} checked={k.includes(`${kind}:${n}`)} onChange={() => flipK(`${kind}:${n}`)} /><span class="row-name">{n}</span></label>
-        ))}</div>
-      </>
-    )
+    /** Adds what was typed in a part's box as ticked rows of that part. */
+    const addOwn = (kind: Part) => {
+      const box = `${ex.name}:${kind}`
+      const have = namesOf(ex, kind)
+      const names = splitNames(typed[box] ?? '').filter((n, i, xs) => xs.findIndex((x) => norm(x) === norm(n)) === i)
+      if (!names.length) return setTyped({ ...typed, [box]: '' })
+      const mine = own[ex.name] ?? { trigger: [], symptom: [], tool: [] }
+      setOwn({ ...own, [ex.name]: { ...mine, [kind]: [...mine[kind], ...names.filter((n) => !have.some((g) => norm(g) === norm(n)))] } })
+      // A name already listed just gets ticked.
+      const keys = names.map((n) => `${kind}:${have.find((g) => norm(g) === norm(n)) ?? n}`)
+      setKept({ ...kept, [ex.name]: [...k.filter((x) => !keys.includes(x)), ...keys] })
+      setTyped({ ...typed, [box]: '' })
+    }
+    const part = (label: string, section: SectionId, kind: Part) => {
+      const box = `${ex.name}:${kind}`
+      return (
+        <>
+          <Bar section={section}>{label}</Bar>
+          <div class="plain">
+            {namesOf(ex, kind).map((n) => (
+              <label class="row check" key={n}><input type="checkbox" style={`accent-color:${SECTIONS[section].color}`} checked={k.includes(`${kind}:${n}`)} onChange={() => flipK(`${kind}:${n}`)} /><span class="row-name">{n}</span></label>
+            ))}
+            <form class="row ob-add" style={`--c:${SECTIONS[section].color}`} onSubmit={(e) => { e.preventDefault(); addOwn(kind) }}>
+              <input class="ob-name" value={typed[box] ?? ''} placeholder="Add your own; another" aria-label={`Add your own ${label.toLowerCase()}`}
+                onInput={(e) => setTyped({ ...typed, [box]: e.currentTarget.value })} onBlur={() => addOwn(kind)} />
+              <button class="ob-btn solid" type="submit">Add</button>
+            </form>
+          </div>
+        </>
+      )
+    }
     return (
-      <Page section="patterns" title={ex.name} onBack={() => setAt(at ? at - 1 : null)} sub={exs.length > 1 ? <p class="pg-sub">{at + 1} of {exs.length}</p> : undefined}
+      <Page section="patterns" title={ex.name} onBack={() => setAt(at ? at - 1 : null)}
+        sub={<p class="pg-sub">{exs.length > 1 ? `${at + 1} of ${exs.length} · ` : ''}You can add more later</p>}
         footer={<FootBtn onClick={() => setAt(at + 1)}>Next</FootBtn>}>
-        {part('TRIGGERS', 'triggers', 'trigger', ex.triggers)}
-        {part('SYMPTOMS', 'symptoms', 'symptom', ex.symptoms)}
-        {part('TOOLS', 'tools', 'tool', ex.tools.map(toolName))}
+        {part('TRIGGERS', 'triggers', 'trigger')}
+        {part('SYMPTOMS', 'symptoms', 'symptom')}
+        {part('TOOLS', 'tools', 'tool')}
       </Page>
     )
   }
@@ -75,7 +112,7 @@ export function FirstVisit({ r, set }: { r: Redesign; set: Ctx['set'] }) {
     </label>
   )
   return (
-    <Page section="patterns" title="What do you want to track?" footer={<FootBtn onClick={() => setAt(0)}>Next</FootBtn>}>
+    <Page section="patterns" title="What do you want to track?" sub={<p class="pg-sub">You can add more later</p>} footer={<FootBtn onClick={() => setAt(0)}>Next</FootBtn>}>
       <div class="stripes">
         {EXAMPLE_PATS.map((ex, i) => <div class={`stripe c1${i % 2 ? '' : ' on'}`} key={ex.name}>{row(ex.name, ex.symptoms.slice(0, 2).join(', '))}</div>)}
         <div class={`stripe c1${EXAMPLE_PATS.length % 2 ? '' : ' on'}`}>

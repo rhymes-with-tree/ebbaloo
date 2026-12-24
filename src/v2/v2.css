@@ -620,3 +620,6 @@
 .home .tile.mid { min-height: 66px; font-size: 18px; }
 .home .tile.small { min-height: 54px; font-size: 17px; }
 .home .home-backup { min-height: 40px; }
+
+.ob-add { gap: 8px; margin: 2px 0 4px; } .ob-add .ob-btn { min-height: 36px; padding: 0 12px; }
+.ob-add .ob-name { flex: 1 1 auto; width: auto; } .ob-add .ob-btn { flex: none; }
