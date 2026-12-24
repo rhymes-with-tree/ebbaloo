@@ -243,10 +243,12 @@
 .sleep-field .field { width: 60%; }
 
 /* Sensory */
-.radar { display: block; width: calc(100% - 24px); max-width: 360px; margin: 0 auto; }
+.radar { display: block; width: calc(100% - 8px); max-width: 390px; margin: 0 auto; }
 .radar-ring { fill: none; stroke: color-mix(in srgb, var(--c) 25%, var(--t)); stroke-width: 1.2; }
 .radar-shape { fill: color-mix(in srgb, var(--c) 35%, transparent); stroke: var(--c); stroke-width: 2.5; stroke-linejoin: round; }
 .radar-label { fill: var(--c); font-size: 17px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.radar-real { font-size: 13px; font-weight: 600; }
+.row-real { font-weight: 500; font-size: .8em; opacity: .75; }
 .sense-sec { scroll-margin-top: 8px; }
 .seek-avoid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 16px; }
 .seek-avoid > div { background: var(--stripe); border-radius: 10px; padding: 4px 8px 6px; min-height: 52px; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }

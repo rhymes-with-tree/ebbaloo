@@ -2,7 +2,7 @@ import { Fragment, type ComponentChildren } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import { newId } from '../model'
 import { linkTool, newEvent, type Redesign } from './data'
-import { WHEEL, SENSE_NAMES, type Exercise, type SenseEntry } from './extras'
+import { WHEEL, SENSE_LABEL, SENSE_NAMES, type Exercise, type SenseEntry } from './extras'
 import { routinesOf } from './daily'
 import { ForPats, type Ctx, type Screen } from './pages'
 import { playable } from './playable'
@@ -337,7 +337,7 @@ function Soothe({ ctx }: { ctx: Ctx }) {
   }
   return <>{SENSE_NAMES.map((sense) => {
     const xs = seek.filter((x) => x.sense === sense)
-    return xs.length ? <Fragment key={sense}><Bar section="sensory">{sense.toUpperCase()}</Bar><Stripes cols={1} blocks={xs.map((x) => [row(x)])} /></Fragment> : null
+    return xs.length ? <Fragment key={sense}><Bar section="sensory">{SENSE_LABEL[sense].toUpperCase()}</Bar><Stripes cols={1} blocks={xs.map((x) => [row(x)])} /></Fragment> : null
   })}</>
 }
 

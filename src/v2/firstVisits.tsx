@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { newId } from '../model'
 import { EXAMPLE_PATS, addExample, newEvent, norm, toolName, type Example, type Redesign } from './data'
-import { SENSE_NAMES, today, type Quality, type SenseName } from './extras'
+import { SENSE_LABEL, SENSE_NAMES, today, type Quality, type SenseName } from './extras'
 import { STONES, asked, next, started, type Stone } from './onboard'
 import { Bar, FootBtn, Page } from './ui'
 import { SECTIONS, type SectionId } from './theme'
@@ -206,7 +206,7 @@ export function StepCard({ ctx, stone }: { ctx: Ctx; stone: Stone }) {
     }
     case 'senses': {
       const sens = ctx.app.sensory
-      const opts = SENSE_NAMES.slice(0, 6).map((s) => ({ id: s, name: s }))
+      const opts = SENSE_NAMES.slice(0, 6).map((s) => ({ id: s, name: SENSE_LABEL[s] }))
       const on = ticks ?? []
       head = 'What bothers you most?'
       body = checks(opts, on)

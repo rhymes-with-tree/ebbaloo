@@ -66,3 +66,13 @@ describe('adding several words at once', () => {
     expect(splitWords('Home')).toEqual(['Home'])
   })
 })
+
+describe('sense names', () => {
+  it('shows the new words but keeps saved ids', async () => {
+    const { SENSE_LABEL, SENSE_REAL, senseLabel } = await import('./extras')
+    expect(SENSE_LABEL.Motion).toBe('Balance')
+    expect(SENSE_REAL.Inside).toBe('interoception')
+    expect(senseLabel('Light')).toBe('Visual')
+    expect(senseLabel('Somewhere else')).toBe('Somewhere else')
+  })
+})
