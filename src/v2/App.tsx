@@ -19,6 +19,7 @@ import { EventLog, ForPats, forNames, Home, ItemList, ItemPage, LogScreen, PatPa
 import { FirstVisit } from './firstVisits'
 import { SkillPage, SkillsPage } from './skills'
 import { ActivityPage, LifeList } from './lifePages'
+import { PackPage, Packing } from './packingPage'
 import { onFirstVisit, onVisit, restart } from './onboard'
 import './v2.css'
 
@@ -106,6 +107,8 @@ export function App() {
       case 'timer': return <TimerPage ctx={ctx} />
       case 'routines': return <Routines ctx={ctx} />
       case 'routine': return <RoutinePage key={screen.id} ctx={ctx} id={screen.id} />
+      case 'packing': return <Packing ctx={ctx} />
+      case 'pack': return <PackPage key={screen.id} ctx={ctx} id={screen.id} />
       case 'meals': return <Meals ctx={ctx} />
       case 'sleep': return <Sleep ctx={ctx} />
       case 'sound': return <SoundPage id={screen.id} back={back}

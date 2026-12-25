@@ -43,6 +43,7 @@ export type Screen =
   | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' } | { name: 'feeling'; core: string; word: string } | { name: 'body' }
   | { name: 'skills' } | { name: 'skill'; id: string }
   | { name: 'life' } | { name: 'activity'; id: string }
+  | { name: 'packing' } | { name: 'pack'; id: string }
   | { name: 'soon'; section: SectionId }
 
 export interface Ctx {
