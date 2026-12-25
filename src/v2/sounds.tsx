@@ -15,7 +15,7 @@ export function SoundButton({ dark }: { dark?: boolean }) {
   return (
     <>
       <button class={`snd-btn${label ? ' on' : ''}${dark ? ' dark' : ''}`} onClick={() => setOpen(true)} aria-label={label ? `Sounds: ${label} playing` : 'Sounds'}>
-        <span aria-hidden="true">♪</span>{label && <span class="snd-now">{label}</span>}
+        <img class="snd-bird" src={`${import.meta.env.BASE_URL}bird.svg`} alt="" />{label && <span class="snd-now">{label}</span>}
       </button>
       {open && <SoundPanel onClose={() => setOpen(false)} />}
     </>

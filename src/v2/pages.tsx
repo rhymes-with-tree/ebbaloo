@@ -264,6 +264,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
             <button class="home-backup" onClick={() => setEditing(false)}>Done</button></>
           : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class="home-backup" onClick={() => go({ name: 'backup' })}>Backup</button></>}
       </div>
+      <img class="home-name" src={`${import.meta.env.BASE_URL}wordmark-top.svg`} alt="ebbaloo" />
     </main>
   )
 }
