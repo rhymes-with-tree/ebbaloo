@@ -1,10 +1,10 @@
 import { Fragment } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { newId } from '../model'
 import { addItem, addPat, patsOf, norm, setLink, type AppLink, type Redesign } from './data'
 import {
   MEAL_GROUPS, NEED_GROUPS, QUALITY, defaultMeals, defaultRoutines, defaultSleep, defaultTimer, today,
-  type Meal, type Night, type Quality, type Routine, type SenseEntry, senseLabel, type SleepLists,
+  type Meal, type Night, type Quality, type Routine, type RoutineStep, type SenseEntry, senseLabel, type SleepLists,
 } from './extras'
 import { playSong, shelf, songsOf } from './melodies'
 import { ForPats, appThings, type Ctx, type Screen } from './pages'
@@ -74,6 +74,56 @@ function StepLink({ ctx, link, onPick }: { ctx: Ctx; link?: AppLink; onPick: (l?
   )
 }
 
+/**
+ * A routine's steps, ready to change: drag a row by its grip to move it, rename it, pick what it opens, set its minutes,
+ * ✕ to take it out, and "+ Step" to add one at the end. Used by the Routines page's Edit and a routine's own Edit.
+ */
+function StepsEditor({ ctx, rt, onChange }: { ctx: Ctx; rt: Routine; onChange: (steps: RoutineStep[], undo?: string) => void }) {
+  const list = useRef<HTMLDivElement>(null)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const edit = (id: string, change: Partial<RoutineStep>) => onChange(rt.steps.map((y) => (y.id === id ? { ...y, ...change } : y)))
+  const move = (e: PointerEvent) => {
+    if (!dragging || !list.current) return
+    const rows = [...list.current.children] as HTMLElement[]
+    const to = rows.findIndex((el) => { const b = el.getBoundingClientRect(); return e.clientY < b.top + b.height / 2 })
+    const from = rt.steps.findIndex((x) => x.id === dragging)
+    const target = to === -1 ? rt.steps.length - 1 : to > from ? to - 1 : to
+    if (target === from) return
+    const next = rt.steps.filter((x) => x.id !== dragging)
+    next.splice(target, 0, rt.steps[from])
+    onChange(next)
+  }
+  const add = (e: Event) => {
+    e.preventDefault()
+    if (!name.trim()) return
+    onChange([...rt.steps, { id: newId(), name: name.trim(), min: 2 }])
+    setName('')
+  }
+  return (
+    <div class="steps-edit">
+      <div class="plain" ref={list}>
+        {rt.steps.map((s) => (
+          <div class={`row edit step-edit${dragging === s.id ? ' dragging' : ''}`} key={s.id}>
+            <span class="rank-grip" aria-label={`Drag ${s.name}`}
+              onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDragging(s.id) }}
+              onPointerMove={move} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)}>⋮⋮</span>
+            <input class="edit-name" value={s.name} aria-label="Step" onChange={(e) => edit(s.id, { name: e.currentTarget.value.trim() || s.name })} />
+            <StepLink ctx={ctx} link={s.link} onPick={(link) => edit(s.id, { link })} />
+            <label class="step-min"><input class="num-in tiny" type="number" inputMode="numeric" min={0} value={s.min} aria-label="Minutes"
+              onChange={(e) => edit(s.id, { min: Math.max(0, Number(e.currentTarget.value) || 0) })} /> min</label>
+            <button class="x" aria-label={`Delete ${s.name}`} onClick={() => onChange(rt.steps.filter((y) => y.id !== s.id), `${s.name} deleted`)}>✕</button>
+          </div>
+        ))}
+      </div>
+      <form class="step-add" onSubmit={add}>
+        <input class="edit-name" value={name} placeholder="+ Step" aria-label={`New step in ${rt.name}`} onInput={(e) => setName(e.currentTarget.value)} />
+        {name.trim() && <button class="btn-solid small">Add</button>}
+      </form>
+    </div>
+  )
+}
+
 /** Routine bars with their steps striped underneath; tap a step and it fades until tomorrow. Tap a bar for its stepping stones. */
 export function Routines({ ctx }: { ctx: Ctx }) {
   const { r, set, go, back } = ctx
@@ -95,14 +145,7 @@ export function Routines({ ctx }: { ctx: Ctx }) {
                 <button class="bar-link" aria-label={`Delete ${rt.name}`} onClick={() => save(rs.filter((x) => x.id !== rt.id), `${rt.name} deleted`)}>✕</button></div>
             : <Bar onClick={() => go({ name: 'routine', id: rt.id })} right={<span class="bar-link">Open ›</span>}>{rt.name.toUpperCase()}</Bar>}
           {editing
-            ? <div class="plain">{rt.steps.map((s) => (
-              <div class="row edit" key={s.id}>
-                <input class="edit-name" value={s.name} aria-label="Step" onChange={(e) => save(rs.map((x) => x.id !== rt.id ? x : { ...x, steps: x.steps.map((y) => y.id === s.id ? { ...y, name: e.currentTarget.value.trim() || s.name } : y) }))} />
-                <StepLink ctx={ctx} link={s.link} onPick={(link) => save(rs.map((x) => x.id !== rt.id ? x : { ...x, steps: x.steps.map((y) => y.id === s.id ? { ...y, link } : y) }))} />
-                <input class="num-in small" type="number" min={0} value={s.min} aria-label="Minutes" onChange={(e) => save(rs.map((x) => x.id !== rt.id ? x : { ...x, steps: x.steps.map((y) => y.id === s.id ? { ...y, min: Math.max(0, Number(e.currentTarget.value) || 0) } : y) }))} />
-                <button class="x" aria-label={`Delete ${s.name}`} onClick={() => save(rs.map((x) => x.id !== rt.id ? x : { ...x, steps: x.steps.filter((y) => y.id !== s.id) }), `${s.name} deleted`)}>✕</button>
-              </div>
-            ))}</div>
+            ? <StepsEditor ctx={ctx} rt={rt} onChange={(steps, undo) => save(rs.map((x) => (x.id === rt.id ? { ...x, steps } : x)), undo)} />
             : <Stripes cols={1} blocks={rt.steps.map((s) => [
               <div class={`row${done.includes(s.id) ? ' faded' : ''}`} key={s.id}>
                 <Hold text={s.name} class="row-main" onTap={() => tap(s.id)}><span class="row-name">{s.name}</span><span class="row-small">{s.link && linkName(ctx, s.link) ? `${linkName(ctx, s.link)} · ` : ''}{s.min} min</span></Hold>
@@ -123,7 +166,8 @@ export function Routines({ ctx }: { ctx: Ctx }) {
   )
 }
 
-const STONES: [number, number][] = [[6, 84], [52, 70], [8, 56], [50, 42], [10, 28], [52, 14], [12, 2]]
+/** Where each stone sits across the page (percent from the left), zigzagging down. */
+const STONES = [6, 52, 8, 50, 10, 52, 12]
 
 /** Stepping stones on a dotted path. Start timed runs each step on the shared timer: the current stone is ringed, done stones fill in. */
 export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
@@ -135,17 +179,31 @@ export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
     return { name: s.name, sec: Math.max(1, s.min * 60), color: SECTIONS.routines.color, onStart: p?.start, onEnd: p?.end }
   })
   useEffect(() => { if (rt) prepare(rt.id, steps) }, [JSON.stringify(steps)])
+  const [editing, setEditing] = useState(false)
   if (!rt) return <Page section="routines" title="Deleted" onBack={back} />
   const mine = st.owner === rt.id
   const going = mine && (st.running || st.idx > 0 || st.left < steps[0]?.sec || st.done)
   const done = doneToday(r)
-  const tap = (sid: string) => set({ ...r, routines: routinesOf(r), routineDone: { day: today(), ids: done.includes(sid) ? done.filter((x) => x !== sid) : [...done, sid] } })
-  // stones lay out bottom to top; longer routines get more height
-  const n = rt.steps.length, h = Math.max(420, n * 74)
-  const pos = rt.steps.map((_, k) => { const [x] = STONES[k % STONES.length]; return [x, h - 70 - k * ((h - 90) / Math.max(1, n - 1 || 1))] as const })
+  const rs = routinesOf(r)
+  const save = (next: Routine, undo?: string) => set({ ...r, routines: rs.map((x) => (x.id === rt.id ? next : x)) }, undo)
+  const tap = (sid: string) => set({ ...r, routines: rs, routineDone: { day: today(), ids: done.includes(sid) ? done.filter((x) => x !== sid) : [...done, sid] } })
+  if (editing) return (
+    <Page section="routines" onBack={() => setEditing(false)} footer={<FootBtn onClick={() => setEditing(false)}>Done</FootBtn>}>
+      <div class="bar"><input class="bar-input" value={rt.name.toUpperCase()} aria-label="Routine name"
+        onChange={(e) => save({ ...rt, name: sentence(e.currentTarget.value.trim() || rt.name) })} /></div>
+      <StepsEditor ctx={ctx} rt={rt} onChange={(steps, undo) => save({ ...rt, steps }, undo)} />
+      <button class="plain-delete" onClick={() => { set({ ...r, routines: rs.filter((x) => x.id !== rt.id) }, `${rt.name} deleted`); back() }}>Delete</button>
+    </Page>
+  )
+  // stones run top to bottom, first step at the top; longer routines get more height
+  const n = rt.steps.length, gap = 74, h = Math.max(1, n) * gap
+  const pos = rt.steps.map((_, k) => [STONES[k % STONES.length], 6 + k * gap] as const)
   return (
     <Page section="routines" title={rt.name} onBack={back}
-      footer={<><FootBtn log onClick={startPause}>{mine && st.running ? 'Pause' : going && !st.done ? 'Resume' : 'Start timed'}</FootBtn>{going && <FootBtn onClick={reset}>Reset</FootBtn>}</>}>
+      footer={<>
+        <FootBtn log onClick={startPause}>{mine && st.running ? 'Pause' : going && !st.done ? 'Resume' : 'Start timed'}</FootBtn>
+        {going ? <FootBtn onClick={reset}>Reset</FootBtn> : <FootBtn onClick={() => setEditing(true)}>Edit</FootBtn>}
+      </>}>
       <div class="routine-time">{mine && st.done ? 'All done' : going ? fmt(leftNow()) : ''}</div>
       {(() => {
         // the step running now can open what it links to (a sound or melody step is already playing)
@@ -162,6 +220,7 @@ export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
           return <button key={s.id} class={`stone${isDone ? ' done' : ''}${cur ? ' cur' : ''}`} style={`left:${pos[k][0]}%;top:${pos[k][1]}px`} onClick={() => tap(s.id)}>{s.name}</button>
         })}
       </div>
+      {!n && <button class="plain-add" onClick={() => setEditing(true)}>+ Step</button>}
       <ForPats ctx={ctx} thing={{ name: rt.name, link: { name: 'routine', id: rt.id } }} />
     </Page>
   )

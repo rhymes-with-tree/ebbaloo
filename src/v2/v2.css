@@ -224,6 +224,21 @@
 .row.faded { transition: opacity .4s; }
 .edit-group.step-link { width: auto; max-width: 28%; }
 .row-open { flex: none; background: none; border: 0; color: var(--c); font-size: 26px; line-height: 1; padding: 4px 4px 4px 12px; cursor: pointer; }
+/* Routine step editor: grip, name, opens, minutes, ✕ on one line */
+.steps-edit { margin-bottom: 14px; }
+.row.step-edit { gap: 2px; border-radius: 10px; padding-left: 0; }
+.row.step-edit.dragging { outline: 2px solid var(--c); background: #fff; }
+.step-edit .rank-grip { padding: 0 6px 0 2px; flex: none; }
+.step-edit .edit-name { font-size: 17px; }
+.step-edit .step-link { max-width: 76px; font-size: 14px !important; }
+.step-min { flex: none; display: flex; align-items: center; gap: 3px; font-size: 14px; color: var(--c); }
+.num-in.tiny { width: 36px; font-size: 16px; padding: 3px 0; border-width: 2px; border-radius: 10px; -moz-appearance: textfield; }
+.num-in.tiny::-webkit-outer-spin-button, .num-in.tiny::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.step-edit .x { width: 34px; }
+.step-add { display: flex; align-items: center; gap: 8px; padding: 0 16px 0 40px; }
+.step-add .edit-name { color: var(--c); }
+.step-add .edit-name::placeholder { color: var(--c); opacity: .8; }
+.btn-solid.small { min-height: 38px; font-size: 16px; padding: 0 14px; }
 .routine-open { display: block; margin: 0 auto 8px; }
 .routine-time { text-align: center; font-size: 36px; color: var(--c); min-height: 48px; }
 .stones { position: relative; margin: 0 16px; }
@@ -645,6 +660,14 @@ button.lv { cursor: pointer; }
 .life-how { border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--c); padding: 0 2px 6px; margin-top: -8px; width: 100%; }
 .life-how::placeholder { color: var(--c); opacity: .5; }
 .life-how:focus { outline: none; border-bottom: 1.5px solid color-mix(in srgb, var(--c) 45%, transparent); }
+
+/* Backup: the first-visit steps sit apart from Restore, so they don't look like they replace anything. */
+.backup-steps { margin-top: 28px; padding-top: 18px; border-top: 2px solid rgba(0,0,0,.08); }
+.backup-steps h2 { margin-bottom: 4px; }
+.backup-steps button { display: block; width: 100%; margin-top: 10px; }
+
+/* Patterns' Add: the first-visit list as a small dropdown under the name box. */
+.pat-from-list { margin-bottom: 8px; color: var(--c, #5E5D62); font-weight: 700; }
 
 /* Packing lists: days on top, ticks stay until Start over. */
 .pack-link { margin-top: 28px; }

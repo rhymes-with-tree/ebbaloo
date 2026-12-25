@@ -2,6 +2,7 @@ import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type FavoriteList, type Severity } from '../model'
 import {
+  EXAMPLE_PATS, addExample, norm, type Example,
   addItem, addPat, byGroup, countThisMonth, didntHelp, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
   feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, blocks as itemBlocks, subgroupsOf, renameSubgroup, symptomsFor, toolsForSymptom, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
 } from './data'
@@ -18,7 +19,7 @@ import { STIMS } from './stims'
 import { shelf, songsOf } from './melodies'
 import { SoundButton } from './sounds'
 import { STONES, notYet, question } from './onboard'
-import { STONE_PAGE, StepCard, Stones } from './firstVisits'
+import { ConfirmExample, STONE_PAGE, StepCard, Stones, confirmed, emptyDraft, type Draft } from './firstVisits'
 import { KIND_SECTION, SECTIONS, type SectionId } from './theme'
 import { ToolTagPanel, tagNames, tagsOf } from './tags'
 import { SKILLS } from './skills'
@@ -559,6 +560,21 @@ export function Patterns({ ctx }: { ctx: Ctx }) {
   const { r, set, go, back } = ctx
   const [mode, setMode] = useState<'view' | 'edit'>('view')
   const [adding, setAdding] = useState(false)
+  /** An example picked from the list, being ticked through before it's added. */
+  const [fromList, setFromList] = useState<Example | null>(null)
+  const [draft, setDraft] = useState<Draft>(emptyDraft)
+  // The same list as the first visit, less what's already tracked.
+  const left = EXAMPLE_PATS.filter((ex) => !r.pats.some((p) => norm(p.name) === norm(ex.name)))
+  if (fromList) return (
+    <ConfirmExample ex={fromList} draft={draft} setDraft={setDraft} onBack={() => { setFromList(null); setAdding(true) }}
+      sub={<p class="pg-sub">You can add more later</p>}
+      footer={<FootBtn solid onClick={() => {
+        const r2 = addExample(r, confirmed(fromList, draft))
+        const p = r2.pats.find((x) => norm(x.name) === norm(fromList.name))
+        set(r2); setFromList(null)
+        if (p) go({ name: 'pat', id: p.id, fresh: true })
+      }}>Add {fromList.name}</FootBtn>} />
+  )
   const footer = mode === 'edit'
     ? <FootBtn onClick={() => setMode('view')}>Done</FootBtn>
     : <><FootBtn onClick={() => setMode('edit')}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn>
@@ -582,8 +598,17 @@ export function Patterns({ ctx }: { ctx: Ctx }) {
           </div>
         )])} />
       {!r.pats.length && <EmptyStart onClick={() => setAdding(true)}>Add a pattern</EmptyStart>}
-      {adding && <AddPanel title="Add a pattern" onClose={() => setAdding(false)}
-        onAdd={(name) => { const [r2, p] = addPat(r, name); set(r2); setAdding(false); go({ name: 'pat', id: p.id, fresh: true }) }} />}
+      {adding && <AddPanel title="Add a pattern" placeholder={left.length ? 'Or type your own' : 'Name'} onClose={() => setAdding(false)}
+        top={left.length > 0 && <select class="field pat-from-list" aria-label="Pick from the list" value=""
+          onChange={(e) => { const ex = left.find((x) => x.name === e.currentTarget.value); if (ex) { setAdding(false); setFromList(ex); setDraft(emptyDraft()) } }}>
+          <option value="">Pick from the list ▾</option>
+          {left.map((ex) => <option key={ex.name} value={ex.name}>{ex.name}</option>)}
+        </select>}
+        onAdd={(name) => {
+          const ex = left.find((x) => norm(x.name) === norm(name))
+          if (ex) { setAdding(false); setFromList(ex); setDraft(emptyDraft()); return }
+          const [r2, p] = addPat(r, name); set(r2); setAdding(false); go({ name: 'pat', id: p.id, fresh: true })
+        }} />}
     </Page>
   )
 }

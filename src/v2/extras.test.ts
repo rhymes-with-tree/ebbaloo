@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { VALUE_CARDS, sensoryFrom, thisWeek } from './extras'
+import { VALUE_CARDS, defaultRoutines, morningTeeth, sensoryFrom, thisWeek } from './extras'
 import { honeySlots, phrase, splitWords, wordOrder } from './words'
 
 describe('sensory', () => {
@@ -74,5 +74,27 @@ describe('sense names', () => {
     expect(SENSE_REAL.Inside).toBe('interoception')
     expect(senseLabel('Light')).toBe('Visual')
     expect(senseLabel('Somewhere else')).toBe('Somewhere else')
+  })
+})
+
+describe('brush teeth morning and evening', () => {
+  const names = (rs: ReturnType<typeof defaultRoutines>) => rs.map((r) => r.steps.map((s) => s.name))
+  it('starts with Brush teeth in Getting ready and Wind down', () => {
+    expect(names(defaultRoutines()).every((xs) => xs.includes('Brush teeth'))).toBe(true)
+  })
+  it('adds it once after Wash face to a saved Getting ready that has none', () => {
+    const rs = defaultRoutines().map((r) => ({ ...r, steps: r.steps.filter((s) => !/teeth/i.test(s.name)) }))
+    const out = morningTeeth(rs)!
+    expect(names(out)[0]).toEqual(['Drink water', 'Meds', 'Wash face', 'Brush teeth', 'Clothes on', 'Shoes and keys'])
+    expect(out[1]).toBe(rs[1])
+    expect(morningTeeth(out)).toBe(out)
+  })
+  it('leaves routines alone when the morning one was renamed, or already has teeth', () => {
+    const rs = defaultRoutines()
+    expect(morningTeeth(rs)).toBe(rs)
+    const renamed = [{ ...rs[0], name: 'Mornings', steps: [] }]
+    expect(morningTeeth(renamed)).toBe(renamed)
+    const flossing = [{ ...rs[0], steps: [{ id: 'a', name: 'Clean teeth', min: 2 }] }]
+    expect(morningTeeth(flossing)).toBe(flossing)
   })
 })
