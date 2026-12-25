@@ -32,6 +32,18 @@ export function App() {
   const [data, setData] = useState<Full | null>(null)
   const [stack, setStack] = useState<Screen[]>([{ name: 'home' }])
   const [undo, setUndo] = useState<{ text: string; before: Full; at: number } | null>(null)
+  /** The opening screen: Stellyn's wordmark for about a second each time the app opens (picked 2026-12-25). */
+  const [splash, setSplash] = useState<'on' | 'fading' | 'off'>('on')
+  useEffect(() => {
+    const a = setTimeout(() => setSplash((x) => (x === 'on' ? 'fading' : x)), 1000)
+    const b = setTimeout(() => setSplash('off'), 1400)
+    return () => { clearTimeout(a); clearTimeout(b) }
+  }, [])
+  const opening = splash !== 'off' && (
+    <div class={`splash${splash === 'fading' ? ' fading' : ''}`} role="img" aria-label="ebbaloo" onClick={() => setSplash('off')}>
+      <img src={`${import.meta.env.BASE_URL}wordmark.svg`} alt="" />
+    </div>
+  )
 
   useEffect(() => {
     load().then((d) => {
@@ -58,7 +70,7 @@ export function App() {
     addEventListener('popstate', onPop)
     return () => removeEventListener('popstate', onPop)
   }, [])
-  if (!data) return <main class="pg" aria-busy="true" />
+  if (!data) return <><main class="pg" aria-busy="true" />{opening}</>
 
   const update = (d: Data) => { const full = withRedesign(d); setData(full); save(full); setUndo(null) }
   const setR = (r: Redesign, text?: string) => {
@@ -156,6 +168,7 @@ export function App() {
   return (
     <>
       {view}
+      {opening}
       {undo && (
         <div class="undo-bar" role="status" key={undo.at}>
           <span>{undo.text}</span>
