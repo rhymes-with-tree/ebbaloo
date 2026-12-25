@@ -5,6 +5,7 @@ import {
   EXAMPLE_PATS, addExample, norm, type Example,
   addItem, addPat, byGroup, countThisMonth, didntHelp, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
   feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, blocks as itemBlocks, subgroupsOf, renameSubgroup, symptomsFor, toolsForSymptom, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
+  splitList,
 } from './data'
 import { routinesOf } from './daily'
 import { SENSE_LABEL, SENSE_NAMES, senseLabel, type SenseEntry, type SenseName, type Sensory } from './extras'
@@ -325,7 +326,7 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
           labels={blocks.map((b) => b.subgroup && <SubLabel ctx={ctx} kind={kind} group={g} name={b.subgroup} editing={mode === 'edit'} />)} /></Fragment>
       })}
       {adding && <AddPanel title={`Add to ${SECTIONS[section].name}`} groups={groups} subsOf={(g) => subgroupsOf(r, kind, g)} onClose={() => setAdding(false)}
-        onAdd={(name, group, sub) => { set(addItem(r, kind, name, group, sub)[0]); setAdding(false) }} />}
+        onAdd={(name, group, sub) => { set(splitList(name).reduce((acc, n) => addItem(acc, kind, n, group, sub)[0], r)); setAdding(false) }} />}
     </Page>
   )
 }
@@ -543,8 +544,7 @@ function LinkPats({ ctx, item, onClose }: { ctx: Ctx; item: Item; onClose: () =>
       <form class="inline-add" onSubmit={(e) => {
         e.preventDefault()
         if (!name.trim()) return
-        const [r2, p] = addPat(r, name)
-        set(setLink(r2, p.id, item, true))
+        set(splitList(name).reduce((acc, n) => { const have = acc.pats.find((x) => norm(x.name) === norm(n)); const [r2, p] = have ? [acc, have] : addPat(acc, n); return setLink(r2, p.id, item, true) }, r))
         setName('')
       }}>
         <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="New pattern" aria-label="New pattern" />
@@ -712,7 +712,7 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
         onToggle={(k, on) => setFeels(on ? [...feels, k] : feels.filter((x) => x !== k))} />}
       {picking && <PickItems ctx={ctx} kind={picking} title={`${p.name} · ${picking}s`}
         chosen={p[patField(picking)]}
-        onToggle={(item, on, r2) => set(setLink(r2 ?? r, p.id, item, on))} onClose={() => setPicking(null)} />}
+        onToggle={(items, on, r2) => set(items.reduce((acc, it) => setLink(acc, p.id, it, on), r2 ?? r))} onClose={() => setPicking(null)} />}
     </Page>
   )
 }
@@ -741,7 +741,8 @@ function MoveIn({ ctx, p, evs, onClose }: { ctx: Ctx; p: Pat; evs: Ev[]; onClose
 /** A panel to tick items of one kind, grouped like their page, with a box to add a new one. */
 export function PickItems({ ctx, kind, title, chosen, first, senses, only, onToggle, onClose }: {
   ctx: Ctx; kind: Kind; /** Also offer what Sensory avoids and seeks. */ senses?: boolean; /** Only this group, if there is one. */ only?: string; title: string; chosen: string[]; first?: { label: string; ids: string[] }
-  onToggle: (item: Item, on: boolean, r?: Redesign) => void; onClose: () => void
+  /** Gets several items at once when several names are typed ("Cats; Dust"). */
+  onToggle: (items: Item[], on: boolean, r?: Redesign) => void; onClose: () => void
 }) {
   const { r } = ctx
   const [name, setName] = useState('')
@@ -753,23 +754,23 @@ export function PickItems({ ctx, kind, title, chosen, first, senses, only, onTog
   const things = kind === 'tool' ? appThings(ctx) : []
   const item = (x: Item, shade: number): Circle => {
     const on = chosen.includes(x.id)
-    return { text: x.name, bg: tint(color, shade), on, tap: () => onToggle(x, !on) }
+    return { text: x.name, bg: tint(color, shade), on, tap: () => onToggle([x], !on) }
   }
   const sensed = (x: SenseEntry): Circle => {
     const id = x.side === 'avoid' ? x.trigger : x.tool
     const on = !!id && chosen.includes(id)
     return { text: x.name, bg: tint(SECTIONS.sensory.color, 40), on, tap: () => {
       const [r2, it] = senseItem(r, ctx.app.sensory, x)
-      if (on) onToggle(it, false); else onToggle(it, true, r2)
+      if (on) onToggle([it], false); else onToggle([it], true, r2)
     } }
   }
   const thing = (t: AppThing, sec: SectionId): Circle => {
     const have = toolFor(ctx, t)
     const on = !!have && chosen.includes(have.id)
     return { text: t.name, bg: tint(SECTIONS[sec].color, 40), on, tap: () => {
-      if (on) { onToggle(have!, false); return }
+      if (on) { onToggle([have!], false); return }
       const [r2, it] = makeTool(ctx, t)
-      onToggle(it, true, r2)
+      onToggle([it], true, r2)
     } }
   }
   // Every group is a tab, the same as Word Help (Stellyn picked circles for the log, 2026-12-23).
@@ -804,8 +805,10 @@ export function PickItems({ ctx, kind, title, chosen, first, senses, only, onTog
       <form class="inline-add" onSubmit={(e) => {
         e.preventDefault()
         if (!name.trim()) return
-        const [r2, it] = addItem(r, kind, name, group)
-        onToggle(it, true, r2)
+        let r2 = r
+        const its: Item[] = []
+        for (const n of splitList(name)) { const [next, it] = addItem(r2, kind, n, group); r2 = next; its.push(it) }
+        onToggle(its, true, r2)
         setName('')
       }}>
         <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={`New ${KIND_WORD[kind]}`} aria-label={`New ${KIND_WORD[kind]}`} />
@@ -852,7 +855,7 @@ export function Tools({ ctx }: { ctx: Ctx }) {
       footer={<><FootBtn onClick={() => setAdding(true)}>Add</FootBtn><FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>Log</FootBtn></>}>
       <Stripes cols={1} blocks={rows.map((x) => [x])} />
       {adding && <AddPanel title="Add a tool" groups={groupsOf(r, 'tool')} subsOf={(g) => subgroupsOf(r, 'tool', g)} onClose={() => setAdding(false)}
-        onAdd={(name, group, sub) => { set(addItem(r, 'tool', name, group, sub)[0]); setAdding(false) }} />}
+        onAdd={(name, group, sub) => { set(splitList(name).reduce((acc, n) => addItem(acc, 'tool', n, group, sub)[0], r)); setAdding(false) }} />}
     </Page>
   )
 }
@@ -898,9 +901,9 @@ export function ToolsFor({ ctx, pat, feel }: { ctx: Ctx; pat?: string; feel?: st
       ))}
       {name && !tools.length && <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}
       {adding && <AddPanel title="Add a tool" groups={order} subsOf={(g) => subgroupsOf(r, 'tool', g)} onClose={() => setAdding(false)}
-        onAdd={(name, group, sub) => { set(addItem(r, 'tool', name, group, sub)[0]); setAdding(false) }} />}
+        onAdd={(name, group, sub) => { set(splitList(name).reduce((acc, n) => addItem(acc, 'tool', n, group, sub)[0], r)); setAdding(false) }} />}
       {picking && ids && <PickItems ctx={ctx} kind="tool" title={`For ${name}`} chosen={ids}
-        onToggle={(item, on, r2) => set(p ? setLink(r2 ?? r, p.id, item, on) : setFeel(r2 ?? r, feel!, item, on, 'tools'))} onClose={() => setPicking(false)} />}
+        onToggle={(items, on, r2) => set(items.reduce((acc, it) => p ? setLink(acc, p.id, it, on) : setFeel(acc, feel!, it, on, 'tools'), r2 ?? r))} onClose={() => setPicking(false)} />}
     </Page>
   )
 }
@@ -1107,7 +1110,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
 
       {picking && <PickItems ctx={{ ...ctx, set }} kind={picking} title={SECTIONS[KIND_SECTION[picking]].name} chosen={ids(picking)}
         first={pat && picking !== 'scan' ? { label: `FOR ${pat.name.toUpperCase()}`, ids: pat[patField(picking as LinkKind)] } : undefined}
-        onToggle={(item, on, r2) => { if (r2) set(r2); toggle(picking, item.id, on) }} onClose={() => setPicking(null)} />}
+        onToggle={(items, on, r2) => { if (r2) set(r2); for (const it of items) toggle(picking, it.id, on) }} onClose={() => setPicking(null)} />}
     </Page>
   )
 }

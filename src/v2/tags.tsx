@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import {
   addPat, byGroup, feelWord, feelsOf, norm, setFeel, setForSymptom, setLink, symptomFeel,
   type Item, type Redesign,
+  splitList,
 } from './data'
 import { FeelFold } from './feel'
 import type { Ctx } from './pages'
@@ -60,7 +61,8 @@ export function TagPanel({ ctx, title, tags, onToggle, onClose, top }: {
   ctx: Ctx; title: string; tags: Tags; onClose: () => void
   /** Shown first in the panel (Birdsong's own word for a scale). */
   top?: ComponentChildren
-  onToggle: (kind: TagKind, id: string, on: boolean, base?: Redesign) => void
+  /** Gets several ids at once when several new patterns are typed ("Migraine; Fatigue"). */
+  onToggle: (kind: TagKind, ids: string[], on: boolean, base?: Redesign) => void
 }) {
   const { r } = ctx
   const [name, setName] = useState('')
@@ -72,7 +74,7 @@ export function TagPanel({ ctx, title, tags, onToggle, onClose, top }: {
           const on = tags.pats.includes(p.id)
           return (
             <label class="row check" key={p.id}>
-              <input type="checkbox" checked={on} onChange={() => onToggle('pats', p.id, !on)} /><span>{p.name}</span>
+              <input type="checkbox" checked={on} onChange={() => onToggle('pats', [p.id], !on)} /><span>{p.name}</span>
             </label>
           )
         })}
@@ -80,15 +82,17 @@ export function TagPanel({ ctx, title, tags, onToggle, onClose, top }: {
       <form class="inline-add" onSubmit={(e) => {
         e.preventDefault()
         if (!name.trim()) return
-        const [r2, p] = addPat(r, name)
-        onToggle('pats', p.id, true, r2)
+        let r2 = r
+        const ids: string[] = []
+        for (const n of splitList(name)) { const have = r2.pats.find((x) => norm(x.name) === norm(n)); const [next, p] = have ? [r2, have] : addPat(r2, n); r2 = next; ids.push(p.id) }
+        onToggle('pats', ids, true, r2)
         setName('')
       }}>
         <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="New pattern" aria-label="New pattern" />
         <button class="btn-solid" disabled={!name.trim()}>Add</button>
       </form>
-      <SymptomFold r={r} tags={tags} onToggle={(id, on) => onToggle('syms', id, on)} />
-      <FeelFold ctx={ctx} chosen={tags.feels} onToggle={(k, on) => onToggle('feels', k, on)} />
+      <SymptomFold r={r} tags={tags} onToggle={(id, on) => onToggle('syms', [id], on)} />
+      <FeelFold ctx={ctx} chosen={tags.feels} onToggle={(k, on) => onToggle('feels', [k], on)} />
     </Panel>
   )
 }
@@ -126,10 +130,10 @@ export function ToolTagPanel({ ctx, title, tool, make, onClose, top }: {
 }) {
   const { r, set } = ctx
   return <TagPanel ctx={ctx} title={title} tags={tagsOf(r, tool)} onClose={onClose} top={top}
-    onToggle={(kind, id, on, base = r) => {
-      if (!on) { if (tool) set(applyTag(base, tool, kind, id, false)); return }
+    onToggle={(kind, ids, on, base = r) => {
+      if (!on) { if (tool) set(ids.reduce((acc, id) => applyTag(acc, tool, kind, id, false), base)); return }
       const [r2, t] = make(base)
-      set(applyTag(r2, t, kind, id, true))
+      set(ids.reduce((acc, id) => applyTag(acc, t, kind, id, true), r2))
     }} />
 }
 
@@ -138,5 +142,5 @@ export function PendingTags({ ctx, title, tags, setTags, base, onClose }: {
   ctx: Ctx; title: string; tags: Tags; setTags: (t: Tags) => void; base: (r: Redesign) => void; onClose: () => void
 }) {
   return <TagPanel ctx={ctx} title={title} tags={tags} onClose={onClose}
-    onToggle={(kind, id, on, r2) => { if (r2) base(r2); setTags(toggleTag(r2 ?? ctx.r, tags, kind, id, on)) }} />
+    onToggle={(kind, ids, on, r2) => { if (r2) base(r2); setTags(ids.reduce((t, id) => toggleTag(r2 ?? ctx.r, t, kind, id, on), tags)) }} />
 }

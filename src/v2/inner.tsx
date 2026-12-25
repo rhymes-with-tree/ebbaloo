@@ -5,7 +5,7 @@ import {
   DAY_LETTERS, DAY_NAMES, PRACTICE_GROUPS, VALUE_CARDS, WHEEL, dayOf, thisWeek, weekday, wordCol,
   type Exercise, type FeelingNote, type MyValue, type Practice, type Sort, type Values,
 } from './extras'
-import { eventsFelt, feelColor, feelKey, feelOf, feelWord, feltLog, newEvent, setFeel, setValueFeel, type Item } from './data'
+import { eventsFelt, feelColor, feelKey, feelOf, feelWord, feltLog, newEvent, setFeel, splitList, setValueFeel, type Item } from './data'
 import { FeelDot, FeelPanel, openFeel } from './feel'
 import { MEANING, newWord } from './meanings'
 import { EventRows, ForPats, PickItems, openItem, type Ctx } from './pages'
@@ -55,8 +55,9 @@ export function ValuesPage({ ctx }: { ctx: Ctx }) {
       {cur && <ValuePanel value={cur} onClose={() => setOpen(null)}
         onSave={(x) => { save({ ...v, mine: v.mine.map((y) => y.name === cur.name ? x : y) }); setOpen(null) }}
         onRemove={() => { save({ ...v, mine: v.mine.filter((y) => y.name !== cur.name), sort: { ...v.sort, [cur.name]: 'some' } }, `${cur.name} removed`); setOpen(null) }} />}
-      {adding && <AddPanel title="Add a value" onClose={() => setAdding(false)} onAdd={(name) => {
-        if (!v.mine.some((x) => x.name.toLowerCase() === name.toLowerCase())) save({ ...v, mine: [...v.mine, { name }], sort: { ...v.sort, [name]: 'very' } })
+      {adding && <AddPanel title="Add a value" onClose={() => setAdding(false)} onAdd={(typed) => {
+        const fresh = splitList(typed).filter((name) => !v.mine.some((x) => x.name.toLowerCase() === name.toLowerCase()))
+        if (fresh.length) save({ ...v, mine: [...v.mine, ...fresh.map((name) => ({ name }))], sort: { ...v.sort, ...Object.fromEntries(fresh.map((name) => [name, 'very' as const])) } })
         setAdding(false)
       }} />}
     </Page>
@@ -177,9 +178,9 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
     setUndo(undo.slice(0, -1))
   }
   const sub = (extra?: string) => <div class="pg-sub">Step {STEP_NO[step]} of 4<br />{extra ?? STEP_NAME[step]}</div>
-  const addPanel = adding && <AddPanel title="Add my own value" onClose={() => setAdding(false)} onAdd={(name) => {
-    const have = deck.find(([n]) => n.toLowerCase() === name.toLowerCase())
-    save({ sort: { ...v.sort, [have?.[0] ?? name]: 'very' } })
+  const addPanel = adding && <AddPanel title="Add my own value" onClose={() => setAdding(false)} onAdd={(typed) => {
+    const names = splitList(typed).map((name) => deck.find(([n]) => n.toLowerCase() === name.toLowerCase())?.[0] ?? name)
+    save({ sort: { ...v.sort, ...Object.fromEntries(names.map((n) => [n, 'very' as const])) } })
     setAdding(false)
   }} />
 
@@ -438,11 +439,12 @@ export function PracticePage({ ctx }: { ctx: Ctx }) {
           </Fragment>
         )
       })}
-      {adding && <AddPanel title="Add an exercise" groups={groups} onClose={() => setAdding(false)} onAdd={(name, group) => {
-        const ex: Exercise = { id: newId(), name, group, how: [], days: [0, 1, 2, 3, 4, 5, 6] }
-        save({ ...p, exs: [...p.exs, ex] })
+      {adding && <AddPanel title="Add an exercise" groups={groups} onClose={() => setAdding(false)} onAdd={(typed, group) => {
+        const exs: Exercise[] = splitList(typed).map((name) => ({ id: newId(), name, group, how: [], days: [0, 1, 2, 3, 4, 5, 6] }))
+        save({ ...p, exs: [...p.exs, ...exs] })
         setAdding(false)
-        go({ name: 'exercise', id: ex.id })
+        // one new exercise opens its page to fill in; several stay on the list
+        if (exs.length === 1) go({ name: 'exercise', id: exs[0].id })
       }} />}
     </Page>
   )
@@ -716,11 +718,15 @@ function ValuePick({ ctx, k, onClose }: { ctx: Ctx; k: string; onClose: () => vo
   const v = valuesOf(ctx)
   const add = (e: Event) => {
     e.preventDefault()
-    const n = name.trim()
-    if (!n) return
-    const have = v.mine.find((x) => x.name.toLowerCase() === n.toLowerCase())
-    const r2 = have ? r : { ...r, values: { ...v, sort: { ...v.sort, [n]: 'very' as Sort }, mine: [...v.mine, { name: n }] } }
-    set(setValueFeel(r2, have?.name ?? n, k, true))
+    let r2 = r
+    for (const n of splitList(name)) {
+      const cur = valuesOf({ ...ctx, r: r2 })
+      const have = cur.mine.find((x) => x.name.toLowerCase() === n.toLowerCase())
+      if (!have) r2 = { ...r2, values: { ...cur, sort: { ...cur.sort, [n]: 'very' as Sort }, mine: [...cur.mine, { name: n }] } }
+      r2 = setValueFeel(r2, have?.name ?? n, k, true)
+    }
+    if (r2 === r) return
+    set(r2)
     setName('')
   }
   return (
@@ -815,7 +821,7 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
       {picking && <PickItems ctx={ctx} kind={picking === 'bodyItems' ? 'scan' : picking === 'from' ? 'trigger' : 'tool'}
         title={`${word} · ${picking === 'bodyItems' ? 'in my body' : picking === 'from' ? 'can come from' : 'tools'}`}
         only={picking === 'bodyItems' ? 'IN MY BODY' : undefined} senses={picking === 'from'} chosen={note[picking] ?? []}
-        onToggle={(item, on, r2) => set(setFeel(r2 ?? r, key, item, on, picking))} onClose={() => setPicking(null)} />}
+        onToggle={(items, on, r2) => set(items.reduce((acc, it) => setFeel(acc, key, it, on, picking), r2 ?? r))} onClose={() => setPicking(null)} />}
     </>
   )
 }

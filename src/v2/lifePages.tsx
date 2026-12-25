@@ -1,7 +1,7 @@
 import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
 import { newId } from '../model'
-import { newEvent, type Ev } from './data'
+import { newEvent, splitList, type Ev } from './data'
 import { Honey, STRIPE_SHADES, Tabs, sentence, tint, type Circle } from './circles'
 import { SECTIONS } from './theme'
 import { AddPanel, Bar, FootBtn, Hold, Page, Panel, Stripes } from './ui'
@@ -64,7 +64,7 @@ export function LifeList({ ctx }: { ctx: Ctx }) {
         )
       })}
       {adding && <AddPanel title="Add an activity" groups={groups} onClose={() => setAdding(false)}
-        onAdd={(name, group) => { set(addActivity(r, name, group)[0]); setAdding(false) }} />}
+        onAdd={(name, group) => { set(splitList(name).reduce((acc, n) => addActivity(acc, n, group)[0], r)); setAdding(false) }} />}
     </Page>
   )
 }
@@ -151,17 +151,17 @@ export function ActivityPage({ ctx, id }: { ctx: Ctx; id: string }) {
         <button class="plain-delete" onClick={() => { set(removeActivity(r, a.id), `${a.name} deleted`); back() }}>Delete</button>
       </div>
       {addingCost && <CostPanel onClose={() => setAddingCost(false)}
-        onAdd={(name, scale) => { setCosts([...costs, { id: newId(), name, scale }]); setAddingCost(false) }} />}
+        onAdd={(names, scale) => { setCosts([...costs, ...names.map((name) => ({ id: newId(), name, scale }))]); setAddingCost(false) }} />}
     </Page>
   )
 }
 
-function CostPanel({ onAdd, onClose }: { onAdd: (name: string, scale: Cost['scale']) => void; onClose: () => void }) {
+function CostPanel({ onAdd, onClose }: { onAdd: (names: string[], scale: Cost['scale']) => void; onClose: () => void }) {
   const [name, setName] = useState('')
   const [scale, setScale] = useState<Cost['scale']>('amount')
   return (
     <Panel title="Add a cost" onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onAdd(name.trim(), scale) }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onAdd(splitList(name), scale) }}>
         <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="Name" autoFocus aria-label="Name" />
         <label class="panel-label sub-pick">Measured in
           <select class="quiet-select inline" value={scale} onChange={(e) => setScale(e.currentTarget.value as Cost['scale'])}>
@@ -243,8 +243,10 @@ function PickActivities({ ctx, chosen, onToggle, onClose }: {
       <form class="inline-add" onSubmit={(ev) => {
         ev.preventDefault()
         if (!name.trim()) return
-        const [r2, a] = addActivity(r, name, tab ?? groupsOfLife(r)[0])
-        onToggle(a.id, true, r2)
+        let r2 = r
+        const ids: string[] = []
+        for (const n of splitList(name)) { const [next, a] = addActivity(r2, n, tab ?? groupsOfLife(r)[0]); r2 = next; ids.push(a.id) }
+        for (const id of ids) onToggle(id, true, r2)
         setName('')
       }}>
         <input class="field" value={name} onInput={(ev) => setName(ev.currentTarget.value)} placeholder="New activity" aria-label="New activity" />

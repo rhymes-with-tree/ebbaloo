@@ -1,7 +1,7 @@
 import { Fragment } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { addWord, addWordCategory, editWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, setWordParent, wordAndInside, moveWordInside, type Word } from '../model'
-import { addItem, feelGroup, groupsOf, stripes, subgroupsOf, type Data2, type Kind } from './data'
+import { addItem, feelGroup, splitList, groupsOf, stripes, subgroupsOf, type Data2, type Kind } from './data'
 import { Wheel } from './inner'
 import { BodyPicker } from './bodyPage'
 import { AddPanel, BigWord, FootBtn, Hold, Page, Panel } from './ui'
@@ -121,7 +121,7 @@ function WordCircles({ ws, label, path, setPath }: { ws: Word[]; label: string; 
 }
 
 /** Several words typed at once, split at semicolons: "Sam; Alex; Jo" is three words. */
-export const splitWords = (text: string): string[] => text.split(';').map((t) => t.trim()).filter(Boolean)
+export const splitWords = splitList
 
 /** Words in tree order (each word, then the words inside it), with how deep each one is. */
 export function wordTree(ws: Word[]): { w: Word; depth: number }[] {

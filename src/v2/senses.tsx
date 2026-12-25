@@ -5,7 +5,7 @@ import {
   type Data, type FavoriteList,
 } from '../model'
 import { SENSE_LABEL, SENSE_NAMES, SENSE_REAL, sensoryFrom, type SenseEntry, type SenseName, type Sensory, type Side } from './extras'
-import { dropFavTools, eventsWith, favLink, feelsOf, linkNames, linkTool, newEvent, renameFavTool, sameLink, senseItem, sensesThisMonth, type Data2, type Item, type Kind, type Redesign } from './data'
+import { dropFavTools, eventsWith, favLink, feelsOf, linkNames, linkTool, newEvent, renameFavTool, sameLink, senseItem, sensesThisMonth, splitList, type Data2, type Item, type Kind, type Redesign } from './data'
 import { NO_TAGS, PendingTags, ToolTagPanel, applyTags, tagNames, tagsOf, type Tags } from './tags'
 import type { Ctx } from './pages'
 import { playable } from './playable'
@@ -185,7 +185,7 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
             )))]} />
           </Fragment>
         ))}
-        {adding && <AddSense sense={only} onClose={() => setAdding(false)} onAdd={(x) => { setItems([...s.items, x]); setAdding(false) }} />}
+        {adding && <AddSense sense={only} onClose={() => setAdding(false)} onAdd={(xs) => { setItems([...s.items, ...xs]); setAdding(false) }} />}
       </Page>
     )
   }
@@ -210,18 +210,18 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
           </div>,
         ]
       })} />
-      {adding && <AddSense onClose={() => setAdding(false)} onAdd={(x) => { setItems([...s.items, x]); setAdding(false) }} />}
+      {adding && <AddSense onClose={() => setAdding(false)} onAdd={(xs) => { setItems([...s.items, ...xs]); setAdding(false) }} />}
     </Page>
   )
 }
 
-function AddSense({ onAdd, onClose, sense: fixed }: { onAdd: (x: SenseEntry) => void; onClose: () => void; sense?: SenseName }) {
+function AddSense({ onAdd, onClose, sense: fixed }: { onAdd: (xs: SenseEntry[]) => void; onClose: () => void; sense?: SenseName }) {
   const [name, setName] = useState('')
   const [sense, setSense] = useState<SenseName>(fixed ?? 'Sound')
   const [side, setSide] = useState<Side>('seek')
   return (
     <Panel title="Add" onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onAdd({ id: newId(), sense, side, name: name.trim() }) }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onAdd(splitList(name).map((n) => ({ id: newId(), sense, side, name: n }))) }}>
         <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="Name" autoFocus aria-label="Name" />
         {!fixed && <div class="panel-label">Which sense?</div>}
         {!fixed && <div class="pick-groups">{SENSE_NAMES.map((x) => <button type="button" key={x} class={`pick-group${sense === x ? ' on' : ''}`} onClick={() => setSense(x)}>{SENSE_LABEL[x]}</button>)}</div>}
@@ -342,7 +342,7 @@ export function FavList({ data, update, undoable, back, id, ctx }: FavProps & { 
         extra={<div class="panel-label sub-pick">Is a tool for
           <button type="button" class="quiet-select inline tag-pick" onClick={() => setPickingNew(true)}>{tagNames(r, newTags).join(', ') || 'None'} ▾</button>
         </div>}
-        onAdd={(name, gname) => {
+        onAdd={(typed, gname) => {
           let d = data
           let g = groups.find((x) => x.name.toUpperCase() === gname)
           if (gname && gname !== NONE && !g) {
@@ -350,7 +350,8 @@ export function FavList({ data, update, undoable, back, id, ctx }: FavProps & { 
             g = d.favorites.find((x) => x.id === id)?.groups?.find((x) => x.name.toUpperCase() === gname)
           }
           const tagged = newTags.pats.length + newTags.syms.length + newTags.feels.length > 0
-          update(tagged ? withR(addFavorite(d, id, name, g?.id), (r) => { const [r2, t] = linkTool(r, name, favLink(id, name)); return applyTags(r2, t, newTags) }) : addFavorite(d, id, name, g?.id))
+          for (const name of splitList(typed)) d = tagged ? withR(addFavorite(d, id, name, g?.id), (r) => { const [r2, t] = linkTool(r, name, favLink(id, name)); return applyTags(r2, t, newTags) }) : addFavorite(d, id, name, g?.id)
+          update(d)
           setAdding(false)
           setNewTags(NO_TAGS)
         }} />}
