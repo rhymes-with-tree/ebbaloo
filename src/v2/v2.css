@@ -668,3 +668,17 @@ button.lv { cursor: pointer; }
 
 /* Patterns' Add: the first-visit list as a small dropdown under the name box. */
 .pat-from-list { margin-bottom: 8px; color: var(--c, #5E5D62); font-weight: 700; }
+
+/* Packing lists: days on top, ticks stay until Start over. */
+.pack-link { margin-top: 28px; }
+.pack-link .bar { background: color-mix(in srgb, var(--c) 70%, #fff); }
+.pack-sub { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 2px; }
+.pack-sub label { display: inline-flex; align-items: center; gap: 0; }
+.pack-count { margin-left: 6px; }
+.pack-edit .edit-name { width: 0; }
+.pack-sub .row-pick .quiet-select { font-weight: 700; font-size: 16px; min-height: 36px; }
+.pack-more { color: var(--c); font-weight: 700; }
+.pack-tool { font-size: 18px; padding: 6px 2px; }
+.pack-rename { display: block; width: calc(100% - 32px); margin: 0 16px 8px; font-weight: 700; }
+.pack-pick { max-height: 55vh; overflow-y: auto; margin-bottom: 12px; }
+.pack-pick .row.check { gap: 10px; font-size: 18px; }

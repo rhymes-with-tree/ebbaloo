@@ -1,5 +1,6 @@
 import type { Data, Effect, Severity, WordCategory } from '../model'
 import { newId } from '../model'
+import type { PackList } from './packing'
 import type { Opts } from './stims'
 import type { Activity, LifeEntry } from './life'
 import { WHEEL, morningTeeth, type FeelingLog, type FeelingNote, type Meal, type Night, type Practice, type Routine, type SenseEntry, type SenseName, type Sensory, type SleepLists, type TimerPrefs, type Values } from './extras'
@@ -86,6 +87,8 @@ export interface Redesign {
   wordOrder?: string[]
   /** One-time fixes already run on this data. */
   fixes?: string[]
+  /** Packing lists, kept for every trip. Left out until changed: one starter list in packing.ts. */
+  packing?: PackList[]
   /** A new person's first visits, a step at a time. Left out for anyone who started before it existed. */
   onboard?: Onboard
 }

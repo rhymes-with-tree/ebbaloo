@@ -154,6 +154,7 @@ export function Routines({ ctx }: { ctx: Ctx }) {
             ])} />}
         </Fragment>
       ))}
+      {!editing && <div class="pack-link"><Bar onClick={() => go({ name: 'packing' })} right={<span class="bar-link">Open ›</span>}>PACKING LISTS</Bar></div>}
       {adding && <AddPanel title="Add a step" groups={rs.map((x) => x.name.toUpperCase())} onClose={() => setAdding(false)}
         onAdd={(name, group) => {
           const have = rs.find((x) => x.name.toUpperCase() === group)
