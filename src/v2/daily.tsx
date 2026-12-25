@@ -124,43 +124,34 @@ function StepsEditor({ ctx, rt, onChange }: { ctx: Ctx; rt: Routine; onChange: (
   )
 }
 
-/** Routine bars with their steps striped underneath; tap a step and it fades until tomorrow. Tap a bar for its stepping stones. */
+/**
+ * Just the routines' names, so a long routine doesn't fill the page (Stellyn, 2026-12-25). Tap one to see its steps,
+ * tick them off, edit them or start it timed. Edit here renames or deletes whole routines; Add starts a new one.
+ */
 export function Routines({ ctx }: { ctx: Ctx }) {
   const { r, set, go, back } = ctx
   const rs = routinesOf(r)
-  const done = doneToday(r)
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   const save = (next: Routine[], undo?: string) => set({ ...r, routines: next }, undo)
-  const tap = (id: string) => set({ ...r, routines: rs, routineDone: { day: today(), ids: done.includes(id) ? done.filter((x) => x !== id) : [...done, id] } })
   const footer = editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
     : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>
   return (
     <Page section="routines" onBack={back} footer={footer}>
-      {rs.map((rt) => (
-        <Fragment key={rt.id}>
-          {editing
-            ? <div class="bar"><input class="bar-input" value={rt.name.toUpperCase()} aria-label="Routine name"
-                onChange={(e) => save(rs.map((x) => x.id === rt.id ? { ...x, name: sentence(e.currentTarget.value.trim() || rt.name) } : x))} />
-                <button class="bar-link" aria-label={`Delete ${rt.name}`} onClick={() => save(rs.filter((x) => x.id !== rt.id), `${rt.name} deleted`)}>✕</button></div>
-            : <Bar onClick={() => go({ name: 'routine', id: rt.id })} right={<span class="bar-link">Open ›</span>}>{rt.name.toUpperCase()}</Bar>}
-          {editing
-            ? <StepsEditor ctx={ctx} rt={rt} onChange={(steps, undo) => save(rs.map((x) => (x.id === rt.id ? { ...x, steps } : x)), undo)} />
-            : <Stripes cols={1} blocks={rt.steps.map((s) => [
-              <div class={`row${done.includes(s.id) ? ' faded' : ''}`} key={s.id}>
-                <Hold text={s.name} class="row-main" onTap={() => tap(s.id)}><span class="row-name">{s.name}</span><span class="row-small">{s.link && linkName(ctx, s.link) ? `${linkName(ctx, s.link)} · ` : ''}{s.min} min</span></Hold>
-                {s.link && <button class="row-open" aria-label={`Open ${s.name}`} onClick={() => go(s.link as Screen)}>›</button>}
-              </div>,
-            ])} />}
-        </Fragment>
-      ))}
+      <div class="routine-bars">
+        {rs.map((rt) => editing
+          ? <div class="bar" key={rt.id}><input class="bar-input" value={rt.name.toUpperCase()} aria-label="Routine name"
+              onChange={(e) => save(rs.map((x) => x.id === rt.id ? { ...x, name: sentence(e.currentTarget.value.trim() || rt.name) } : x))} />
+              <button class="bar-link" aria-label={`Delete ${rt.name}`} onClick={() => save(rs.filter((x) => x.id !== rt.id), `${rt.name} deleted`)}>✕</button></div>
+          : <Bar key={rt.id} onClick={() => go({ name: 'routine', id: rt.id })} right={<span class="bar-link">{rt.steps.length} {rt.steps.length === 1 ? 'step' : 'steps'} ›</span>}>{rt.name.toUpperCase()}</Bar>)}
+      </div>
       {!editing && <div class="pack-link"><Bar onClick={() => go({ name: 'packing' })} right={<span class="bar-link">Open ›</span>}>PACKING LISTS</Bar></div>}
-      {adding && <AddPanel title="Add a step" groups={rs.map((x) => x.name.toUpperCase())} onClose={() => setAdding(false)}
-        onAdd={(name, group) => {
-          const have = rs.find((x) => x.name.toUpperCase() === group)
-          const steps = splitList(name).map((n) => ({ id: newId(), name: n, min: 2 }))
-          save(have ? rs.map((x) => x.id === have.id ? { ...x, steps: [...x.steps, ...steps] } : x) : [...rs, { id: newId(), name: sentence(group), steps }])
+      {adding && <AddPanel title="Add a routine" placeholder="Routine name" onClose={() => setAdding(false)}
+        onAdd={(name) => {
+          const rt = { id: newId(), name: sentence(name), steps: [] }
+          save([...rs, rt])
           setAdding(false)
+          go({ name: 'routine', id: rt.id })
         }} />}
     </Page>
   )
@@ -196,12 +187,12 @@ export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
     </Page>
   )
   // stones run top to bottom, first step at the top; longer routines get more height
-  const n = rt.steps.length, gap = 74, h = Math.max(1, n) * gap
+  const n = rt.steps.length, gap = 74, h = n * gap
   const pos = rt.steps.map((_, k) => [STONES[k % STONES.length], 6 + k * gap] as const)
   return (
     <Page section="routines" title={rt.name} onBack={back}
       footer={<>
-        <FootBtn log onClick={startPause}>{mine && st.running ? 'Pause' : going && !st.done ? 'Resume' : 'Start timed'}</FootBtn>
+        {n > 0 && <FootBtn log onClick={startPause}>{mine && st.running ? 'Pause' : going && !st.done ? 'Resume' : 'Start timed'}</FootBtn>}
         {going ? <FootBtn onClick={reset}>Reset</FootBtn> : <FootBtn onClick={() => setEditing(true)}>Edit</FootBtn>}
       </>}>
       <div class="routine-time">{mine && st.done ? 'All done' : going ? fmt(leftNow()) : ''}</div>
@@ -217,7 +208,11 @@ export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
         {rt.steps.map((s, k) => {
           const isDone = (mine && (st.done || k < st.idx)) || done.includes(s.id)
           const cur = mine && going && !st.done && k === st.idx
-          return <button key={s.id} class={`stone${isDone ? ' done' : ''}${cur ? ' cur' : ''}`} style={`left:${pos[k][0]}%;top:${pos[k][1]}px`} onClick={() => tap(s.id)}>{s.name}</button>
+          return <Fragment key={s.id}>
+            <button class={`stone${isDone ? ' done' : ''}${cur ? ' cur' : ''}`} style={`left:${pos[k][0]}%;top:${pos[k][1]}px`} onClick={() => tap(s.id)}>{s.name}</button>
+            {/* a step that opens something (Breathe, Rain, a melody) gets a small › beside its stone */}
+            {s.link && <button class="stone-open" style={`left:${pos[k][0] + 43}%;top:${pos[k][1] + 4}px`} aria-label={`Open ${linkName(ctx, s.link) || s.name}`} onClick={() => go(s.link as Screen)}>›</button>}
+          </Fragment>
         })}
       </div>
       {!n && <button class="plain-add" onClick={() => setEditing(true)}>+ Step</button>}
