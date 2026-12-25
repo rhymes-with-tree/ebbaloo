@@ -8,7 +8,7 @@ import {
 import { eventsFelt, feelColor, feelKey, feelOf, feelWord, feltLog, newEvent, setFeel, splitList, setValueFeel, type Item } from './data'
 import { FeelDot, FeelPanel, openFeel } from './feel'
 import { MEANING, newWord } from './meanings'
-import { EventRows, ForPats, PickItems, openItem, type Ctx } from './pages'
+import { CycleTag, EventRows, ForPats, PickItems, openItem, type Ctx } from './pages'
 import { causeLines, needLine, sayIt } from './say'
 import { SECTIONS } from './theme'
 import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel, Stripes, fmtTime, EmptyStart } from './ui'
@@ -747,7 +747,7 @@ function ValuePick({ ctx, k, onClose }: { ctx: Ctx; k: string; onClose: () => vo
 
 /** One feeling word: show it big, log it, where it shows up in the body, the words close to it, and tools that help. */
 export function FeelingPage({ ctx, core, word }: { ctx: Ctx; core: string; word: string }) {
-  return <Page section="feelings" title={word} onBack={ctx.back} sub={<>{word !== core && <div class="pg-sub">part of {core}</div>}{MEANING[word] && <div class="pg-sub meaning">{MEANING[word]}</div>}</>}><FeelingWord ctx={ctx} core={core} word={word} /></Page>
+  return <Page section="feelings" title={word} onBack={ctx.back} sub={<>{word !== core && <div class="pg-sub">part of {core}</div>}{MEANING[word] && <div class="pg-sub meaning">{MEANING[word]}</div>}<CycleTag ctx={ctx} thing={`f:${feelKey(core, word)}`} /></>}><FeelingWord ctx={ctx} core={core} word={word} /></Page>
 }
 
 function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string }) {

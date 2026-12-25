@@ -15,6 +15,7 @@ import { Meals, RoutinePage, Routines, Sleep } from './daily'
 import { backedUp, type Data } from '../model'
 import { load, save } from '../store'
 import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
+import { CycleCalendar, CycleChart } from './cyclePages'
 import { EventLog, ForPats, forNames, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
 import { FirstVisit } from './firstVisits'
 import { SkillPage, SkillsPage } from './skills'
@@ -123,6 +124,8 @@ export function App() {
       case 'routines': return <Routines ctx={ctx} />
       case 'routine': return <RoutinePage key={screen.id} ctx={ctx} id={screen.id} />
       case 'packing': return <Packing ctx={ctx} />
+      case 'cycleChart': return <CycleChart ctx={ctx} />
+      case 'cycleCal': return <CycleCalendar key={screen.month ?? ''} ctx={ctx} month={screen.month} />
       case 'pack': return <PackPage key={screen.id} ctx={ctx} id={screen.id} />
       case 'meals': return <Meals ctx={ctx} />
       case 'sleep': return <Sleep ctx={ctx} />
