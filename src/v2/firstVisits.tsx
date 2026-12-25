@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { newId } from '../model'
-import { EXAMPLE_PATS, addExample, newEvent, norm, toolName, type Example, type Redesign } from './data'
+import { EXAMPLE_PATS, addExample, newEvent, norm, splitList, toolName, type Example, type Redesign } from './data'
 import { SENSE_LABEL, SENSE_NAMES, today, type Quality, type SenseName } from './extras'
 import { STONES, asked, next, started, type Stone } from './onboard'
 import { Bar, FootBtn, Page } from './ui'
@@ -11,7 +11,7 @@ import type { Ctx, Screen } from './pages'
 type Part = 'trigger' | 'symptom' | 'tool'
 
 /** Several names typed at once, split at semicolons: "Cats; Dust" is two. */
-const splitNames = (text: string) => text.split(';').map((t) => t.trim()).filter(Boolean)
+const splitNames = splitList
 
 /** What someone ticked and typed while confirming one example pattern. */
 export interface Draft { kept: string[]; own: Record<Part, string[]>; typed: Partial<Record<Part, string>> }

@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import type { Item } from './data'
+import { splitList, type Item } from './data'
 import {
   AMOUNTS, SUPPORTS, STARTER_GROUPS, addTools, copyList, counts, groupsIn, howMany, nameOf, packsOf, starterList, toolsLeft, unpackAll,
   type Amount, type PackItem, type PackList,
@@ -125,7 +125,7 @@ export function PackPage({ ctx, id }: { ctx: Ctx; id: string }) {
       })}
       {editing && <button class="plain-delete" onClick={() => { set({ ...r, packing: ls.filter((x) => x.id !== l.id) }, `${l.name} deleted`); back() }}>Delete this list</button>}
       {adding && <AddPanel title="Add to the list" groups={[...new Set([...groups, ...STARTER_GROUPS])]} onClose={() => setAdding(false)}
-        onAdd={(name, group) => { save({ ...l, items: [...l.items, { id: newId(), name, group, amount: '1' }] }); setAdding(false) }} />}
+        onAdd={(name, group) => { save({ ...l, items: [...l.items, ...splitList(name).map((n) => ({ id: newId(), name: n, group, amount: '1' as const }))] }); setAdding(false) }} />}
       {picking && <ToolPicker tools={left} onClose={() => setPicking(false)}
         onAdd={(ts) => { save(addTools(l, ts)); setPicking(false) }} />}
     </Page>

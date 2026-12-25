@@ -1,7 +1,7 @@
 import { Fragment } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { newId } from '../model'
-import { addItem, addPat, patsOf, norm, setLink, type AppLink, type Redesign } from './data'
+import { addItem, addPat, patsOf, norm, setLink, splitList, type AppLink, type Redesign } from './data'
 import {
   MEAL_GROUPS, NEED_GROUPS, QUALITY, defaultMeals, defaultRoutines, defaultSleep, defaultTimer, today,
   type Meal, type Night, type Quality, type Routine, type RoutineStep, type SenseEntry, senseLabel, type SleepLists,
@@ -97,7 +97,7 @@ function StepsEditor({ ctx, rt, onChange }: { ctx: Ctx; rt: Routine; onChange: (
   const add = (e: Event) => {
     e.preventDefault()
     if (!name.trim()) return
-    onChange([...rt.steps, { id: newId(), name: name.trim(), min: 2 }])
+    onChange([...rt.steps, ...splitList(name).map((n) => ({ id: newId(), name: n, min: 2 }))])
     setName('')
   }
   return (
@@ -158,8 +158,8 @@ export function Routines({ ctx }: { ctx: Ctx }) {
       {adding && <AddPanel title="Add a step" groups={rs.map((x) => x.name.toUpperCase())} onClose={() => setAdding(false)}
         onAdd={(name, group) => {
           const have = rs.find((x) => x.name.toUpperCase() === group)
-          const step = { id: newId(), name, min: 2 }
-          save(have ? rs.map((x) => x.id === have.id ? { ...x, steps: [...x.steps, step] } : x) : [...rs, { id: newId(), name: sentence(group), steps: [step] }])
+          const steps = splitList(name).map((n) => ({ id: newId(), name: n, min: 2 }))
+          save(have ? rs.map((x) => x.id === have.id ? { ...x, steps: [...x.steps, ...steps] } : x) : [...rs, { id: newId(), name: sentence(group), steps }])
           setAdding(false)
         }} />}
     </Page>
@@ -262,7 +262,7 @@ export function Meals({ ctx }: { ctx: Ctx }) {
         )
       })}
       {adding && <AddPanel title="Add a meal" groups={groups} onClose={() => setAdding(false)}
-        onAdd={(name, group) => { save([...ms, { id: newId(), name, group, min: 5 }]); setAdding(false) }} />}
+        onAdd={(name, group) => { save([...ms, ...splitList(name).map((n) => ({ id: newId(), name: n, group, min: 5 }))]); setAdding(false) }} />}
     </Page>
   )
 }
@@ -311,13 +311,15 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
         <Bar section="patterns">POOR OR LATE SLEEP LEADS TO</Bar>
         {editing
           ? <LeadsEdit pats={leads.map(({ p }) => p)} others={r.pats.filter((p) => !leads.some((l) => l.p.id === p.id))}
-              onAdd={(name) => {
-                // link the pattern (new or existing) to "Slept poorly", making that trigger if it was deleted
-                const have = r.pats.find((p) => norm(p.name) === norm(name))
-                let [next, pat] = have ? [r, have] : addPat(r, name)
-                const poor = next.items.find((x) => x.kind === 'trigger' && norm(x.name) === 'slept poorly')
-                const [withPoor, item] = poor ? [next, poor] : addItem(next, 'trigger', 'Slept poorly', "HOW I'VE BEEN")
-                set(setLink(withPoor, pat.id, item, true))
+              onAdd={(names) => {
+                // link each pattern (new or existing) to "Slept poorly", making that trigger if it was deleted
+                set(names.reduce((acc, name) => {
+                  const have = acc.pats.find((p) => norm(p.name) === norm(name))
+                  const [next, pat] = have ? [acc, have] : addPat(acc, name)
+                  const poor = next.items.find((x) => x.kind === 'trigger' && norm(x.name) === 'slept poorly')
+                  const [withPoor, item] = poor ? [next, poor] : addItem(next, 'trigger', 'Slept poorly', "HOW I'VE BEEN")
+                  return setLink(withPoor, pat.id, item, true)
+                }, r))
               }}
               onRemove={(p) => set(poorIds.reduce((acc, x) => setLink(acc, p.id, x, false), r), `${p.name} taken off`)} />
           : <Stripes cols={1} blocks={leads.map(({ p, n }) => [
@@ -350,7 +352,7 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
  * Edit mode for "Poor or late sleep leads to": ✕ unlinks a pattern from the poor-sleep triggers (the pattern stays);
  * Add links a pattern by name, making it if it's new, or picks one from the patterns not on the list yet.
  */
-function LeadsEdit({ pats, others, onAdd, onRemove }: { pats: Redesign['pats']; others: Redesign['pats']; onAdd: (name: string) => void; onRemove: (p: Redesign['pats'][number]) => void }) {
+function LeadsEdit({ pats, others, onAdd, onRemove }: { pats: Redesign['pats']; others: Redesign['pats']; onAdd: (names: string[]) => void; onRemove: (p: Redesign['pats'][number]) => void }) {
   const [text, setText] = useState('')
   return (
     <div class="plain">
@@ -360,11 +362,11 @@ function LeadsEdit({ pats, others, onAdd, onRemove }: { pats: Redesign['pats']; 
           <button class="x" aria-label={`Take ${p.name} off`} onClick={() => onRemove(p)}>✕</button>
         </div>
       ))}
-      <form class="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onAdd(text.trim()); setText('') } }}>
+      <form class="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onAdd(splitList(text)); setText('') } }}>
         <input class="edit-name" value={text} placeholder="Add" aria-label="Add" onInput={(e) => setText(e.currentTarget.value)} />
         <button class="x" aria-label="Add" disabled={!text.trim()}>+</button>
       </form>
-      {others.length > 0 && <select class="quiet-select from-seek" value="" aria-label="Add from Patterns" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) onAdd(v) }}>
+      {others.length > 0 && <select class="quiet-select from-seek" value="" aria-label="Add from Patterns" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) onAdd([v]) }}>
         <option value="">From Patterns…</option>
         {others.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
       </select>}
@@ -389,7 +391,7 @@ function ListEdit({ items, editing, onChange, seek = [], onOpen }: { items: stri
           <button class="x" aria-label={`Delete ${x}`} onClick={() => onChange(items.filter((_, j) => j !== i))}>✕</button>
         </div>
       ))}
-      <form class="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onChange([...items, text.trim()]); setText('') } }}>
+      <form class="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onChange([...items, ...splitList(text).filter((t) => !items.some((y) => norm(y) === norm(t)))]); setText('') } }}>
         <input class="edit-name" value={text} placeholder="Add" aria-label="Add" onInput={(e) => setText(e.currentTarget.value)} />
         <button class="x" aria-label="Add" disabled={!text.trim()}>+</button>
       </form>

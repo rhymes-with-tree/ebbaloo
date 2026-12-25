@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultData, type Data } from '../model'
-import { IN_APP, addItem, addPat, blocks, countThisMonth, didntHelp, editItem, emptyRedesign, fixActivities, groupsOf, linkTool, migrate, patsOf, removeItem, removePat, renameSubgroup, setLink, stripes, subgroupsOf, withRedesign, type Redesign } from './data'
+import { IN_APP, addItem, addPat, blocks, countThisMonth, didntHelp, editItem, emptyRedesign, fixActivities, groupsOf, linkTool, migrate, patsOf, removeItem, removePat, renameSubgroup, setLink, splitList, stripes, subgroupsOf, withRedesign, type Redesign } from './data'
 
 describe('migrate', () => {
   it('starts a new person with starter lists and no patterns or events', () => {
@@ -200,5 +200,13 @@ describe('activities and subgroups', () => {
     r = renameSubgroup(r, 'trigger', 'WHAT I TOOK IN', 'Food', '')
     expect(subgroupsOf(r, 'trigger', 'WHAT I TOOK IN')).toEqual([])
     expect(r.items.find((x) => x.id === cheese.id)?.group).toBe('WHAT I TOOK IN')
+  })
+})
+
+describe('splitList', () => {
+  it('splits at semicolons and leaves out blanks and repeats', () => {
+    expect(splitList('Cats; Dust ;Pollen;;')).toEqual(['Cats', 'Dust', 'Pollen'])
+    expect(splitList('Cats; cats ; CATS')).toEqual(['Cats'])
+    expect(splitList('Bright lights, loud music')).toEqual(['Bright lights, loud music'])
   })
 })

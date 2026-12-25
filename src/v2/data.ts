@@ -168,6 +168,10 @@ export const OTHER = 'OTHER'
 
 export const norm = (s: string) => s.trim().toLowerCase()
 
+/** Several things typed at once, split at semicolons: "Cats; Dust; Pollen" is three. Blanks and repeats are left out. */
+export const splitList = (text: string): string[] =>
+  text.split(';').map((t) => t.trim()).filter((t, i, xs) => t && xs.findIndex((x) => norm(x) === norm(t)) === i)
+
 export function starterItems(): Item[] {
   const out: Item[] = []
   for (const kind of KINDS)
