@@ -25,6 +25,8 @@ import { ToolTagPanel, tagNames, tagsOf } from './tags'
 import { SKILLS } from './skills'
 import { LifePart } from './lifePages'
 import { lifeForPat, lifeLine } from './life'
+import { around, cycleInfo, cyclePat, eventWhen, oftenLine } from './cycle'
+import { AroundRows, BleedRows, CycleFoot, CycleSub } from './cyclePages'
 import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtTime } from './ui'
 
 export type Screen =
@@ -45,6 +47,7 @@ export type Screen =
   | { name: 'skills' } | { name: 'skill'; id: string }
   | { name: 'life' } | { name: 'activity'; id: string }
   | { name: 'packing' } | { name: 'pack'; id: string }
+  | { name: 'cycleChart' } | { name: 'cycleCal'; month?: string }
   | { name: 'soon'; section: SectionId }
 
 export interface Ctx {
@@ -451,6 +454,7 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const same = item.kind === 'symptom' && !item.sense ? feelNamed(item.name) : undefined
   const play = item.sub === 'sensory' && item.sense ? playable(item.name, item.sense) : null
   const evs = eventsWith(r, item.id)
+  const cyc = item.kind === 'symptom' ? <CycleTag ctx={ctx} thing={`s:${item.id}`} /> : null
   const log = () => {
     const pre: Partial<Ev> = item.kind === 'scan' ? { scan: [item.id] } : item.kind === 'trigger' ? { triggers: [item.id] }
       : item.kind === 'symptom' ? { symptoms: [{ id: item.id }] } : { tools: [{ id: item.id }] }
@@ -460,7 +464,7 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
     <Page section={section} title={item.name} onBack={back} sub={<div class="pg-sub">{sentence(item.group)}
         {item.sense && <> · <button class="sub-link" onClick={() => go({ name: 'sense', id: item.sense! })}>{senseLabel(item.sense)}</button></>}
         {same && <> · <button class="sub-link" onClick={() => openFeel(ctx, same)}>Feeling</button></>}
-      </div>}
+      {cyc}</div>}
       footer={<FootBtn log onClick={log}>Log</FootBtn>}>
       {play && (
         <div class="plain">
@@ -647,6 +651,7 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
     return [...counts].sort((a, b) => b[1] - a[1])
       .map(([i, n]) => ({ x: r.items.find((y) => y.id === i), n })).filter((o): o is { x: Item; n: number } => !!o.x)
   }
+  const cyc = p.cycle ? null : <CycleTag ctx={ctx} thing={`p:${p.id}`} />
   const part = (kind: LinkKind, label: string) => (
     <>
       <Bar section={KIND_SECTION[kind]} right={list(kind).length > 0 && <button class="bar-link" onClick={() => setPicking(kind)}>Change</button>}>{label}</Bar>
@@ -667,8 +672,38 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
       </div>
     </>
   )
+  const panels = <>
+    {merging && <MergePick thing={p} groups={[['PATTERNS', r.pats.filter((x) => x.id !== p.id)]]} onClose={() => setMerging(false)}
+      onMerge={(other, name) => set(mergePats(r, p.id, other, name), `Merged into ${name}`)} />}
+    {moving && <MoveIn ctx={ctx} p={p} evs={unsure} onClose={() => setMoving(false)} />}
+    {feeling && <FeelPanel title={`${p.name} · feelings`} r={r} chosen={feels} onClose={() => setFeeling(false)}
+      onToggle={(k, on) => setFeels(on ? [...feels, k] : feels.filter((x) => x !== k))} />}
+    {picking && <PickItems ctx={ctx} kind={picking} title={`${p.name} · ${picking}s`}
+      chosen={p[patField(picking)]}
+      onToggle={(item, on, r2) => set(setLink(r2 ?? r, p.id, item, on))} onClose={() => setPicking(null)} />}
+  </>
+  const end = <>
+    <Bar section="events">EVENTS</Bar>
+    {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} /> : <div class="plain" />}
+    {unsure.length > 0 && <button class="plain-add" onClick={() => setMoving(true)}>+ Move in from Not sure yet</button>}
+    <div class="item-end">
+      {r.pats.length > 1 && <button class="plain-delete" onClick={() => setMerging(true)}>Merge with…</button>}
+      <button class="plain-delete" onClick={() => { set(removePat(r, p.id), `${p.name} deleted`); back() }}>Delete</button>
+    </div>
+  </>
+  // The cycle's own page (2026-12-25): what comes around bleeding first, then its symptoms and tools, and the bleeding days.
+  if (p.cycle) return (
+    <Page section="cycle" title={p.name} onBack={back} sub={<CycleSub ctx={ctx} />} footer={<CycleFoot ctx={ctx} />}>
+      <AroundRows ctx={ctx} />
+      {part('symptom', 'SYMPTOMS')}
+      {part('tool', 'TOOLS')}
+      <BleedRows ctx={ctx} />
+      {end}
+      {panels}
+    </Page>
+  )
   return (
-    <Page section="patterns" title={p.name} onBack={back}
+    <Page section="patterns" title={p.name} onBack={back} sub={cyc}
       footer={<FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent({ pat: p.id }) })}>Log {p.name}</FootBtn>}>
       {part('trigger', 'TRIGGERS')}
       {part('symptom', 'SYMPTOMS')}
@@ -698,23 +733,18 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
           </div>
         ))}</div>
       </>}
-      <Bar section="events">EVENTS</Bar>
-      {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} /> : <div class="plain" />}
-      {unsure.length > 0 && <button class="plain-add" onClick={() => setMoving(true)}>+ Move in from Not sure yet</button>}
-      <div class="item-end">
-        {r.pats.length > 1 && <button class="plain-delete" onClick={() => setMerging(true)}>Merge with…</button>}
-        <button class="plain-delete" onClick={() => { set(removePat(r, p.id), `${p.name} deleted`); back() }}>Delete</button>
-      </div>
-      {merging && <MergePick thing={p} groups={[['PATTERNS', r.pats.filter((x) => x.id !== p.id)]]} onClose={() => setMerging(false)}
-        onMerge={(other, name) => set(mergePats(r, p.id, other, name), `Merged into ${name}`)} />}
-      {moving && <MoveIn ctx={ctx} p={p} evs={unsure} onClose={() => setMoving(false)} />}
-      {feeling && <FeelPanel title={`${p.name} · feelings`} r={r} chosen={feels} onClose={() => setFeeling(false)}
-        onToggle={(k, on) => setFeels(on ? [...feels, k] : feels.filter((x) => x !== k))} />}
-      {picking && <PickItems ctx={ctx} kind={picking} title={`${p.name} · ${picking}s`}
-        chosen={p[patField(picking)]}
-        onToggle={(item, on, r2) => set(setLink(r2 ?? r, p.id, item, on))} onClose={() => setPicking(null)} />}
+      {end}
+      {panels}
     </Page>
   )
+}
+
+/** "Often 5-7 days before bleeding · 4 of 5 times" on a symptom's, feeling's or pattern's page, when it keeps coming around bleeding. Tap for Period. */
+export function CycleTag({ ctx, thing }: { ctx: Ctx; thing: string }) {
+  const p = cyclePat(ctx.r)
+  const a = p && around(ctx.r).find((x) => x.key === thing)
+  if (!p || !a) return null
+  return <div class="cy-tag-wrap"><button class="cy-tag" onClick={() => ctx.go({ name: 'pat', id: p.id })}>{oftenLine(a)}</button></div>
 }
 
 /** Tick Not sure yet events to move them into a pattern. Each tick saves; untick puts it back. */
@@ -915,6 +945,7 @@ const feltLine = (e: Ev) => [feelNames(e.felt), e.then?.length ? `then ${feelNam
 
 export function EventRows({ ctx, evs, editing }: { ctx: Ctx; evs: Ev[]; editing?: boolean }) {
   const { r, set, go } = ctx
+  const cycle = cycleInfo(r)
   return (
     <Stripes cols={1} blocks={evs.map((e) => {
       const pat = e.pat ? r.pats.find((p) => p.id === e.pat)?.name : undefined
@@ -933,6 +964,7 @@ export function EventRows({ ctx, evs, editing }: { ctx: Ctx; evs: Ev[]; editing?
             {after && <span class="ev-line">After: {after}</span>}
             {help && <span class="ev-line">Helped: {help}</span>}
             {lifeLine(r, e) && <span class="ev-line">Daily life: {lifeLine(r, e)}</span>}
+            {eventWhen(cycle, e) && <span class="ev-line cy-line">{eventWhen(cycle, e)}</span>}
           </Hold>
           {editing && <button class="x" aria-label="Delete event" onClick={() => set({ ...r, events: r.events.filter((x) => x.id !== e.id) }, 'Event deleted')}>✕</button>}
         </div>,

@@ -3,6 +3,7 @@ import { newId } from '../model'
 import type { PackList } from './packing'
 import type { Opts } from './stims'
 import type { Activity, LifeEntry } from './life'
+import type { Bleed } from './cycle'
 import { WHEEL, morningTeeth, type FeelingLog, type FeelingNote, type Meal, type Night, type Practice, type Routine, type SenseEntry, type SenseName, type Sensory, type SleepLists, type TimerPrefs, type Values } from './extras'
 
 /** The four lists that link to patterns: what you notice (Scan), what sets things off, what you feel, what you try. */
@@ -36,6 +37,8 @@ export interface Pat {
   nohelp?: string[]
   /** Feelings that are part of it, by feeling key (see feelKey). */
   feelings?: string[]
+  /** The menstrual cycle ("Period"): its page shows what comes around bleeding, and bleeding days are marked on it. */
+  cycle?: boolean
 }
 
 /** One logged incident. pat is left out for "Not sure yet". */
@@ -89,6 +92,8 @@ export interface Redesign {
   fixes?: string[]
   /** Packing lists, kept for every trip. Left out until changed: one starter list in packing.ts. */
   packing?: PackList[]
+  /** Days marked as bleeding (see cycle.ts). */
+  bleed?: Bleed[]
   /** A new person's first visits, a step at a time. Left out for anyone who started before it existed. */
   onboard?: Onboard
 }
@@ -125,10 +130,10 @@ export const STARTER: Record<Kind, Starter> = {
     ['HEAD', [['Headache', 'Aura', 'Dizzy', 'Foggy']]],
     ['SENSES', [['Light sensitive', 'Sound sensitive', 'Smell sensitive']]],
     ['BREATHING', [['Wheezing', 'Short of breath', 'Tight chest', 'Coughing'], ['Sneezing', 'Runny nose', 'Itchy eyes']]],
-    ['STOMACH', [['Nausea', 'No appetite'], ['Heartburn', 'Sour taste'], ['Stomach pain', 'Bloating']]],
-    ['BODY', [['Tired', 'Tense muscles', 'Shaky'], ['Back pain']]],
+    ['STOMACH', [['Nausea', 'No appetite', 'Cravings'], ['Heartburn', 'Sour taste'], ['Stomach pain', 'Bloating']]],
+    ['BODY', [['Tired', 'Tense muscles', 'Shaky'], ['Back pain'], ['Cramps', 'Sore breasts']]],
     ['JOINTS AND SKIN', [['Joint pain', 'Stiff joints', 'Swollen joints'], ['Skin flare', 'Itchy skin', 'Dry skin', 'Flushing', 'Breakout']]],
-    ['MIND AND MOOD', [['Irritable', 'Anxious', 'Racing thoughts'], ['Overload', 'Shutdown', 'Hard to talk']]],
+    ['MIND AND MOOD', [['Irritable', 'Low mood', 'Anxious', 'Racing thoughts'], ['Overload', 'Shutdown', 'Hard to talk']]],
   ],
   tool: [
     ['LESS LIGHT', [['Dark room', 'Sunglasses']]],
@@ -637,7 +642,7 @@ function fixFelt(_: Data, r: Redesign): Redesign {
 
 type ExampleTool = string | [name: string, link: AppLink]
 /** Example patterns a new app starts with (Stellyn, 2026-12-23). Each can be changed or deleted like any other. */
-export const EXAMPLE_PATS: { name: string; triggers: string[]; symptoms: string[]; tools: ExampleTool[] }[] = [
+export const EXAMPLE_PATS: { name: string; triggers: string[]; symptoms: string[]; tools: ExampleTool[]; cycle?: boolean }[] = [
   {
     name: 'Migraines',
     triggers: ['Slept poorly', 'Skipped meal', 'Dehydrated', 'Stress', 'Bright light', 'Strong smell', 'Weather change', 'Alcohol'],
@@ -716,6 +721,13 @@ export const EXAMPLE_PATS: { name: string; triggers: string[]; symptoms: string[
     symptoms: ['Shutdown', 'Overload', 'Hard to talk', 'Foggy', 'Tired'],
     tools: ['Quiet room', 'Headphones', 'Alone time', 'Lie down', ['Word Help', { name: 'words' }], ['Deep brown', { name: 'sound', id: 'noise' }]],
   },
+  {
+    // Only bleeding days get marked; the page works out what comes before and after (2026-12-25).
+    name: 'Period', cycle: true,
+    triggers: [],
+    symptoms: ['Cramps', 'Bloating', 'Tired', 'Headache', 'Low mood', 'Irritable', 'Cravings', 'Sore breasts', 'Breakout'],
+    tools: ['Heat pack', 'Pain reliever', 'Lie down', 'Gentle movement'],
+  },
 ]
 
 /** The group a starter name belongs to, so an example item missing from older data lands where a new app has it. */
@@ -746,7 +758,7 @@ export function addExample(r: Redesign, ex: Example): Redesign {
     r = r2
     return x.id
   })
-  return { ...r, pats: [...r.pats, { id: newId(), name: ex.name, triggers, symptoms, tools }] }
+  return { ...r, pats: [...r.pats, { id: newId(), name: ex.name, triggers, symptoms, tools, ...(ex.cycle ? { cycle: true } : {}) }] }
 }
 
 /** One-time fixes, in order. */
