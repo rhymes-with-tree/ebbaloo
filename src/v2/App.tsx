@@ -42,8 +42,8 @@ export function App() {
   const opening = splash !== 'off' && (
     <div class={`splash${splash === 'fading' ? ' fading' : ''}`} role="img" aria-label="ebbaloo" onClick={() => setSplash('off')}>
       <div class="splash-in">
-        <img class="splash-bird" src={`${import.meta.env.BASE_URL}bird.svg`} alt="" />
         <img class="splash-word" src={`${import.meta.env.BASE_URL}wordmark.svg`} alt="" />
+        <img class="splash-bird" src={`${import.meta.env.BASE_URL}bird.svg`} alt="" />
       </div>
     </div>
   )

@@ -687,11 +687,12 @@ button.lv { cursor: pointer; }
 
 /* The opening screen: the songbird over Stellyn's wordmark, as sent, for about a second. Tap skips it. */
 .splash { position: fixed; inset: 0; z-index: 1000; background: #F4F1EA; display: flex; align-items: center; justify-content: center; transition: opacity .4s ease; }
-.splash-in { display: flex; flex-direction: column; align-items: center; }
-.splash-bird { width: min(38vw, 170px); height: auto; margin-bottom: -6px; }
-.splash-word { width: min(78vw, 360px); height: auto; }
+/* The bird stands on top of the l (Stellyn, 2026-12-25); placed in fractions of the wordmark so it stays put at any size. */
+.splash-in { position: relative; width: min(78vw, 360px); }
+.splash-word { display: block; width: 100%; height: auto; }
+.splash-bird { position: absolute; left: 40.3%; top: -16.3%; width: 36.7%; height: auto; }
 .splash.fading { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .splash { transition: none; } }
 
 /* Small wordmark (top half, no reflection) at the bottom of Home. */
-.home-name { display: block; height: 40px; width: auto; margin: 10px auto 0; }
+.home-name { display: block; height: 32px; width: auto; margin: 4px auto 0; }
