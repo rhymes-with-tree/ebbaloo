@@ -1,10 +1,11 @@
 import { useState } from 'preact/hooks'
 import { splitList, type Item } from './data'
 import {
-  AMOUNTS, SUPPORTS, STARTER_GROUPS, addTools, copyList, counts, groupsIn, howMany, nameOf, packsOf, starterList, toolsLeft, unpackAll,
+  AMOUNTS, SUPPORTS, STARTER_GROUPS, addTools, copyList, counts, groupFor, groupName, groupsIn, renameGroup, howMany, nameOf, packsOf, starterList, toolsLeft, unpackAll,
   type Amount, type PackItem, type PackList,
 } from './packing'
 import type { Ctx } from './pages'
+import { SECTIONS } from './theme'
 import { AddPanel, Bar, FootBtn, Hold, Page, Panel, Stripes } from './ui'
 import { newId } from '../model'
 
@@ -64,6 +65,7 @@ export function PackPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const c = counts(l)
   const left = toolsLeft(r, l)
   const groups = groupsIn(l)
+  const allGroups = [...new Set([...groups, ...STARTER_GROUPS])]
 
   const row = (x: PackItem) => {
     const name = nameOf(r, x)
@@ -73,6 +75,9 @@ export function PackPage({ ctx, id }: { ctx: Ctx; id: string }) {
         {x.tool
           ? <span class="row-name pack-tool">{name}</span>
           : <input class="edit-name" value={x.name} aria-label="Name" onChange={(e) => setItem(x.id, (y) => ({ ...y, name: e.currentTarget.value.trim() || x.name }))} />}
+        <select class="edit-group pack-group" value={x.group} aria-label={`Group for ${name}`} onChange={(e) => setItem(x.id, (y) => ({ ...y, group: e.currentTarget.value }))}>
+          {allGroups.map((g) => <option key={g} value={g}>{sentence(groupName(l, g))}</option>)}
+        </select>
         <span class="row-pick">
           <select class="quiet-select" value={x.amount} aria-label={`How many ${name}`} onChange={(e) => setItem(x.id, (y) => ({ ...y, amount: e.currentTarget.value as Amount }))}>
             {AMOUNTS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
@@ -111,7 +116,10 @@ export function PackPage({ ctx, id }: { ctx: Ctx; id: string }) {
         if (g !== SUPPORTS && !xs.length) return null
         return (
           <div key={g}>
-            <Bar section={g === SUPPORTS ? 'tools' : undefined}>{g}</Bar>
+            {editing
+              ? <div class="bar pack-bar" style={g === SUPPORTS ? `--c:${SECTIONS.tools.color}` : undefined}><input class="bar-input" value={groupName(l, g)} aria-label="Group name"
+                  onChange={(e) => save(renameGroup(l, g, e.currentTarget.value))} /></div>
+              : <Bar section={g === SUPPORTS ? 'tools' : undefined}>{groupName(l, g)}</Bar>}
             <Stripes cols={1} blocks={[[
               ...xs.map(row),
               ...(g === SUPPORTS && !editing && left.length ? [
@@ -124,17 +132,18 @@ export function PackPage({ ctx, id }: { ctx: Ctx; id: string }) {
         )
       })}
       {editing && <button class="plain-delete" onClick={() => { set({ ...r, packing: ls.filter((x) => x.id !== l.id) }, `${l.name} deleted`); back() }}>Delete this list</button>}
-      {adding && <AddPanel title="Add to the list" groups={[...new Set([...groups, ...STARTER_GROUPS])]} onClose={() => setAdding(false)}
-        onAdd={(name, group) => { save({ ...l, items: [...l.items, ...splitList(name).map((n) => ({ id: newId(), name: n, group, amount: '1' as const }))] }); setAdding(false) }} />}
-      {picking && <ToolPicker tools={left} onClose={() => setPicking(false)}
-        onAdd={(ts) => { save(addTools(l, ts)); setPicking(false) }} />}
+      {adding && <AddPanel title="Add to the list" groups={allGroups.map((g) => groupName(l, g))} onClose={() => setAdding(false)}
+        onAdd={(name, label) => { const group = groupFor(l, allGroups, label); save({ ...l, items: [...l.items, ...splitList(name).map((n) => ({ id: newId(), name: n, group, amount: '1' as const }))] }); setAdding(false) }} />}
+      {picking && <ToolPicker tools={left} groups={allGroups} label={(g) => groupName(l, g)} onClose={() => setPicking(false)}
+        onAdd={(ts, g) => { save(addTools(l, ts, g)); setPicking(false) }} />}
     </Page>
   )
 }
 
 /** My Tools by their groups, with checkboxes, to bring on this trip. */
-function ToolPicker({ tools, onAdd, onClose }: { tools: Item[]; onAdd: (ts: Item[]) => void; onClose: () => void }) {
+function ToolPicker({ tools, groups: putIn, label, onAdd, onClose }: { tools: Item[]; groups: string[]; label: (g: string) => string; onAdd: (ts: Item[], group: string) => void; onClose: () => void }) {
   const [on, setOn] = useState<string[]>([])
+  const [into, setInto] = useState(SUPPORTS)
   const groups = [...new Set(tools.map((t) => t.group))]
   const flip = (id: string) => setOn(on.includes(id) ? on.filter((x) => x !== id) : [...on, id])
   return (
@@ -152,7 +161,12 @@ function ToolPicker({ tools, onAdd, onClose }: { tools: Item[]; onAdd: (ts: Item
           </div>
         ))}
       </div>
-      <button class="btn-solid wide" disabled={!on.length} onClick={() => onAdd(tools.filter((t) => on.includes(t.id)))}>
+      <label class="panel-label sub-pick">Put in
+        <span class="row-pick"><select class="quiet-select" value={into} onChange={(e) => setInto(e.currentTarget.value)}>
+          {putIn.map((g) => <option key={g} value={g}>{sentence(label(g))}</option>)}
+        </select></span>
+      </label>
+      <button class="btn-solid wide" disabled={!on.length} onClick={() => onAdd(tools.filter((t) => on.includes(t.id)), into)}>
         {on.length ? `Add ${on.length}` : 'Add'}
       </button>
     </Panel>
