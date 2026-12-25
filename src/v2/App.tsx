@@ -141,7 +141,11 @@ export function App() {
       case 'body': return <BodyPage ctx={ctx} />
       case 'feeling': return <FeelingPage key={screen.core + screen.word} ctx={ctx} core={screen.core} word={screen.word} />
       case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); back() }}>
-        <button class="secondary" onClick={() => { setR(restart(data.redesign)); setStack([{ name: 'home' }]) }}>Show the first-visit steps</button>
+        <section class="backup-steps" aria-labelledby="first-steps">
+          <h2 id="first-steps">First-visit steps</h2>
+          <p class="muted">See the welcome steps again. Nothing you've added is changed or removed.</p>
+          <button class="secondary" onClick={() => { setR(restart(data.redesign)); setStack([{ name: 'home' }]) }}>Show the first-visit steps</button>
+        </section>
       </Backup></div>
     }
   })()
