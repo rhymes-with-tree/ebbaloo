@@ -682,3 +682,9 @@ button.lv { cursor: pointer; }
 .pack-rename { display: block; width: calc(100% - 32px); margin: 0 16px 8px; font-weight: 700; }
 .pack-pick { max-height: 55vh; overflow-y: auto; margin-bottom: 12px; }
 .pack-pick .row.check { gap: 10px; font-size: 18px; }
+
+/* The opening screen: Stellyn's wordmark, as sent, for about a second. Tap skips it. */
+.splash { position: fixed; inset: 0; z-index: 1000; background: #F4F1EA; display: flex; align-items: center; justify-content: center; transition: opacity .4s ease; }
+.splash img { width: min(78vw, 360px); height: auto; }
+.splash.fading { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .splash { transition: none; } }
