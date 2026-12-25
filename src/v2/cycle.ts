@@ -6,7 +6,9 @@
 import { feelWord, type Ev, type Pat, type Redesign } from './data'
 
 export type Flow = 'spotting' | 'light' | 'medium' | 'heavy'
-export const FLOWS: Flow[] = ['spotting', 'light', 'medium', 'heavy']
+/** How heavy a bleeding day was. Spotting is marked on its own and never starts a time (Stellyn, 2026-12-25). */
+export const FLOWS: Flow[] = ['light', 'medium', 'heavy']
+export const spotting = (b?: Bleed) => b?.flow === 'spotting'
 /** One day marked as bleeding, by local date (YYYY-MM-DD). */
 export interface Bleed { day: string; flow?: Flow }
 
@@ -35,7 +37,8 @@ export const bleedOn = (r: Redesign, day: string) => (r.bleed ?? []).find((b) =>
 /** Each time someone bled: first and last day (as day numbers) and how many days were marked. */
 export interface Run { start: number; end: number; days: number }
 export function runs(bleed: Bleed[] = []): Run[] {
-  const ns = [...new Set(bleed.map((b) => dayNum(b.day)))].sort((a, b) => a - b)
+  // Spotting days are shown on the calendar but don't count as bleeding, so they never move when a time starts.
+  const ns = [...new Set(bleed.filter((b) => !spotting(b)).map((b) => dayNum(b.day)))].sort((a, b) => a - b)
   const out: Run[] = []
   for (const n of ns) {
     const last = out[out.length - 1]

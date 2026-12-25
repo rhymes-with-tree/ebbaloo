@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { newEvent } from './data'
 import {
-  AFTER, BEFORE, FLOWS, around, bleedOn, cycleInfo, cyclePat, dayNum, dayOf, numDay, runs, setBleed, thingName, today, when,
+  AFTER, BEFORE, FLOWS, around, bleedOn, spotting, cycleInfo, cyclePat, dayNum, dayOf, numDay, runs, setBleed, thingName, today, when,
   type Around, type Flow, type ThingKey,
 } from './cycle'
 import { openFeel } from './feel'
@@ -32,10 +32,13 @@ export function CycleFoot({ ctx }: { ctx: Ctx }) {
   const { r, set, go } = ctx
   const p = cyclePat(r)
   const day = today()
-  const on = bleedOn(r, day)
+  const mark = bleedOn(r, day)
+  const spot = spotting(mark)
+  const on = mark && !spot ? mark : undefined
   return <>
-    <FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent(p ? { pat: p.id } : {}) })}>Log</FootBtn>
-    <FootBtn solid={!on} onClick={() => set(setBleed(r, day, !on, on?.flow), on ? 'Today unmarked' : undefined)}>{on ? '✓ Bleeding today' : 'Bleeding today'}</FootBtn>
+    <FootBtn tight log onClick={() => go({ name: 'log', isNew: true, ev: newEvent(p ? { pat: p.id } : {}) })}>Log</FootBtn>
+    <FootBtn tight solid={!mark} onClick={() => set(setBleed(r, day, !on), on ? 'Today unmarked' : undefined)}>{on ? '✓ Bleeding today' : 'Bleeding today'}</FootBtn>
+    {!on && <FootBtn tight onClick={() => set(setBleed(r, day, !spot, 'spotting'), spot ? 'Today unmarked' : undefined)}>{spot ? '✓ Spotting' : 'Spotting'}</FootBtn>}
     {on && <select class="foot-flow" aria-label="How heavy" value={on.flow ?? ''} onChange={(e) => set(setBleed(r, day, true, (e.currentTarget.value || undefined) as Flow | undefined))}>
       <option value="">How heavy ▾</option>
       {FLOWS.map((f) => <option key={f} value={f}>{sentence(f)}</option>)}
@@ -144,18 +147,22 @@ export function CycleCalendar({ ctx, month }: { ctx: Ctx; month?: string }) {
           const n = first + i
           const day = numDay(n)
           const b = bleedOn(r, day)
-          const light = b && (b.flow === 'light' || b.flow === 'spotting')
+          const spot = spotting(b)
+          const light = b && b.flow === 'light'
           const due = guess && n >= guess.day && n < guess.day + guess.length
           const future = n > (c?.today ?? dayNum(now))
           return (
-            <button key={day} class={`cy-day${b ? (light ? ' lt' : ' red') : ''}${due && !b ? ' guess' : ''}${day === now ? ' now' : ''}`} disabled={future}
-              aria-label={`${short(n)}${b ? ', bleeding' : ''}${due ? ', likely' : ''}`} aria-pressed={!!b}
-              onClick={() => set(setBleed(r, day, !b), b ? `${short(n)} unmarked` : `${short(n)} marked`)}>
+            <button key={day} class={`cy-day${b ? (spot ? ' spot' : light ? ' lt' : ' red') : ''}${due && !b ? ' guess' : ''}${day === now ? ' now' : ''}`} disabled={future}
+              aria-label={`${short(n)}${b ? (spot ? ', spotting' : ', bleeding') : ''}${due ? ', likely' : ''}`} aria-pressed={!!b}
+              // Each tap goes bleeding, then spotting, then nothing.
+              onClick={() => set(!b ? setBleed(r, day, true) : !spot ? setBleed(r, day, true, 'spotting') : setBleed(r, day, false),
+                !b ? `${short(n)} bleeding` : !spot ? `${short(n)} spotting` : `${short(n)} unmarked`)}>
               {i + 1}{logged.has(n) && <em aria-hidden="true" />}
             </button>
           )
         })}
       </div>
+      <div class="cy-key"><span><i class="red" />Bleeding</span><span><i class="spot" />Spotting</span><span>Tap a day to change it</span></div>
       {guess && <>
         <Bar section="cycle">COMING UP</Bar>
         <div class="plain">

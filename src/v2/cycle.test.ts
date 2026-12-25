@@ -71,3 +71,12 @@ describe('cycle', () => {
     expect(r.bleed).toEqual([])
   })
 })
+
+describe('spotting', () => {
+  it('shows on its own but never starts a time', () => {
+    let r = setBleed(period(), '2026-09-01', true)
+    r = setBleed(r, '2026-09-20', true, 'spotting')
+    r = setBleed(r, '2026-09-29', true)
+    expect(runs(r.bleed).map((x) => numDay(x.start))).toEqual(['2026-09-01', '2026-09-29'])
+  })
+})
