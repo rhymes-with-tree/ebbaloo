@@ -738,3 +738,13 @@ button.lv { cursor: pointer; }
 .pg .pack-edit .edit-group.pack-group { margin-left: auto; }
 .pg .pack-edit .row-name.pack-tool { flex: 1; }
 .pg .pack-bar .bar-input { min-height: 0; }
+/* Subgroups in Edit, like Word Help's words inside words: the subgroup is its own row, its things sit under it after ↳. */
+.row.edit.sub-edit .edit-name { font-weight: 800; color: var(--c) !important; }
+.row.edit.sub-new .edit-name { font-size: 16px; }
+.row.edit.sub-new .bar-link { color: var(--c); background: none; border: 0; font-size: 16px; min-height: 40px; cursor: pointer; }
+.row.edit.sub-new .bar-link:disabled { opacity: .45; }
+/* Edit rows with ↑ ↓ ✕ (Word Help, Scan, Triggers, Symptoms, Tools): slimmer buttons and dropdown so names have room. */
+.row.edit { gap: 4px; }
+.row.edit .x { width: 32px; }
+.row.edit .edit-group { width: 28%; }
+.row.edit.in .edit-group { width: 24%; }

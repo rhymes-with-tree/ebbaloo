@@ -223,6 +223,39 @@ export function renameSubgroup(r: Redesign, kind: Kind, group: string, from: str
   }
 }
 
+/** Puts one group's items back into the list in a new order, in the places they had. */
+function reorderGroup(r: Redesign, kind: Kind, group: string, next: Item[]): Redesign {
+  let i = 0
+  return { ...r, items: r.items.map((x) => (x.kind === kind && x.group === group ? next[i++] : x)) }
+}
+
+/** Moves a whole subgroup, with everything in it, to another group. A subgroup there with the same name joins it. */
+export function moveSubgroup(r: Redesign, kind: Kind, group: string, name: string, to: string): Redesign {
+  if (to === group) return r
+  return { ...r, items: r.items.map((x) => (x.kind === kind && x.group === group && x.subgroup === name ? { ...x, group: to } : x)) }
+}
+
+/** Moves a subgroup up or down past its neighbour, like a word in Word Help. */
+export function shiftSubgroup(r: Redesign, kind: Kind, group: string, name: string, by: -1 | 1): Redesign {
+  const bs = blocks(r.items.filter((x) => x.kind === kind && x.group === group))
+  const i = bs.findIndex((b) => b.subgroup === name), j = i + by
+  if (i < 0 || j < 0 || j >= bs.length || !bs[j].subgroup) return r
+  ;[bs[i], bs[j]] = [bs[j], bs[i]]
+  return reorderGroup(r, kind, group, bs.flatMap((b) => b.items))
+}
+
+/** Moves an item up or down among the others in its stripe. */
+export function shiftItem(r: Redesign, id: string, by: -1 | 1): Redesign {
+  const x = r.items.find((y) => y.id === id)
+  if (!x) return r
+  const bs = blocks(r.items.filter((y) => y.kind === x.kind && y.group === x.group))
+  const b = bs.find((y) => y.items.includes(x))!
+  const i = b.items.indexOf(x), j = i + by
+  if (j < 0 || j >= b.items.length) return r
+  ;[b.items[i], b.items[j]] = [b.items[j], b.items[i]]
+  return reorderGroup(r, x.kind, x.group, bs.flatMap((y) => y.items))
+}
+
 const PAT_FIELD = { trigger: 'triggers', symptom: 'symptoms', tool: 'tools' } as const
 export type LinkKind = keyof typeof PAT_FIELD
 export const patField = (k: LinkKind) => PAT_FIELD[k]
