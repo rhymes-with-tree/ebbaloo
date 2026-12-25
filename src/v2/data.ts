@@ -2,7 +2,7 @@ import type { Data, Effect, Severity, WordCategory } from '../model'
 import { newId } from '../model'
 import type { Opts } from './stims'
 import type { Activity, LifeEntry } from './life'
-import { WHEEL, type FeelingLog, type FeelingNote, type Meal, type Night, type Practice, type Routine, type SenseEntry, type SenseName, type Sensory, type SleepLists, type TimerPrefs, type Values } from './extras'
+import { WHEEL, morningTeeth, type FeelingLog, type FeelingNote, type Meal, type Night, type Practice, type Routine, type SenseEntry, type SenseName, type Sensory, type SleepLists, type TimerPrefs, type Values } from './extras'
 
 /** The four lists that link to patterns: what you notice (Scan), what sets things off, what you feel, what you try. */
 export type Kind = 'scan' | 'trigger' | 'symptom' | 'tool'
@@ -749,7 +749,7 @@ export function addExample(r: Redesign, ex: Example): Redesign {
 /** One-time fixes, in order. */
 const FIXES: [string, (d: Data, r: Redesign) => Redesign][] = [
   ['nohelp', fixNoHelp], ['senses', fixSenses], ['felt', fixFelt], ['examples', (_d, r) => newApp(r)], ['activities', (_d, r) => fixActivities(r)],
-  ['favItems', (d, r) => favTagsToItems(r, d.favorites ?? [])],
+  ['favItems', (d, r) => favTagsToItems(r, d.favorites ?? [])], ['teeth', (_d, r) => (r.routines ? { ...r, routines: morningTeeth(r.routines) } : r)],
 ]
 
 // ---------- single favorites as tools ----------
