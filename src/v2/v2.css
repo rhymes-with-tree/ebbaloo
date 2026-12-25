@@ -660,3 +660,11 @@ button.lv { cursor: pointer; }
 .life-how { border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--c); padding: 0 2px 6px; margin-top: -8px; width: 100%; }
 .life-how::placeholder { color: var(--c); opacity: .5; }
 .life-how:focus { outline: none; border-bottom: 1.5px solid color-mix(in srgb, var(--c) 45%, transparent); }
+
+/* Backup: the first-visit steps sit apart from Restore, so they don't look like they replace anything. */
+.backup-steps { margin-top: 28px; padding-top: 18px; border-top: 2px solid rgba(0,0,0,.08); }
+.backup-steps h2 { margin-bottom: 4px; }
+.backup-steps button { display: block; width: 100%; margin-top: 10px; }
+
+/* Patterns' Add: the first-visit list as a small dropdown under the name box. */
+.pat-from-list { margin-bottom: 8px; color: var(--c, #5E5D62); font-weight: 700; }
