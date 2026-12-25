@@ -21,9 +21,23 @@ export const defaultTimer = (): TimerPrefs => ({
 
 const steps = (xs: [string, number][]) => xs.map(([name, min]) => ({ id: newId(), name, min }))
 export const defaultRoutines = (): Routine[] => [
-  { id: newId(), name: 'Getting ready', steps: steps([['Drink water', 1], ['Meds', 1], ['Wash face', 3], ['Clothes on', 5], ['Shoes and keys', 2]]) },
+  { id: newId(), name: 'Getting ready', steps: steps([['Drink water', 1], ['Meds', 1], ['Wash face', 3], ['Brush teeth', 3], ['Clothes on', 5], ['Shoes and keys', 2]]) },
   { id: newId(), name: 'Wind down', steps: steps([['Lights low', 1], ['Brush teeth', 3], ['Phone on charger', 1], ['Into bed', 5]]) },
 ]
+
+/**
+ * Brushing teeth belongs in the morning as well as the evening (Stellyn, 2026-12-25). An app whose routines were saved
+ * before then gets it once, after Wash face, in a routine still called Getting ready that has no teeth step yet.
+ * Nothing else changes, and if they take it out again it stays out.
+ */
+export function morningTeeth(rs: Routine[] | undefined): Routine[] | undefined {
+  const morning = rs?.find((x) => x.name.trim().toLowerCase() === 'getting ready')
+  if (!rs || !morning || morning.steps.some((s) => /teeth/i.test(s.name))) return rs
+  const at = morning.steps.findIndex((s) => s.name.trim().toLowerCase() === 'wash face')
+  const steps = [...morning.steps]
+  steps.splice(at >= 0 ? at + 1 : steps.length, 0, { id: newId(), name: 'Brush teeth', min: 3 })
+  return rs.map((x) => (x === morning ? { ...x, steps } : x))
+}
 
 export const MEAL_GROUPS = ['NO COOKING', 'MICROWAVE', 'ONE PAN']
 const meals = (group: string, xs: [string, number][]) => xs.map(([name, min]) => ({ id: newId(), name, group, min }))
