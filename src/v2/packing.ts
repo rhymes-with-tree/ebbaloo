@@ -17,7 +17,22 @@ export interface PackItem {
 }
 
 /** A packing list kept for every trip. Ticks stay until Start over. */
-export interface PackList { id: string; name: string; days: number; items: PackItem[] }
+export interface PackList { id: string; name: string; days: number; items: PackItem[]
+  /** Groups the person renamed, by the group's first name. Items keep that first name, so SUPPORTS AND TOOLS stays where tools go. */
+  names?: Record<string, string> }
+
+/** A group's name as shown. */
+export const groupName = (l: PackList, g: string) => l.names?.[g] ?? g
+
+/** Renames a group; a blank name puts the first one back. */
+export const renameGroup = (l: PackList, g: string, to: string): PackList => {
+  const { [g]: _, ...rest } = l.names ?? {}
+  const name = to.trim().toUpperCase()
+  return { ...l, names: name && name !== g ? { ...rest, [g]: name } : rest }
+}
+
+/** The group a name from the Add panel means: one already there (by its shown name), or a new one. */
+export const groupFor = (l: PackList, groups: string[], name: string) => groups.find((g) => groupName(l, g) === name.toUpperCase()) ?? name.toUpperCase()
 
 /** The group a list's supports and tools go in. */
 export const SUPPORTS = 'SUPPORTS AND TOOLS'
@@ -69,8 +84,9 @@ export const toolsLeft = (r: Redesign, l: PackList) => {
 /** An item's name: a tool's follows the tool, and a tool that was deleted keeps the last name. */
 export const nameOf = (r: Redesign, x: PackItem) => (x.tool && r.items.find((t) => t.id === x.tool)?.name) || x.name
 
-export const addTools = (l: PackList, tools: Item[]): PackList => ({
-  ...l, items: [...l.items, ...tools.map((t) => ({ id: newId(), name: t.name, group: SUPPORTS, amount: (/\bdaily\b/i.test(t.name) ? 'day' : '1') as Amount, tool: t.id }))],
+/** Tools onto the list, in SUPPORTS AND TOOLS unless another group is picked. */
+export const addTools = (l: PackList, tools: Item[], group = SUPPORTS): PackList => ({
+  ...l, items: [...l.items, ...tools.map((t) => ({ id: newId(), name: t.name, group, amount: (/\bdaily\b/i.test(t.name) ? 'day' : '1') as Amount, tool: t.id }))],
 })
 
 export const counts = (l: PackList) => ({ packed: l.items.filter((x) => x.packed).length, all: l.items.length })
