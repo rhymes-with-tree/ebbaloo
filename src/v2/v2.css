@@ -247,6 +247,8 @@
 .stones-path { position: absolute; inset: 0; }
 .stones-path line { stroke: color-mix(in srgb, var(--c) 45%, var(--t)); stroke-width: 6; stroke-dasharray: 2 12; stroke-linecap: round; }
 .stone { position: absolute; width: 42%; min-height: 48px; padding: 8px 6px; border-radius: 40px; background: #fff; border: 2.5px solid var(--c); color: var(--c); font-size: 17px; line-height: 1.1; cursor: pointer; transition: all .3s; }
+.stone-open { position: absolute; width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: var(--c); font-size: 28px; line-height: 1; cursor: pointer; }
+.routine-bars .bar { margin-bottom: 10px; }
 .stone.done { background: var(--c); color: #fff; }
 .stone.cur { box-shadow: 0 0 0 5px #F2C46D; }
 
