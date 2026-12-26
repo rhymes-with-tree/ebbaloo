@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultData, type Data } from '../model'
-import { IN_APP, addItem, addPat, blocks, countThisMonth, didntHelp, editItem, emptyRedesign, fixActivities, groupsOf, linkTool, migrate, patsOf, removeItem, removePat, renameSubgroup, setLink, splitList, stripes, subgroupsOf, withRedesign, type Redesign } from './data'
+import { IN_APP, addItem, addPat, blocks, countThisMonth, didntHelp, editItem, emptyRedesign, fixActivities, groupsOf, linkTool, migrate, patsOf, removeItem, removePat, renameSubgroup, moveSubgroup, shiftSubgroup, shiftItem, setLink, splitList, stripes, subgroupsOf, withRedesign, type Redesign } from './data'
 
 describe('migrate', () => {
   it('starts a new person with starter lists and no patterns or events', () => {
@@ -181,6 +181,24 @@ describe('activities and subgroups', () => {
     expect(out.items.find((x) => x.id === 'l')?.group).toBe('WORK')
     expect(out.items.filter((x) => x.kind === 'trigger' && x.name.toLowerCase() === 'driving')).toHaveLength(1)
     expect(out.items.some((x) => x.name === 'Long walk' && x.group === 'ACTIVITIES')).toBe(true)
+  })
+
+  it('subgroups: move a whole one to another group, move it up or down, move things within it', () => {
+    const G = 'LESS NOISE'
+    let [r, ear] = addItem(emptyRedesign(), 'tool', 'Foam earplugs', G, 'Headphones')
+    ;[r] = addItem(r, 'tool', 'Big headphones', G, 'Headphones')
+    ;[r] = addItem(r, 'tool', 'Sit in the car', G, 'Quiet places')
+    expect(subgroupsOf(r, 'tool', G)).toEqual(['Headphones', 'Quiet places'])
+    r = shiftSubgroup(r, 'tool', G, 'Quiet places', -1)
+    expect(subgroupsOf(r, 'tool', G)).toEqual(['Quiet places', 'Headphones'])
+    expect(shiftSubgroup(r, 'tool', G, 'Quiet places', -1)).toBe(r)
+    r = shiftItem(r, ear.id, 1)
+    expect(stripes(r, 'tool', G).at(-1)!.map((x) => x.name)).toEqual(['Big headphones', 'Foam earplugs'])
+    expect(shiftItem(r, ear.id, 1)).toBe(r)
+    r = moveSubgroup(r, 'tool', G, 'Headphones', 'REST')
+    expect(subgroupsOf(r, 'tool', G)).toEqual(['Quiet places'])
+    expect(subgroupsOf(r, 'tool', 'REST')).toEqual(['Headphones'])
+    expect(r.items.find((x) => x.id === ear.id)).toMatchObject({ group: 'REST', subgroup: 'Headphones' })
   })
 
   it('subgroups: add into one, list it as its own named stripe, rename it, take it away', () => {

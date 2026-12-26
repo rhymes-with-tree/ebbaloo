@@ -111,7 +111,7 @@ export function App() {
         return <PatPage key={screen.id} ctx={ctx} id={screen.id} fresh={fresh} />
       }
       case 'tools': return <Tools ctx={ctx} />
-      case 'toolsFor': return <ToolsFor key={screen.pat ?? screen.feel ?? 'all'} ctx={ctx} pat={screen.pat} feel={screen.feel} />
+      case 'toolsFor': return <ToolsFor key={screen.pat ?? screen.feel ?? 'all'} ctx={ctx} pat={screen.pat} feel={screen.feel} edit={screen.edit} />
       case 'events': return <EventLog ctx={ctx} />
       case 'log':
         return <LogScreen key={screen.ev.id} ctx={ctx} start={screen.ev} isNew={screen.isNew}
