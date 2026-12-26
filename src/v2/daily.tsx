@@ -7,6 +7,7 @@ import {
   type Meal, type Night, type Quality, type Routine, type RoutineStep, type SenseEntry, senseLabel, type SleepLists,
 } from './extras'
 import { playSong, shelf, songsOf } from './melodies'
+import { PackingRows } from './packingPage'
 import { ForPats, appThings, type Ctx, type Screen } from './pages'
 import { isPlaying, play, playDeepBrown, stop, type SoundId } from './sound'
 import { SECTIONS } from './theme'
@@ -145,7 +146,7 @@ export function Routines({ ctx }: { ctx: Ctx }) {
               <button class="bar-link" aria-label={`Delete ${rt.name}`} onClick={() => save(rs.filter((x) => x.id !== rt.id), `${rt.name} deleted`)}>✕</button></div>
           : <Bar key={rt.id} onClick={() => go({ name: 'routine', id: rt.id })} right={<span class="bar-link">{rt.steps.length} {rt.steps.length === 1 ? 'step' : 'steps'} ›</span>}>{rt.name.toUpperCase()}</Bar>)}
       </div>
-      {!editing && <div class="pack-link"><Bar onClick={() => go({ name: 'packing' })} right={<span class="bar-link">Open ›</span>}>PACKING LISTS</Bar></div>}
+      {!editing && <PackingRows ctx={ctx} />}
       {adding && <AddPanel title="Add a routine" placeholder="Routine name" onClose={() => setAdding(false)}
         onAdd={(name) => {
           const rt = { id: newId(), name: sentence(name), steps: [] }
