@@ -12,41 +12,66 @@ import { newId } from '../model'
 const sentence = (s: string) => (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bi\b/g, 'I')
 const DAYS = Array.from({ length: 30 }, (_, i) => i + 1)
 
-/** Every packing list, one row each. Add makes a new one from the usual things, a copy, or nothing. */
-export function Packing({ ctx }: { ctx: Ctx }) {
-  const { r, set, go, back } = ctx
+/** A list's row: its name, then how far along (or how many things). */
+function ListRow({ ctx, l }: { ctx: Ctx; l: PackList }) {
+  const c = counts(l)
+  return (
+    <div class="row" key={l.id}>
+      <button class="row-main" onClick={() => ctx.go({ name: 'pack', id: l.id })}>
+        <span class="row-name">{l.name}</span>
+        <span class="row-small">{c.packed ? `${c.packed} of ${c.all} packed` : `${c.all} things`}</span>
+        <span class="row-go" aria-hidden="true">›</span>
+      </button>
+    </div>
+  )
+}
+
+/** New list: a name, and what to start with (the usual things, a copy, or nothing). Opens the new list. */
+function NewList({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+  const { r, set, go } = ctx
   const ls = packsOf(r)
-  const [adding, setAdding] = useState(false)
   const [from, setFrom] = useState('usual')
   return (
-    <Page section="routines" title="Packing" onBack={back} footer={<FootBtn onClick={() => setAdding(true)}>Add</FootBtn>}>
-      <Stripes cols={1} blocks={[ls.map((l) => {
-        const c = counts(l)
-        return (
-          <div class="row" key={l.id}>
-            <button class="row-main" onClick={() => go({ name: 'pack', id: l.id })}>
-              <span class="row-name">{l.name}</span>
-              <span class="row-small">{c.packed ? `${c.packed} of ${c.all} packed` : `${c.all} things`}</span>
-              <span class="row-go" aria-hidden="true">›</span>
-            </button>
-          </div>
-        )
-      })]} />
-      {adding && <AddPanel title="New packing list" placeholder="Trip, Overnight, Hospital bag" onClose={() => setAdding(false)}
-        extra={<label class="panel-label sub-pick">Start with
-          <select class="quiet-select inline" value={from} onChange={(e) => setFrom(e.currentTarget.value)}>
-            <option value="usual">The usual things</option>
-            {ls.map((l) => <option key={l.id} value={l.id}>A copy of {l.name}</option>)}
-            <option value="none">Nothing</option>
-          </select>
-        </label>}
-        onAdd={(name) => {
-          const copy = ls.find((l) => l.id === from)
-          const made = copy ? copyList(copy, name) : from === 'none' ? { id: newId(), name, days: 3, items: [] } : starterList(name)
-          set({ ...r, packing: [...ls, made] })
-          setAdding(false)
-          go({ name: 'pack', id: made.id })
-        }} />}
+    <AddPanel title="New packing list" placeholder="Trip, Overnight, Hospital bag" onClose={onClose}
+      extra={<label class="panel-label sub-pick">Start with
+        <select class="quiet-select inline" value={from} onChange={(e) => setFrom(e.currentTarget.value)}>
+          <option value="usual">The usual things</option>
+          {ls.map((l) => <option key={l.id} value={l.id}>A copy of {l.name}</option>)}
+          <option value="none">Nothing</option>
+        </select>
+      </label>}
+      onAdd={(name) => {
+        const copy = ls.find((l) => l.id === from)
+        const made = copy ? copyList(copy, name) : from === 'none' ? { id: newId(), name, days: 3, items: [] } : starterList(name)
+        set({ ...r, packing: [...ls, made] })
+        onClose()
+        go({ name: 'pack', id: made.id })
+      }} />
+  )
+}
+
+/** On Routines: a PACKING bar with each list right under it (one tap opens it), then + New list. */
+export function PackingRows({ ctx }: { ctx: Ctx }) {
+  const [adding, setAdding] = useState(false)
+  return (
+    <div class="pack-link">
+      <Bar>PACKING</Bar>
+      <Stripes cols={1} blocks={[[
+        ...packsOf(ctx.r).map((l) => <ListRow key={l.id} ctx={ctx} l={l} />),
+        <div class="row" key="+"><button class="row-main" onClick={() => setAdding(true)}><span class="row-name pack-more">+ New list</span></button></div>,
+      ]]} />
+      {adding && <NewList ctx={ctx} onClose={() => setAdding(false)} />}
+    </div>
+  )
+}
+
+/** Every packing list, one row each (kept for anything that still opens it; Routines shows the lists itself). */
+export function Packing({ ctx }: { ctx: Ctx }) {
+  const [adding, setAdding] = useState(false)
+  return (
+    <Page section="routines" title="Packing" onBack={ctx.back} footer={<FootBtn onClick={() => setAdding(true)}>Add</FootBtn>}>
+      <Stripes cols={1} blocks={[packsOf(ctx.r).map((l) => <ListRow key={l.id} ctx={ctx} l={l} />)]} />
+      {adding && <NewList ctx={ctx} onClose={() => setAdding(false)} />}
     </Page>
   )
 }
