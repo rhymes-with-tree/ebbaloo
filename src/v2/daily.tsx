@@ -452,7 +452,7 @@ function LogSleep({ night, onClose, onSave, onDelete }: { night: Partial<Night>;
           {QUALITY.map((q) => <option key={q.value} value={q.value}>{q.label}</option>)}
         </select>
         <textarea class="field note" rows={3} value={note} placeholder="Note" aria-label="Note" onInput={(e) => setNote(e.currentTarget.value)} />
-        <button class="btn-solid wide" style="--c:#58938C" disabled={!some}>Save</button>
+        <button class="btn-solid wide" style="--c:#32827A" disabled={!some}>Save</button>
         {onDelete && <button type="button" class="plain-delete" onClick={onDelete}>Delete</button>}
       </form>
     </Panel>

@@ -21,7 +21,7 @@
   font-weight: 700;
   --ink: color-mix(in srgb, var(--c, #5E5D62) 35%, #1f1f22);
   --stripe: color-mix(in srgb, var(--c, #5E5D62) 17%, var(--t, #fff));
-  --log: #58938C;
+  --log: #32827A;
 }
 :root[data-dim] :is(.pg, .home, .panel, .undo-bar) {
   --ink: color-mix(in srgb, var(--c, #5E5D62) 16%, #f4f3f6);
@@ -611,7 +611,7 @@
 .stripes .row > .row-name { padding-left: 2px; }
 .stripes .row:has(> .sk-dd) { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 8px 0 10px; }
 .sk-in { font-size: 13px; }
-.sk-safety { margin: 6px 16px 4px; background: var(--paper); border: 2px solid #A66A3A; border-radius: 12px; padding: 6px 12px; font-size: 15px; font-weight: 600; color: var(--warn); line-height: 1.25; }
+.sk-safety { margin: 6px 16px 4px; background: var(--paper); border: 2px solid #A8662F; border-radius: 12px; padding: 6px 12px; font-size: 15px; font-weight: 600; color: var(--warn); line-height: 1.25; }
 .sk-form { display: flex; flex-direction: column; gap: 4px; }
 .sk-form .stripes { margin: 0; }
 .sk-label { display: block; font-size: 15px; font-weight: 700; color: var(--ct); margin-top: 6px; }
@@ -805,7 +805,7 @@ button.lv { cursor: pointer; }
 .lock-page .lock-form { width: 100%; max-width: 340px; }
 .lock-form { display: flex; flex-direction: column; gap: 12px; }
 .lock-label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 17px; }
-.lock-go { min-height: 52px; border: 0; border-radius: 14px; background: #58938C; color: #fff; font: inherit; font-weight: 700; font-size: 19px; cursor: pointer; }
+.lock-go { min-height: 52px; border: 0; border-radius: 14px; background: #32827A; color: #fff; font: inherit; font-weight: 700; font-size: 19px; cursor: pointer; }
 .lock-go:disabled { opacity: .6; }
 .lock-err { margin: 0; color: var(--red); font-weight: 600; text-align: center; }
 .lock-link { background: none; border: 0; color: var(--gray); font: inherit; font-weight: 600; font-size: 15px; min-height: 44px; cursor: pointer; }
