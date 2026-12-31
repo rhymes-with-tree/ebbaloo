@@ -1,9 +1,10 @@
 // Offline support: serve from network when possible, fall back to the last cached copy.
 const CACHE = 'tracker-v46'
 self.addEventListener('install', () => self.skipWaiting())
-// A new cache name drops the old copies, so phones load the latest version.
+// A new cache name drops this app's old copies, so phones load the latest version. Only names starting tracker- are
+// this app's: other projects at the same web address keep their offline copies here too.
 self.addEventListener('activate', (e) => e.waitUntil(
-  caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+  caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('tracker-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
 ))
 // The app moved from /symptom-tracker/ to /ebbaloo/ when the repo was renamed. GitHub doesn't forward
 // the old address, so an app still opened from the old home-screen icon gets this page instead of a 404.
@@ -15,6 +16,11 @@ const moved = () => new Response(`<!doctype html><html lang="en"><head><meta cha
 <p><a href="${NEW_HOME}" style="color:#56705f">Open Ebbaloo</a></p>
 <p style="font-weight:400;font-size:17px">Then add it to your home screen from there and restore your backup.</p>
 </body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+/** The last copy kept on the device. A page this app doesn't have a copy of opens as the app itself. */
+const savedCopy = async (req) => {
+  const c = await caches.open(CACHE)
+  return (await c.match(req)) || (req.mode === 'navigate' ? c.match(self.registration.scope) : undefined)
+}
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return
   if (new URL(e.request.url).origin !== location.origin) return
@@ -22,6 +28,9 @@ self.addEventListener('fetch', (e) => {
     fetch(e.request)
       .then((res) => {
         if (res.status === 404 && e.request.mode === 'navigate' && self.registration.scope.includes('/symptom-tracker/')) return moved()
+        // If this address is ever taken down (the app moved, or its code was made private), open the saved copy instead of
+        // the "not found" page. What's logged is still on the device, and this is the way in to save a backup of it.
+        if (res.status === 404) return savedCopy(e.request).then((r) => r || res)
         if (!res.ok) return res
         const copy = res.clone()
         caches.open(CACHE).then((c) => c.put(e.request, copy))
