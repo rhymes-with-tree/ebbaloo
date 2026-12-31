@@ -502,9 +502,12 @@ export const defaultWords = (): WordCategory[] => [
   { id: 'dissociation', name: 'Dissociation', color: 'lime', words: W('Foggy~foggy|Floating~cloud') },
 ]
 
+/** Phrases for when talking is hard, from the review's AAC specialist; Stellyn said yes to all four (2026-12-30). */
+export const QUICK_PHRASES = ["I can hear you, I can't talk right now", 'Yes or no questions please', 'Give me a minute', "That's not what I mean"]
+
 /** Word Help's starting board (2026-12 redesign): Quick, 0 to 10, I need, I feel. */
 export const helpWords = (): WordCategory[] => [
-  { id: 'quick', name: 'Quick', color: 'plum', words: W("Yes|No|I don't know|Wait|Stop|Help") },
+  { id: 'quick', name: 'Quick', color: 'plum', words: W(["Yes|No|I don't know|Wait|Stop|Help", ...QUICK_PHRASES].join('|')) },
   { id: 'numbers', name: '0 to 10', color: 'plum', words: W('0|1|2|3|4|5|6|7|8|9|10') },
   { id: 'need', name: 'I need', color: 'plum', words: W('Quiet|Space|Time|Water|A break|To leave') },
   { id: 'feel', name: 'I feel', color: 'plum', words: W('Overwhelmed|Anxious|Tired|Sad|Angry|OK') },

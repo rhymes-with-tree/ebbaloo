@@ -9,7 +9,7 @@ import {
   EXAMPLE_PATS, addExample, norm, type Example,
   addItem, addPat, byGroup, countThisMonth, didntHelp, dropDraft, editItem, eventsWith, keepDraft, removeEvent, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
   feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, blocks as itemBlocks, subgroupsOf, renameSubgroup, moveSubgroup, shiftSubgroup, shiftItem, symptomsFor, toolsForSymptom, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
-  splitList,
+  poorSleepOffer, splitList,
 } from './data'
 import { routinesOf } from './daily'
 import { SENSE_LABEL, SENSE_NAMES, senseLabel, type SenseEntry, type SenseName, type Sensory } from './extras'
@@ -1087,26 +1087,13 @@ const localInput = (iso: string) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 
-/**
- * A new log made the same day as a poor night on Sleep starts with "Slept poorly" under Triggers, so the two
- * places agree. It shows like anything else picked, and ✕ takes it off.
- */
-function withSleep(r: Redesign, ev: Ev): Ev {
-  const night = r.nights?.[0]
-  const day = new Date(ev.at).toLocaleDateString('en-CA')
-  if (!night || night.quality !== 'poorly' || night.date !== day) return ev
-  const poor = r.items.find((x) => x.kind === 'trigger' && x.name.trim().toLowerCase() === 'slept poorly')
-  if (!poor || ev.triggers.includes(poor.id)) return ev
-  return { ...ev, triggers: [...ev.triggers, poor.id] }
-}
-
 /** One event: which pattern, when, then Scan, Triggers, Symptoms (with severity) and Tools (with how much they helped). */
 export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   ctx: Ctx; start: Ev; isNew: boolean; onSave: (e: Ev) => void; onDelete: (e: Ev) => void
 }) {
   const { r, set, back } = ctx
   // Opening an unfinished log goes on with it; anything changed here is kept as unfinished until Save or Cancel.
-  const [base] = useState(() => { const kept = r.drafts?.find((x) => x.id === start.id); return kept ? { ev: kept, json: '' } : ((ev) => ({ ev, json: JSON.stringify(ev) }))(isNew ? withSleep(r, start) : start) })
+  const [base] = useState(() => { const kept = r.drafts?.find((x) => x.id === start.id); return kept ? { ev: kept, json: '' } : ((ev) => ({ ev, json: JSON.stringify(ev) }))(start) })
   const [e, setE] = useState(base.ev)
   const changed = JSON.stringify(e) !== base.json
   useEffect(() => {
@@ -1124,6 +1111,8 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   )
   const pat = e.pat ? r.pats.find((p) => p.id === e.pat) : undefined
   const name = (id: string) => nameOf(r, id) ?? 'Deleted'
+  // After a poor night, Slept poorly is offered, never ticked: it only counts when the person taps it.
+  const offer = isNew ? poorSleepOffer(r, e) : undefined
   const ids = (k: Kind) => k === 'scan' ? e.scan : k === 'trigger' ? e.triggers : k === 'symptom' ? e.symptoms.map((s) => s.id) : e.tools.map((t) => t.id)
   const toggle = (k: Kind, id: string, on: boolean) => setE((cur) => {
     if (k === 'scan') return { ...cur, scan: on ? [...cur.scan, id] : cur.scan.filter((x) => x !== id) }
@@ -1183,7 +1172,9 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
       </div>
 
       <Bar section="triggers" right={add('trigger')}>TRIGGERS</Bar>
-      <div class="plain">{e.triggers.map((id) => <div class="row log-row" key={id}><Hold text={name(id)} class="row-main"><span class="row-name">{name(id)}</span></Hold>{x('trigger', id)}</div>)}</div>
+      <div class="plain">{e.triggers.map((id) => <div class="row log-row" key={id}><Hold text={name(id)} class="row-main"><span class="row-name">{name(id)}</span></Hold>{x('trigger', id)}</div>)}
+        {offer && <button class="row seen" aria-label={`Add ${offer.name}`} onClick={() => toggle('trigger', offer.id, true)}><span class="row-name">+ {offer.name}</span><span class="row-small">last night</span></button>}
+      </div>
 
       <Bar section="tools" right={add('tool')}>TOOLS</Bar>
       <div class="plain">

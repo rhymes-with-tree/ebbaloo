@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { addItem, backupIsDue, dropDraft, emptyRedesign, keepDraft, newEvent, removeItem, saveEvent, whatsLogged, type Data2 } from './data'
+import { addItem, backupIsDue, dropDraft, emptyRedesign, keepDraft, newEvent, poorSleepOffer, removeItem, saveEvent, whatsLogged, withRedesign, type Data2 } from './data'
 import { nightName, saveNight, timeBox } from './daily'
 import { helpedCount, isMedicine, record, recordText } from './record'
-import { backedUp, defaultData } from '../model'
+import { QUICK_PHRASES, backedUp, defaultData } from '../model'
 
 describe('unfinished logs', () => {
   it('are kept until saved, and saving one takes it off the list', () => {
@@ -72,5 +72,34 @@ describe('a pattern record', () => {
     expect(record(r, 'p', '2026-11-01').rows.length).toBe(1)
     expect(recordText('T', rec, false)).not.toMatch(/secret/)
     expect(recordText('T', rec, true)).toMatch(/Note: secret/)
+  })
+})
+
+describe('Quick phrases', () => {
+  const quick = (d: Data2) => d.words?.find((c) => c.id === 'quick')?.words.map((w) => w.text) ?? []
+  it('are in a new Word Help once', () => {
+    expect(quick(withRedesign(defaultData())).filter((t) => QUICK_PHRASES.includes(t))).toEqual(QUICK_PHRASES)
+  })
+  it('join the end of an existing Quick once, and stay gone if deleted', () => {
+    const d = withRedesign(defaultData())
+    const old: Data2 = { ...d, words: d.words!.map((c) => (c.id === 'quick' ? { ...c, words: [{ id: 'a', text: 'Mine', glyph: '' }, { id: 'b', text: 'give me a minute.', glyph: '' }] } : c)), redesign: { ...d.redesign, fixes: d.redesign.fixes!.filter((x) => x !== 'phrases') } }
+    const now = withRedesign(old)
+    expect(quick(now)).toEqual(['Mine', 'give me a minute.', ...QUICK_PHRASES.filter((t) => t !== 'Give me a minute')])
+    const cut = { ...now, words: now.words!.map((c) => (c.id === 'quick' ? { ...c, words: c.words.slice(0, 1) } : c)) }
+    expect(quick(withRedesign(cut))).toEqual(['Mine'])
+    const none = { ...old, words: old.words!.filter((c) => c.id !== 'quick') }
+    expect(withRedesign(none).words!.some((c) => c.id === 'quick')).toBe(false)
+  })
+})
+
+describe('Slept poorly', () => {
+  it('is offered only after a poor night, and only until it is on the log', () => {
+    const [r0, poor] = addItem(emptyRedesign(), 'trigger', 'Slept poorly', "HOW I'VE BEEN")
+    const r = { ...r0, nights: [{ id: 'n', date: '2026-12-30', quality: 'poorly' as const }] }
+    const e = newEvent({ at: new Date('2026-12-30T12:00:00').toISOString() })
+    expect(poorSleepOffer(r, e)?.id).toBe(poor.id)
+    expect(poorSleepOffer(r, { ...e, triggers: [poor.id] })).toBeUndefined()
+    expect(poorSleepOffer(r, { ...e, at: new Date('2026-12-29T12:00:00').toISOString() })).toBeUndefined()
+    expect(poorSleepOffer({ ...r, nights: [{ id: 'n', date: '2026-12-30', quality: 'ok' }] }, e)).toBeUndefined()
   })
 })
