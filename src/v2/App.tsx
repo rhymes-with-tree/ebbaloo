@@ -13,7 +13,9 @@ import { SOUNDS } from './sound'
 import { TimerPage } from './timerPage'
 import { Meals, RoutinePage, Routines, Sleep } from './daily'
 import { backedUp, type Data } from '../model'
-import { load, save } from '../store'
+import { hasPassword, open, save } from '../store'
+import type { Locked } from '../lock'
+import { LockScreen, PasswordSection } from './lockPage'
 import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
 import { CycleCalendar, CycleChart } from './cyclePages'
 import { EventLog, ForPats, forNames, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
@@ -49,15 +51,28 @@ export function App() {
     </div>
   )
 
+  const [locked, setLocked] = useState<Locked | null>(null)
+  const start = (d: Data) => {
+    let full = withRedesign(d)
+    // A new day brings a new person's next stepping stone.
+    const o = full.redesign.onboard
+    if (o && onVisit(o) !== o) full = { ...full, redesign: { ...full.redesign, onboard: onVisit(o) } }
+    if (full !== d) save(full)
+    setLocked(null)
+    setData(full)
+  }
   useEffect(() => {
-    load().then((d) => {
-      let full = withRedesign(d)
-      // A new day brings a new person's next stepping stone.
-      const o = full.redesign.onboard
-      if (o && onVisit(o) !== o) full = { ...full, redesign: { ...full.redesign, onboard: onVisit(o) } }
-      if (full !== d) save(full)
-      setData(full)
-    })
+    open().then((o) => 'locked' in o ? setLocked(o.locked) : start(o.data))
+  }, [])
+  // With a password on, being away 5 minutes or more locks the app again (it opens fresh, asking for the password).
+  useEffect(() => {
+    let away = 0
+    const on = () => {
+      if (document.hidden) away = Date.now()
+      else if (away && hasPassword() && Date.now() - away >= 5 * 60_000) location.reload()
+    }
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
   }, [])
   useEffect(() => {
     if (!undo) return
@@ -74,6 +89,7 @@ export function App() {
     addEventListener('popstate', onPop)
     return () => removeEventListener('popstate', onPop)
   }, [])
+  if (locked) return <><LockScreen locked={locked} onOpen={start} />{opening}</>
   if (!data) return <><main class="pg" aria-busy="true" />{opening}</>
 
   const update = (d: Data) => { const full = withRedesign(d); setData(full); save(full); setUndo(null) }
@@ -162,6 +178,7 @@ export function App() {
       case 'body': return <BodyPage ctx={ctx} />
       case 'feeling': return <FeelingPage key={screen.core + screen.word} ctx={ctx} core={screen.core} word={screen.word} />
       case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); back() }}>
+        <PasswordSection data={data} />
         <section class="backup-steps" aria-labelledby="first-steps">
           <h2 id="first-steps">First-visit steps</h2>
           <p class="muted">See the welcome steps again. Nothing you've added is changed or removed.</p>
