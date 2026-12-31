@@ -7,6 +7,7 @@ import { routinesOf } from './daily'
 import { ForPats, type Ctx, type Screen } from './pages'
 import { playable } from './playable'
 import { chime, setNoise, toggle, useSound } from './sound'
+import { UrgentPanel } from './urgent'
 import { Bar, BigWord, EmptyStart, FootBtn, Hold, Page, Stripes } from './ui'
 
 // ---------- What each skill is ----------
@@ -144,7 +145,8 @@ function ShowBig({ text, children }: { text: string; children: ComponentChildren
 // ---------- The list ----------
 
 export function SkillsPage({ ctx }: { ctx: Ctx }) {
-  const { go, back } = ctx
+  const { go, back, r, set } = ctx
+  const [urgent, setUrgent] = useState(false)
   return (
     <Page section="skills" onBack={back} footer={<FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>Log</FootBtn>}>
       {SKILL_GROUPS.map((g) => (
@@ -155,8 +157,11 @@ export function SkillsPage({ ctx }: { ctx: Ctx }) {
               <span class="row-name">{s.name}</span><span class="row-small">{s.meaning}</span><span class="row-go" aria-hidden="true">›</span>
             </Hold></div>,
           ])} />
+          {g === 'HARD MOMENT' && <Stripes cols={1} blocks={[[<div class="row" key="u"><Hold text="I need urgent help" class="row-main" onTap={() => setUrgent(true)}>
+            <span class="row-name">Urgent help</span><span class="row-small">911, 988, my person</span><span class="row-go" aria-hidden="true">›</span></Hold></div>]]} />}
         </Fragment>
       ))}
+      {urgent && <UrgentPanel contact={r.contact} onContact={(contact) => set({ ...r, contact })} onClose={() => setUrgent(false)} />}
     </Page>
   )
 }

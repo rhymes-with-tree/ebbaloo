@@ -5,6 +5,7 @@ import { addItem, feelGroup, splitList, groupsOf, stripes, subgroupsOf, type Dat
 import { Wheel } from './inner'
 import { BodyPicker } from './bodyPage'
 import { AddPanel, BigWord, FootBtn, Hold, Page, Panel } from './ui'
+import { UrgentLink } from './urgent'
 import type { Screen } from './pages'
 import { SECTIONS } from './theme'
 import { BOX, Honey, RoundWord, SHADES, deep, tint } from './circles'
@@ -12,26 +13,45 @@ export { honeySlots } from './circles'
 
 const isNum = (w: Word) => /^\d+$/.test(w.text.trim())
 
+/** What the numbers can stand for, picked in the small dropdown over them. */
+const SCALES = ['Pain', 'Too much', 'Energy']
+const SCALE = 'ebbaloo-scale'
+
+/** A number on its own, or with what it's about: "Pain 7 out of 10". */
+export const scaled = (scale: string, n: string, top: string) => (scale ? `${scale}\n${n} out of ${top}` : n)
+
 /** 0 to 10 in one row, shaded from light to dark plum. */
-function NumberRow({ ws }: { ws: Word[] }) {
+function NumberRow({ ws, guest }: { ws: Word[]; guest?: boolean }) {
   const show = useContext(BigWord)
-  return (
+  const [scale, setScale] = useState(() => { const s = guest ? '' : localStorage.getItem(SCALE) ?? ''; return SCALES.includes(s) ? s : '' })
+  const top = String(Math.max(...ws.map((w) => Number(w.text))))
+  return <>
+    <div class="num-scale"><span class="row-pick"><select class="quiet-select" value={scale} aria-label="What the numbers are for"
+      onChange={(e) => { setScale(e.currentTarget.value); if (!guest) localStorage.setItem(SCALE, e.currentTarget.value) }}>
+      <option value="">Just the number</option>
+      {SCALES.map((s) => <option key={s} value={s}>{s}</option>)}
+    </select></span></div>
     <div class="num-row" style={`grid-template-columns:repeat(${ws.length},1fr)`}>
       {ws.map((w, i) => {
         const k = ws.length > 1 ? i / (ws.length - 1) : 1
-        return <Hold key={w.id} text={w.text} class="num" onTap={() => show(w.text)}
-          style={`background:color-mix(in srgb, var(--c) ${Math.round(12 + k * 88)}%, #fff);color:${k > 0.45 ? '#fff' : 'var(--ink)'}`} />
+        const say = scaled(scale, w.text.trim(), top)
+        return <Hold key={w.id} text={say} class="num" onTap={() => show(say)}
+          style={`background:color-mix(in srgb, var(--c) ${Math.round(12 + k * 88)}%, #fff);color:${k > 0.75 ? '#fff' : '#2c211d'}`}>{w.text}</Hold>
       })}
     </div>
-  )
+  </>
 }
 
+/** The last thing typed, so it can be shown again or changed. Gone once the app closes. */
+let typed = ''
+
 /** Type anything and show it filling the screen. */
-function TypePanel({ onClose }: { onClose: () => void }) {
+function TypePanel({ onClose, onKeep }: { onClose: () => void; /** Saves what's typed as one of the words. */ onKeep?: (text: string) => void }) {
   const show = useContext(BigWord)
-  const [text, setText] = useState('')
+  const [text, setText_] = useState(typed)
+  const setText = (t: string) => { typed = t; setText_(t) }
   const box = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { box.current?.focus() }, [])
+  useEffect(() => { box.current?.focus(); box.current?.select() }, [])
   return (
     <Panel title="Type" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { show(text.trim()); onClose() } }}>
@@ -39,6 +59,7 @@ function TypePanel({ onClose }: { onClose: () => void }) {
           onInput={(e) => setText(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (text.trim()) { show(text.trim()); onClose() } } }} />
         <button class="btn-solid wide" disabled={!text.trim()}>Show big</button>
+        {onKeep && <button type="button" class="plain-add type-keep" disabled={!text.trim()} onClick={() => onKeep(text.trim())}>Save as a word</button>}
       </form>
     </Panel>
   )
@@ -78,7 +99,7 @@ export function wordOrder(catIds: string[], catNames: string[], saved?: string[]
 /** The Feelings Wheel among the words: tapping one of its words shows it big, like any other word here. */
 function WordWheel() {
   const show = useContext(BigWord)
-  return <div class="word-wheel"><Wheel onWord={(_, word) => show(phrase('I feel', word))} /></div>
+  return <div class="word-wheel"><Wheel onWord={(_, word) => show(phrase('I feel', word))} say={(word) => phrase('I feel', word)} /></div>
 }
 
 /** The body among the words, the same as the Body page: tap an area, then a word shows big. */
@@ -112,12 +133,12 @@ function WordCircles({ ws, label, path, setPath }: { ws: Word[]; label: string; 
   const at = ws.find((w) => w.id === here)
   const circles = ws.filter((w) => parentOf(w) === here).map((w) => {
     const n = inside(w.id)
-    return { text: w.text, bg: tint('#7A4E68', 24), dots: n,
+    return { text: w.text, bg: tint('#7A4E68', 24), dots: n, say: phrase(label, w.text),
       tap: () => (n ? setPath([...path.slice(0, path.indexOf(here ?? '') + 1), w.id]) : show(phrase(label, w.text))) }
   })
   // Words inside words open like the Feelings Wheel: the open word goes to the corner, its words come out after it.
-  if (at) return <Honey label={at.text} circles={[{ text: at.text, bg: deep('#7A4E68'), dark: true, tap: () => setPath(path.slice(0, path.indexOf(at.id))) }, ...circles]} />
-  return <Honey label={label} circles={circles} />
+  if (at) return <Honey pills label={at.text} circles={[{ text: at.text, bg: deep('#7A4E68'), dark: true, tap: () => setPath(path.slice(0, path.indexOf(at.id))) }, ...circles]} />
+  return <Honey pills label={label} circles={circles} />
 }
 
 /** Several words typed at once, split at semicolons: "Sam; Alex; Jo" is three words. */
@@ -195,7 +216,7 @@ interface Where { open: string | null; setOpen: (id: string) => void; group: str
   /** The words opened on a word tab, outermost first (Home, then Sam). */
   path: string[]; setPath: (p: string[]) => void }
 
-function Doors({ data, order, where }: { data: Data2; order: string[]; where: Where }) {
+function Doors({ data, order, where, guest }: { data: Data2; order: string[]; where: Where; guest?: boolean }) {
   const cats = data.words ?? []
   const feel = feelGroup(cats)?.id
   const ids = tabIds(data, order)
@@ -218,25 +239,27 @@ function Doors({ data, order, where }: { data: Data2; order: string[]; where: Wh
     {open === 'link:tools' && <KindWheel key="g" data={data} kind="tool" group={group} setGroup={setGroup} />}
     {c && <>
       {c.id === feel && <WordWheel />}
-      {nums.length > 0 && <NumberRow ws={nums} />}
+      {nums.length > 0 && <NumberRow ws={nums} guest={guest} />}
       {rest.length > 0 && <WordCircles ws={rest} label={c.name} path={path} setPath={setPath} />}
     </>}
   </>
 }
 
-export function WordHelp({ data, update, undoable, back }: { data: Data2; update: (d: Data2) => void; undoable: (d: Data2, t: string) => void; back: () => void; go: (s: Screen) => void }) {
+export function WordHelp({ data, update, undoable, back, guest }: { data: Data2; update: (d: Data2) => void; undoable: (d: Data2, t: string) => void; back: () => void
+  /** On the lock screen: the starter words only, with nothing of the person's and nothing to change. */
+  guest?: boolean }) {
   const cats = data.words ?? []
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   const [typing, setTyping] = useState(false)
   const [newGroup, setNewGroup] = useState('')
-  const order = wordOrder(cats.map((c) => c.id), cats.map((c) => c.name), data.redesign?.wordOrder)
+  const order = wordOrder(cats.map((c) => c.id), cats.map((c) => c.name), data.redesign?.wordOrder).filter((id) => !guest || (id !== 'link:triggers' && id !== 'link:tools'))
   const ids = tabIds(data, order)
-  const [openRaw, setOpenRaw] = useState<string | null>(() => localStorage.getItem(OPEN))
+  const [openRaw, setOpenRaw] = useState<string | null>(() => (guest ? null : localStorage.getItem(OPEN)))
   const open = openRaw && ids.includes(openRaw) ? openRaw : ids[0] ?? null
   const [group, setGroup] = useState<string | null>(null)
   const [path, setPath] = useState<string[]>([])
-  const where: Where = { open, group, setGroup, path, setPath, setOpen: (id) => { setOpenRaw(id); setGroup(null); setPath([]); localStorage.setItem(OPEN, id) } }
+  const where: Where = { open, group, setGroup, path, setPath, setOpen: (id) => { setOpenRaw(id); setGroup(null); setPath([]); if (!guest) localStorage.setItem(OPEN, id) } }
   // Add starts where you are: on a word tab, that group; on After or Helps, a trigger or tool in the open group.
   const addKind: Kind | null = open === 'link:triggers' ? 'trigger' : open === 'link:tools' ? 'tool' : null
   const openCat = cats.find((c) => c.id === open)
@@ -259,8 +282,9 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
     update(addWordCategory(data, n.charAt(0).toUpperCase() + n.slice(1).toLowerCase()))
     setNewGroup('')
   }
-  const footer = editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
-    : <><FootBtn onClick={() => setTyping(true)}>Type</FootBtn><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={startAdd}>Add</FootBtn></>
+  const [keeping, setKeeping] = useState('')
+  const footer = guest ? <FootBtn onClick={() => setTyping(true)}>Type</FootBtn> : editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
+    : <><FootBtn onClick={() => setTyping(true)}>Type</FootBtn><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => { setKeeping(''); startAdd() }}>Add</FootBtn></>
   // Links next to each other share a row.
   const runs: (string | LinkId[])[] = []
   for (const id of order) {
@@ -270,7 +294,8 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
   }
   return (
     <Page section="words" onBack={back} footer={footer}>
-      {!editing && <Doors data={data} order={order} where={where} />}
+      {!editing && <Doors data={data} order={order} where={where} guest={guest} />}
+      {!editing && !guest && data.redesign && <UrgentLink contact={data.redesign.contact} onContact={(contact) => update({ ...data, redesign: { ...data.redesign!, contact } })} />}
       {editing && runs.map((run) => {
         if (Array.isArray(run)) return null
         const i = order.indexOf(run)
@@ -315,8 +340,8 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
         <input class="bar-input" value={newGroup} placeholder="NEW GROUP" aria-label="New group name" onInput={(e) => setNewGroup(e.currentTarget.value)} />
         <button class="bar-link" disabled={!newGroup.trim()} aria-label="Add group">+ Add</button>
       </form>}
-      {typing && <TypePanel onClose={() => setTyping(false)} />}
-      {adding && addKind && data.redesign && <AddPanel title={addKind === 'trigger' ? 'Add a trigger' : 'Add a tool'} placeholder="Name; another; another"
+      {typing && <TypePanel onClose={() => setTyping(false)} onKeep={guest || !cats.length ? undefined : (t) => { setTyping(false); setKeeping(t); startAdd() }} />}
+      {adding && addKind && !keeping && data.redesign && <AddPanel title={addKind === 'trigger' ? 'Add a trigger' : 'Add a tool'} placeholder="Name; another; another"
         groups={groupsOf(data.redesign, addKind)} group={group ?? undefined} subsOf={(g) => subgroupsOf(data.redesign!, addKind, g)}
         onClose={() => setAdding(false)}
         onAdd={(name, g, sub) => {
@@ -326,7 +351,7 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
           if (!group || group !== g) setGroup(g)
           setAdding(false)
         }} />}
-      {adding && !addKind && <AddPanel title="Add a word" placeholder="Word; another; another" groups={cats.map((c) => c.name.toUpperCase())} group={openCat?.name.toUpperCase()} onClose={() => setAdding(false)}
+      {adding && (!addKind || keeping) && <AddPanel title="Add a word" name={keeping} placeholder="Word; another; another" groups={cats.map((c) => c.name.toUpperCase())} group={openCat?.name.toUpperCase()} onClose={() => setAdding(false)}
         extra={openCat && openCat.words.length > 0 && <label class="panel-label sub-pick">Inside
           <select class="quiet-select inline" value={inside} onChange={(e) => setInside(e.currentTarget.value)}>
             <option value="">Nothing</option>
@@ -342,7 +367,7 @@ export function WordHelp({ data, update, undoable, back }: { data: Data2; update
           }
           // Inside only counts in the group it belongs to.
           if (cat) {
-            for (const t of splitWords(text)) d = addWord(d, cat.id, t, cat.id === openCat?.id ? inside || undefined : undefined)
+            for (const t of keeping && text === keeping ? [text] : splitWords(text)) d = addWord(d, cat.id, t, cat.id === openCat?.id ? inside || undefined : undefined)
             update(d)
           }
           setAdding(false)

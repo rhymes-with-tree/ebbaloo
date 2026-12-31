@@ -218,7 +218,7 @@ function Header({ title, onBack, right }: { title: string; onBack?: () => void; 
 }
 
 /** iPhone Safari can clear a site's data after 7 days without a visit; an app on the Home Screen keeps it. */
-const inIPhoneSafari = () => {
+export const inIPhoneSafari = () => {
   const nav = navigator as Navigator & { standalone?: boolean }
   return /iPhone|iPad|iPod/.test(nav.userAgent) && !nav.standalone && !matchMedia('(display-mode: standalone)').matches
 }
@@ -1534,7 +1534,7 @@ export function Backup({ data, onImport, onBack, onSaved, children }: { data: Da
     <main class="app">
       <Header title="Backup and restore" onBack={onBack} />
       <p class="muted">{data.lastBackup ? `Last backup: ${fmtDate(data.lastBackup)}` : 'Last backup: never'}</p>
-      <button class="primary" onClick={() => { exportFile(data); onSaved() }}>Save a backup file</button>
+      <button class="primary" onClick={() => { exportFile(backedUp(data)); onSaved() }}>Save a backup file</button>
       <label class="secondary filebtn">
         Restore from a backup file
         <input type="file" accept="application/json,.json" onChange={async (ev) => {

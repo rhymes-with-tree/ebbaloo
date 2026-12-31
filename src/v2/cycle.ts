@@ -88,10 +88,56 @@ export interface Around {
   lo: number; hi: number
   /** For each offset from -BEFORE to AFTER: the share of times it came up that day. */
   heat: number[]
+  /**
+   * It lines up with bleeding clearly more than with the rest of the days, over three times or more. Then n, lo and hi are
+   * about those days. Without it, it only came up around then, which things that happen often do by chance.
+   */
+  often: boolean
+}
+
+/** The longest stretch of days that counts as "the same days". */
+const STRETCH = 4
+/** How rare a line-up has to be to count. Set with made-up random logs, so chance passes about 1 time in 20 (see cycle.test.ts). */
+const RARE = 0.003
+
+/** The chance of k or more out of n, when each has chance p. */
+function atLeast(k: number, n: number, p: number): number {
+  let sum = 0, ways = 1
+  for (let i = 0; i <= n; i++) {
+    if (i >= k) sum += ways * p ** i * (1 - p) ** (n - i)
+    ways = (ways * (n - i)) / (i + 1)
+  }
+  return sum
 }
 
 /**
- * What keeps coming around bleeding, earliest first. Only times when the person was already logging count
+ * The stretch of days, counted from day 1, where a thing lines up with bleeding best, if it does. It compares how many of
+ * the times it came up in that stretch with how many would by chance, going by how often it comes up on all other days.
+ */
+function lineUp(on: Set<number>, starts: number[], from: number, to: number): { n: number; lo: number; hi: number } | null {
+  if (starts.length < 3) return null
+  let best: { n: number; lo: number; hi: number; p: number } | null = null
+  for (let w = 1; w <= STRETCH; w++) for (let lo = -BEFORE; lo + w - 1 <= AFTER; lo++) {
+    const hi = lo + w - 1
+    let n = 0, inside = 0
+    for (const s of starts) {
+      let hits = 0
+      for (let o = lo; o <= hi; o++) if (on.has(s + o)) hits++
+      inside += hits
+      if (hits) n++
+    }
+    if (n / starts.length < 0.5 || n < 3) continue
+    const others = to - from + 1 - starts.length * w
+    const day = (on.size - inside + 0.5) / (Math.max(1, others) + 1)
+    const p = atLeast(n, starts.length, 1 - (1 - Math.min(1, day)) ** w)
+    // days where it comes less often than it usually does never win
+    if (!best || p < best.p) best = { n, lo, hi, p }
+  }
+  return best && best.p < RARE ? best : null
+}
+
+/**
+ * What comes up around bleeding: things that line up with it first, earliest first, then things that only came up. Only times when the person was already logging count
  * (bleeding starts at least a week after their first event), and only things that came up in at least two
  * of those times and in at least half of them.
  */
@@ -116,14 +162,18 @@ export function around(r: Redesign, last = 6): Around[] {
     }
   }
   const of = starts.length
+  const to = Math.max(starts[of - 1] + AFTER, ...days.keys())
+  const on = new Map<ThingKey, Set<number>>()
+  for (const [d, keys] of days) if (d <= to) for (const k of keys) on.set(k, (on.get(k) ?? new Set()).add(d))
   const out: Around[] = []
   for (const [key, x] of per) {
     if (x.cycles < 2 || x.cycles / of < 0.5 || !thingName(r, key)) continue
     const offs = [...x.offs].sort((a, b) => a - b)
     const q = (f: number) => offs[Math.min(offs.length - 1, Math.max(0, Math.round((offs.length - 1) * f)))]
-    out.push({ key, n: x.cycles, of, lo: q(0.25), hi: q(0.75), heat: x.heat.map((c) => Math.min(1, c / of)) })
+    const up = lineUp(on.get(key)!, starts, first, to)
+    out.push({ key, n: up?.n ?? x.cycles, of, lo: up?.lo ?? q(0.25), hi: up?.hi ?? q(0.75), often: !!up, heat: x.heat.map((c) => Math.min(1, c / of)) })
   }
-  return out.sort((a, b) => a.lo + a.hi - (b.lo + b.hi) || b.n - a.n)
+  return out.sort((a, b) => Number(b.often) - Number(a.often) || a.lo + a.hi - (b.lo + b.hi) || b.n - a.n)
 }
 
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`

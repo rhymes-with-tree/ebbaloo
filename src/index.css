@@ -12,15 +12,14 @@
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--ink); background: var(--bg);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #272b36; --card: #33363e; --panel: #3c4048; --nav: #6b7064; --on-nav: #fff;
+/* The Dim button on Home turns this on. The phone's own dark mode doesn't, so words never end up light on a light page. */
+:root[data-dim] {
+    --bg: #17171a; --card: #33363e; --panel: #3c4048; --nav: #6b7064; --on-nav: #fff;
     --ink: #f5f9fe; --ink2: #d5d8dc; --muted: #aeb3ba; --brand: #7b926a; --brand-ink: #c3d4b5; --soft: #4a5348; --on-brand: #fff;
     --line: #454a52; --field: #272b36; color-scheme: dark;
     --senses: #806a8c; --senses-soft: #4a4250;
     --favs: #587390; --favs-soft: #3e4652;
     --words: #99695a; --words-soft: #4b403c;
-  }
 }
 * { box-sizing: border-box; }
 body { margin: 0; }

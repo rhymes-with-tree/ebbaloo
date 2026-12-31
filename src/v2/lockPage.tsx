@@ -1,8 +1,21 @@
 import { useState } from 'preact/hooks'
-import type { Data } from '../model'
+import { defaultData, type Data } from '../model'
 import { eraseAll, exportRaw, hasPassword, isPassword, removePassword, saveState, setPassword, tryPassword, type SaveState } from '../store'
+import { withRedesign } from './data'
+import { StimFull } from './stim'
+import type { Opts } from './stims'
+import { useOverlay } from './overlay'
+import { UrgentPanel, lockContact } from './urgent'
+import { WordHelp } from './words'
 
-const MIN = 4
+const MIN = 8
+
+/** Calming stims before the password, starting with Breathe. Nothing saved is read or changed. */
+function LockBreathe({ close }: { close: () => void }) {
+  const [id, setId] = useState('breathe')
+  const [saved, setSaved] = useState<Record<string, Opts>>({})
+  return <StimFull id={id} saved={saved} setOpts={(s, o) => setSaved({ ...saved, [s]: o })} go={setId} close={close} />
+}
 
 /** The screen shown instead of the app while it's locked. */
 export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void; onUnreadable: () => void }) {
@@ -10,6 +23,13 @@ export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [forgot, setForgot] = useState<0 | 1 | 2>(0)
+  // Words, Breathe and Urgent help work without the password, so a hard moment never waits on remembering it.
+  const [open, setOpen] = useState<'words' | 'breathe' | 'urgent' | null>(null)
+  useOverlay(open === 'words' || open === 'breathe', () => setOpen(null))
+  const show = (x: typeof open) => { history.pushState({ moved: true }, ''); setOpen(x) }
+  const [starter] = useState(() => withRedesign(defaultData()))
+  if (open === 'words') return <WordHelp guest data={starter} update={() => {}} undoable={() => {}} back={() => setOpen(null)} />
+  if (open === 'breathe') return <LockBreathe close={() => setOpen(null)} />
   return (
     <main class="lock-page">
       <img class="lock-word" src={`${import.meta.env.BASE_URL}wordmark.svg`} alt="ebbaloo" />
@@ -40,6 +60,12 @@ export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void
           : <button class="lock-danger" onClick={async () => { await eraseAll(); location.reload() }}>Yes, erase everything for good</button>}
         <button class="lock-link" onClick={() => setForgot(0)}>Cancel</button>
       </div>}
+      <div class="lock-help" role="group" aria-label="Without the password">
+        <button style="--c:#7A4E68" onClick={() => show('words')}>Words</button>
+        <button style="--c:#4E7A80" onClick={() => show('breathe')}>Breathe</button>
+        <button style="--c:#5E5D62" onClick={() => show('urgent')}>Urgent help</button>
+      </div>
+      {open === 'urgent' && <div class="lock-urgent"><UrgentPanel contact={lockContact()} onClose={() => setOpen(null)} /></div>}
     </main>
   )
 }

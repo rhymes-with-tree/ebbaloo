@@ -1,6 +1,7 @@
 import { JournalRows } from './journalPages'
 import type { JTag } from './journal'
 import { hasPassword } from '../store'
+import { isDim, setDim } from './dim'
 import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type FavoriteList, type Severity } from '../model'
@@ -62,7 +63,11 @@ export interface Ctx {
   go: (s: Screen) => void
   back: () => void
   /** Lists kept outside the redesign's data that other pages can link to. */
-  app: { favs: FavoriteList[]; sensory: Sensory }
+  app: { favs: FavoriteList[]; sensory: Sensory
+    /** How many things were logged since the last backup, once it's time for one (0 until then). */
+    unsaved?: number
+    /** On an iPhone in Safari, where data can be cleared: whether anything's logged yet, and closing the note. */
+    homeNote?: { logged: boolean; done: () => void } }
 }
 
 /** Opens an item: a tool from elsewhere in the app opens that page, anything else (Sensory's included) its own page. */
@@ -213,6 +218,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
   const { go, r, set } = ctx
   const [editing, setEditing] = useState(false)
   const [reopen, setReopen] = useState<string | null>(null)
+  const [dim, setDimmed] = useState(isDim())
   const own = r.hidden ?? []
   // Parts a new person hasn't reached yet stay off Home (faded while editing) until their stone comes up.
   const coming = notYet(r.onboard)
@@ -251,6 +257,10 @@ export function Home({ ctx }: { ctx: Ctx }) {
       </div>
       {r.onboard && !r.onboard.done && !editing && <Stones ctx={ctx} onOpen={(s) => (s === STONES[r.onboard!.step] ? setReopen(s.id) : go(STONE_PAGE[s.id]))} />}
       {stone && !editing && <StepCard key={stone.id} ctx={{ ...ctx, set: (r2, u) => { setReopen(null); set(r2, u) } }} stone={stone} />}
+      {ctx.app.homeNote && !stone && !editing && <section class="ob-card" style="--c:#5E5D62">
+        <div class="ob-head"><span>Add Ebbaloo to your Home Screen</span><button class="ob-x" aria-label="Not now" onClick={ctx.app.homeNote.done}>✕</button></div>
+        <p class="home-note">Safari can clear what you log after 7 days without a visit. The Home Screen app keeps it. Tap Share, then Add to Home Screen.{ctx.app.homeNote.logged && ' It starts empty there, so save a backup here first and restore it there.'}</p>
+      </section>}
       {group('RIGHT NOW', [
         row([[{ id: 'tools', go: { name: 'tools' } }, 'mid'], [{ id: 'skills', go: { name: 'skills' } }, 'mid']]),
         row([[{ id: 'words', go: { name: 'words' }, two: true }, 'mid'], [{ id: 'stim', go: { name: 'stim' }, two: true }, 'mid'], [{ id: 'timer', go: { name: 'timer' }, two: true }, 'mid']]),
@@ -271,7 +281,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
         {editing
           ? <>{coming.length > 0 && <button class="home-backup" onClick={() => set({ ...r, onboard: { ...r.onboard!, step: STONES.length - 1, done: true } })}>Show all now</button>}
             <button class="home-backup" onClick={() => setEditing(false)}>Done</button></>
-          : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class="home-backup" onClick={() => go({ name: 'backup' })}>Backup</button>{hasPassword() && <button class="home-backup" onClick={() => location.reload()}>Lock</button>}</>}
+          : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class={`home-backup${ctx.app.unsaved ? ' due' : ''}`} onClick={() => go({ name: 'backup' })}>{ctx.app.unsaved ? `Back up · ${ctx.app.unsaved} new` : 'Backup'}</button><button class="home-backup" aria-pressed={dim} onClick={() => { setDim(!dim); setDimmed(!dim) }}>Dim</button>{hasPassword() && <button class="home-backup" onClick={() => location.reload()}>Lock</button>}</>}
       </div>
       <img class="home-name" src={`${import.meta.env.BASE_URL}wordmark-top.svg`} alt="ebbaloo" />
     </main>
@@ -802,7 +812,7 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
 /** "Often 5-7 days before bleeding · 4 of 5 times" on a symptom's, feeling's or pattern's page, when it keeps coming around bleeding. Tap for Period. */
 export function CycleTag({ ctx, thing }: { ctx: Ctx; thing: string }) {
   const p = cyclePat(ctx.r)
-  const a = p && around(ctx.r).find((x) => x.key === thing)
+  const a = p && around(ctx.r).find((x) => x.often && x.key === thing)
   if (!p || !a) return null
   return <div class="cy-tag-wrap"><button class="cy-tag" onClick={() => ctx.go({ name: 'pat', id: p.id })}>{oftenLine(a)}</button></div>
 }

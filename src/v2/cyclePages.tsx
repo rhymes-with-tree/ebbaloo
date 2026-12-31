@@ -56,7 +56,7 @@ export function AroundRows({ ctx }: { ctx: Ctx }) {
         <div class="row" key={a.key}>
           <Hold text={thingName(ctx.r, a.key)} onTap={() => openThing(ctx, a.key)} class="row-main">
             <span class="row-name">{thingName(ctx.r, a.key)}</span>
-            <span class="row-small">{when(a.lo, a.hi)}<br />{a.n} of {a.of} times</span>
+            <span class="row-small">{a.often ? <>{when(a.lo, a.hi)}<br />{a.n} of {a.of} times</> : `Came up ${a.n} of ${a.of} times`}</span>
             <span class="row-go" aria-hidden="true">›</span>
           </Hold>
         </div>
@@ -134,7 +134,7 @@ export function CycleCalendar({ ctx, month }: { ctx: Ctx; month?: string }) {
   const guess = c?.next && c.next.day > c.today ? c.next : null
   const shift = (d: number) => { const t = new Date(Date.UTC(y, m - 1 + d, 1)); setYm(t.toISOString().slice(0, 7)) }
   const title = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
-  const soon = guess ? around(r).filter((a) => a.lo < 0 || a.hi < 0 || guess.day - c!.today <= BEFORE).slice(0, 6) : []
+  const soon = guess ? around(r).filter((a) => a.often).filter((a) => a.lo < 0 || a.hi < 0 || guess.day - c!.today <= BEFORE).slice(0, 6) : []
   const tools = (p?.tools ?? []).map((i) => r.items.find((x) => x.id === i)).filter((x) => !!x)
   return (
     <Page section="cycle" onBack={ctx.back} footer={<CycleFoot ctx={ctx} />}

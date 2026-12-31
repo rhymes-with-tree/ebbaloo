@@ -60,6 +60,8 @@ export interface Ev {
 }
 
 /** The redesigned app keeps its lists here, alongside the older fields (which stay in place, untouched). */
+export interface Contact { name: string; phone: string }
+
 export interface Redesign {
   items: Item[]; pats: Pat[]; events: Ev[]
   /** Daily Life's activities (Showering, Cooking...). Left out until changed: the defaults in life.ts. */
@@ -99,6 +101,8 @@ export interface Redesign {
   drafts?: Ev[]
   /** Names of deleted items that past logs still use, by item id. */
   gone?: Record<string, string>
+  /** Someone to call or text from Urgent help. */
+  contact?: Contact
   /** Journal entries, newest first (see journal.ts). */
   journal?: Entry[]
   /** A new person's first visits, a step at a time. Left out for anyone who started before it existed. */
@@ -550,13 +554,18 @@ export const removeEvent = (r: Redesign, id: string): Redesign => dropDraft({ ..
 
 /** How much has been logged (events, journal entries, nights and bleeding days) and the day of the newest one. */
 export function whatsLogged(d: Data2): { n: number; newest?: string } {
-  const r = d.redesign
-  const at = r ? [...r.events.map((e) => e.at), ...(r.journal ?? []).map((e) => e.at), ...(r.nights ?? []).map((n) => n.date), ...(r.bleed ?? []).map((b) => b.day)]
-    : d.entries.map((e) => e.at)
+  const at = loggedAt(d)
   return { n: at.length, newest: at.reduce<string | undefined>((a, b) => (!a || b > a ? b : a), undefined) }
 }
-/** Time for a backup: 20 or more new things logged since the last one (or ever, with none yet). */
-export const newSinceBackup = (d: Data2) => whatsLogged(d).n - (d.backupEvents ?? 0)
+/** When each thing was logged, on every page that logs. */
+function loggedAt(d: Data2): string[] {
+  const r = d.redesign
+  return r ? [...r.events.map((e) => e.at), ...(r.journal ?? []).map((e) => e.at), ...(r.nights ?? []).map((n) => n.date), ...(r.bleed ?? []).map((b) => b.day)]
+    : d.entries.map((e) => e.at)
+}
+/** How many things happened after the last backup (or ever, with none yet). */
+export const newSinceBackup = (d: Data2) => loggedAt(d).filter((at) => !d.lastBackup || at > d.lastBackup).length
+/** Time for a backup: 20 or more of them. */
 export const backupIsDue = (d: Data2) => newSinceBackup(d) >= 20
 
 export const newEvent = (pre: Partial<Ev> = {}): Ev => ({ id: newId(), at: new Date().toISOString(), scan: [], triggers: [], symptoms: [], tools: [], ...pre })
