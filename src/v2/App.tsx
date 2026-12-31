@@ -16,6 +16,7 @@ import { Meals, RoutinePage, Routines, Sleep, stepsDone } from './daily'
 import { backedUp, type Data } from '../model'
 import { checkDevice, hasPassword, open, retry, save, saveState, watchSaves, type SaveState } from '../store'
 import type { Locked } from '../lock'
+import { CopiesSection } from './copiesPage'
 import { LockScreen, PasswordSection, SaveProblem, Unreadable } from './lockPage'
 import { backupIsDue, newSinceBackup, removeEvent, saveEvent, whatsLogged, withRedesign, type Data2, type Redesign } from './data'
 import { RecordPage } from './recordPage'
@@ -62,7 +63,9 @@ export function App() {
   const [saving, setSaving] = useState<SaveState>(saveState())
   useEffect(() => watchSaves(setSaving), [])
   const start = (d: Data) => {
-    let full = withRedesign(d)
+    let full: Full
+    // Data this version trips over is left alone, with a way back, rather than a blank screen.
+    try { full = withRedesign(d) } catch { setLocked(null); setUnreadable({ error: false }); return }
     // A new day brings a new person's next stepping stone.
     const o = full.redesign.onboard
     if (o && onVisit(o) !== o) full = { ...full, redesign: { ...full.redesign, onboard: onVisit(o) } }
@@ -73,7 +76,7 @@ export function App() {
   useEffect(() => {
     open().then((o) => 'locked' in o ? setLocked(o.locked)
       : 'unreadable' in o ? setUnreadable({ error: o.unreadable instanceof Error || o.unreadable instanceof DOMException })
-      : start(o.data))
+      : start(o.data)).catch(() => setUnreadable({ error: false }))
   }, [])
   // With a password on, being away 5 minutes or more locks the app again (it opens fresh, asking for the password).
   useEffect(() => {
@@ -224,6 +227,7 @@ export function App() {
       case 'body': return <BodyPage ctx={ctx} />
       case 'feeling': return <FeelingPage key={screen.core + screen.word} ctx={ctx} core={screen.core} word={screen.word} />
       case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { undoable(d, 'Backup restored'); back() }}>
+        <CopiesSection />
         <PasswordSection data={data} />
         <section class="backup-steps" aria-labelledby="first-steps">
           <h2 id="first-steps">First-visit steps</h2>

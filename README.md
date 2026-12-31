@@ -24,6 +24,8 @@ There is no server and no account. What you log is stored on the device in the b
 
 **Backup** on the home screen saves or loads a JSON backup file. Without a password, anyone with that file can read it. With a password (also on the Backup page), the data on the device and new backup files are locked with it, and nobody can open them if it's forgotten.
 
+The first time a new version opens on a device, it copies what's saved there, exactly as it is, before anything changes it. The last 5 copies stay in the same browser storage, locked with the password if there is one, and **Backup** lists them to go back to. Going back keeps what was there as a copy too. **Erase everything** erases the copies, and so does clearing the browser's data.
+
 These stay outside the lock, on the device only: the people added to Urgent help (so they show on the lock screen), the Word Help groups ticked to show there (none to start), a timed run's times (no names), Dark mode, sound settings, and which tab was last open.
 
 The font is [Baloo 2](https://github.com/EkType/Baloo2), under the SIL Open Font License (`public/baloo-2-license.txt`).

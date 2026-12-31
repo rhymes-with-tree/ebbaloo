@@ -1,10 +1,11 @@
 import { render } from 'preact'
 import './index.css'
 import { App } from './v2/App'
+import { Catch } from './v2/copiesPage'
 import { startDim } from './v2/dim'
 
 startDim()
-render(<App />, document.getElementById('app')!)
+render(<Catch><App /></Catch>, document.getElementById('app')!)
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`)

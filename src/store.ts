@@ -1,8 +1,13 @@
-import { del, get, update } from 'idb-keyval'
+import { createStore, delMany, get, update } from 'idb-keyval'
 import { defaultData, isData, upgrade, type Data } from './model'
+import { addCopy, copiesOf, sameLock, type Copies, type Copy } from './copies'
 import { isLocked, lockWith, makeKey, openWith, unlock, type Key, type Locked } from './lock'
 
 const KEY = 'symptom-tracker:data'
+/** Copies of what was saved, from before each update (see copies.ts). */
+const COPIES = 'ebbaloo:copies'
+/** This build of the app: the script's own file name, which changes whenever the code does. */
+const BUILD = new URL(import.meta.url).pathname.split('/').pop()!
 /** Small things kept outside the saved data: people and words for the lock screen, and a timed run's place. */
 const OUTSIDE = ['ebbaloo-contact', 'ebbaloo-lock-words', 'ebbaloo-run']
 
@@ -50,12 +55,28 @@ export async function checkDevice() {
   try { if (stampOf(await get(KEY)) !== seen) setState('stale') } catch { /* can't tell; the next save checks again */ }
 }
 
+/**
+ * The first time a new build opens on this device, it copies what's saved exactly as it is, locked or not, before
+ * anything can change it. If the device refuses the copy, the app still opens, and the next opening tries again.
+ */
+async function copyBeforeUpdate(d: unknown, build: string) {
+  try {
+    if (copiesOf(await get(COPIES)).by === build) return
+    await update<Copies>(COPIES, (old) => {
+      const c = copiesOf(old)
+      // another tab may have made it just now
+      return c.by === build ? c : { by: build, list: d === undefined ? c.list : addCopy(c.list, d, 'update', stampOf) }
+    })
+  } catch { /* tried again next time */ }
+}
+
 /** What's on the device: the data, a lock waiting for its password, or something this version can't read. */
-export async function open(): Promise<{ data: Data } | { locked: Locked } | { unreadable: unknown }> {
+export async function open(build = BUILD): Promise<{ data: Data } | { locked: Locked } | { unreadable: unknown }> {
   let d: unknown
   try { d = await get(KEY) } catch (e) { setState('unreadable'); return { unreadable: e } }
+  if (d !== undefined && !isLocked(d) && !isData(d)) { setState('unreadable'); return { unreadable: d } }
+  await copyBeforeUpdate(d, build)
   if (isLocked(d)) { lockedOnDisk = true; return { locked: d } }
-  if (d !== undefined && !isData(d)) { setState('unreadable'); return { unreadable: d } }
   seen = stampOf(d)
   return { data: d === undefined ? defaultData() : upgrade(strip(d as Plain)) }
 }
@@ -72,6 +93,14 @@ export async function tryPassword(password: string): Promise<Data | 'wrong' | 'r
   if (!isData(got.value)) { setState('unreadable'); return 'unreadable' }
   current = got.key
   seen = l.iv
+  // A password added in an older version of the app doesn't know about the copies: lock any that are still open.
+  try {
+    const c = copiesOf(await get(COPIES))
+    if (c.list.some((x) => !isLocked(x.value))) {
+      const list = await sameLock(c.list, got.key, got.key)
+      await update<Copies>(COPIES, (old) => ({ ...copiesOf(old), list }))
+    }
+  } catch { /* tried again next time */ }
   return upgrade(got.value)
 }
 
@@ -82,15 +111,38 @@ export async function load(): Promise<Data> {
   return 'data' in o ? o.data : defaultData()
 }
 
-/** Writes now, only if the device still holds what this tab last saw. Gives false if it didn't save. */
-async function write(d: Data): Promise<boolean> {
+/** For saving two things in one step, so both are saved or neither is. The same place idb-keyval keeps things on its own. */
+const inOneStep = createStore('keyval-store', 'keyval')
+/** Changes what's saved and the copies together. change gives what to save, or null to leave both alone. */
+const changeBoth = (change: (saved: unknown, copies: Copies) => { saved: unknown; copies: Copies } | null) =>
+  inOneStep('readwrite', (s) => new Promise<void>((done, failed) => {
+    const saved = s.get(KEY), copies = s.get(COPIES)
+    copies.onsuccess = () => {
+      try {
+        const next = change(saved.result, copiesOf(copies.result))
+        if (next) { s.put(next.saved, KEY); s.put(next.copies, COPIES) }
+      } catch (e) { failed(e); s.transaction.abort() }
+    }
+    s.transaction.oncomplete = () => done()
+    s.transaction.onabort = s.transaction.onerror = () => failed(s.transaction.error)
+  }))
+
+/**
+ * Writes now, only if the device still holds what this tab last saw. Gives false if it didn't save. copies: the copies
+ * too, when the password changes, so none is left open or behind an old password.
+ */
+async function write(d: Data, copies?: Copy[]): Promise<boolean> {
   if (seen === null || state === 'stale' || state === 'unreadable') return false
   if (lockedOnDisk && !current) return false
   try {
     const value: Locked | Plain = current ? await lockWith(current, d) : { ...d, ebbalooStamp: newStamp() }
     let clash = false
     const before = seen
-    await update(KEY, (old) => {
+    if (copies) await changeBoth((old, c) => {
+      if (stampOf(old) !== before) { clash = true; return null }
+      return { saved: value, copies: { ...c, list: copies } }
+    })
+    else await update(KEY, (old) => {
       if (stampOf(old) !== before) { clash = true; return old }
       return value
     })
@@ -127,17 +179,23 @@ export function save(d: Data): Promise<boolean> {
 /** Tries the last save again, after it failed. */
 export const retry = () => wanted ? save(wanted) : Promise.resolve(true)
 
-/** Turns the lock on, or changes the password: everything is saved again under the new one. False if nothing changed. */
-export async function setPassword(d: Data, password: string) {
-  const key = await makeKey(password)
+/** Saves everything again, the copies too, under another key (or none). False if nothing changed. */
+async function changeLock(d: Data, key: Key | null) {
   await writing
   const was = { current, lockedOnDisk }
+  let list: Copy[]
+  try { list = await sameLock(copiesOf(await get(COPIES)).list, current, key) } catch { setState('failed'); return false }
   current = key
-  lockedOnDisk = true
-  const ok = await save(d)
+  lockedOnDisk = !!key
+  wanted = d
+  writing = writing.then(() => write(d, list))
+  const ok = await writing
   if (!ok) ({ current, lockedOnDisk } = was)
   return ok
 }
+
+/** Turns the lock on, or changes the password: everything is saved again under the new one. False if nothing changed. */
+export const setPassword = async (d: Data, password: string) => changeLock(d, await makeKey(password))
 
 /** Checks a password against what's saved on the device. */
 export async function isPassword(password: string) {
@@ -146,22 +204,48 @@ export async function isPassword(password: string) {
 }
 
 /** Turns the lock off: the data is saved plainly again. False if nothing changed. */
-export async function removePassword(d: Data) {
-  await writing
-  const was = { current, lockedOnDisk }
-  current = null
-  lockedOnDisk = false
-  const ok = await save(d)
-  if (!ok) ({ current, lockedOnDisk } = was)
-  return ok
+export const removePassword = (d: Data) => changeLock(d, null)
+
+/** Which password something is behind, or open. */
+const lockOf = (v: unknown) => (isLocked(v) ? v.salt : 'open')
+
+/** The copies that can be gone back to, newest first: ones behind the same password as what's saved. data is what's in one, or null when it can't be read just now (locked, say). */
+export async function listCopies(): Promise<{ id: string; at: string; why: Copy['why']; data: Data | null }[]> {
+  const saved = await get(KEY)
+  const { list } = copiesOf(await get(COPIES))
+  return Promise.all(list.filter((x) => saved === undefined || lockOf(x.value) === lockOf(saved)).map(async ({ id, at, why, value }) => {
+    const v = isLocked(value) ? current && (await openWith(value, current))?.value : value
+    return { id, at, why, data: isData(v) ? v : null }
+  }))
 }
 
-/** For a forgotten password or data that can't be read: removes everything saved so the app can start fresh. */
+/**
+ * Puts a copy back as what's saved, exactly as it was, and keeps what was there as a copy too, in one step. The page has
+ * to reload after: this tab saves nothing more. False if nothing changed.
+ */
+export async function goBackTo(id: string): Promise<boolean> {
+  await writing
+  try {
+    let went = false, stamp = ''
+    await changeBoth((saved, c) => {
+      const copy = c.list.find((x) => x.id === id)
+      // the password stays the one the person knows: never swaps in something open to anyone, or behind an older password
+      if (!copy || (saved !== undefined && lockOf(copy.value) !== lockOf(saved))) return null
+      went = true
+      stamp = stampOf(copy.value)
+      return { saved: copy.value, copies: { ...c, list: saved === undefined ? c.list : addCopy(c.list, saved, 'back', stampOf) } }
+    })
+    if (went) { seen = null; channel?.postMessage(stamp) }
+    return went
+  } catch { return false }
+}
+
+/** For a forgotten password or data that can't be read: removes everything saved, the copies too, so the app can start fresh. */
 export async function eraseAll() {
   await writing
   current = null
   lockedOnDisk = false
-  await del(KEY)
+  await delMany([KEY, COPIES])
   for (const k of OUTSIDE) try { localStorage.removeItem(k) } catch { /* nothing kept there */ }
 }
 

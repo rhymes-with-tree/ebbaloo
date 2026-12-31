@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { defaultData, type Data } from '../model'
 import { eraseAll, exportRaw, hasPassword, isPassword, removePassword, saveState, setPassword, tryPassword, type SaveState } from '../store'
+import { CopyList } from './copiesPage'
 import { withRedesign } from './data'
 import { StimFull } from './stim'
 import type { Opts } from './stims'
@@ -162,20 +163,26 @@ export function SaveProblem({ state, onRetry }: { state: SaveState; onRetry: () 
   )
 }
 
-/** Shown instead of the app when what's saved can't be read: it's never saved over, unless the person erases it. */
-export function Unreadable({ error }: { error: boolean }) {
+/**
+ * Shown instead of the app when what's saved can't be read (it's never saved over, unless the person erases it or goes
+ * back to a copy), or, with crash, when a page broke.
+ */
+export function Unreadable({ error, crash }: { error?: boolean; crash?: boolean }) {
   const [erase, setErase] = useState<0 | 1>(0)
   const [copied, setCopied] = useState(false)
   return (
     <main class="lock-page">
       <img class="lock-word" src={`${import.meta.env.BASE_URL}wordmark.svg`} alt="ebbaloo" />
       <div class="lock-forgot">
-        {error
+        {crash
+          ? <p>Something in Ebbaloo stopped working. Try again first. If it keeps happening, you can save a copy of what's here to a file.</p>
+          : error
           ? <p>Ebbaloo couldn't read what's saved on this device. Nothing has been changed or removed.</p>
           : <p>What's saved on this device can't be opened by this version of Ebbaloo. It may be from a newer version, or damaged. Nothing has been changed or removed.</p>}
         <button class="lock-go" onClick={() => location.reload()}>Try again</button>
         {!error && <button class="secondary" onClick={() => exportRaw().then(() => setCopied(true))}>{copied ? 'Copy saved' : 'Save a copy to a file'}</button>}
-        {erase === 0
+        {!error && <CopyList><p>Or go back to a copy on this device:</p></CopyList>}
+        {crash ? null : erase === 0
           ? <button class="lock-link" onClick={() => setErase(1)}>Erase it and start fresh</button>
           : <><p>This removes everything saved here for good. Then, if you have a backup file, restore it from Backup.</p>
             <EraseForGood />

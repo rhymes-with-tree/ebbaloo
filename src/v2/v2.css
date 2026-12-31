@@ -703,6 +703,12 @@ button.lv { cursor: pointer; }
 .backup-steps { margin-top: 28px; padding-top: 18px; border-top: 2px solid rgba(0,0,0,.08); }
 .backup-steps h2 { margin-bottom: 4px; }
 .backup-steps button { display: block; width: 100%; margin-top: 10px; }
+.copy-list button small { display: block; font-weight: 500; font-size: 15px; }
+.copy-list > div > button { width: 100%; }
+.copy-list .lock-row button { flex: 1; margin-top: 0; }
+.copy-sure { padding: 10px 4px 14px; }
+.copy-sure p { margin: 0 0 10px; line-height: 1.4; }
+.lock-forgot .copy-list { display: flex; flex-direction: column; gap: 10px; }
 
 /* Patterns' Add: the first-visit list as a small dropdown under the name box. */
 .pat-from-list { margin-bottom: 8px; color: var(--ct, #5E5D62); font-weight: 700; }
