@@ -786,3 +786,7 @@ button.lv { cursor: pointer; }
 .lock-warn { margin: 0; font-weight: 600; color: #9a3b3b; }
 .lock-row { display: flex; gap: 10px; }
 .backup-steps .lock-row button { flex: 1; }
+/* A save that didn't happen: stays until it's fixed, and its words wrap instead of being cut off. */
+.undo-bar.save-problem { background: #8a3a32; width: max-content; }
+.undo-bar.save-problem > span { white-space: normal; font-size: 16px; line-height: 1.3; }
+.undo-bar.save-problem button { flex: none; }
