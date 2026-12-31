@@ -1,12 +1,13 @@
 import { useState } from 'preact/hooks'
 import { defaultData, type Data } from '../model'
 import { eraseAll, exportRaw, hasPassword, isPassword, removePassword, saveState, setPassword, tryPassword, type SaveState } from '../store'
+import { CopyList } from './copiesPage'
 import { withRedesign } from './data'
 import { StimFull } from './stim'
 import type { Opts } from './stims'
 import { useOverlay } from './overlay'
-import { UrgentPanel, lockContact } from './urgent'
-import { WordHelp } from './words'
+import { UrgentPanel, lockContacts } from './urgent'
+import { WordHelp, lockWords, wordsOnLock } from './words'
 
 const MIN = 8
 
@@ -15,6 +16,20 @@ function LockBreathe({ close }: { close: () => void }) {
   const [id, setId] = useState('breathe')
   const [saved, setSaved] = useState<Record<string, Opts>>({})
   return <StimFull id={id} saved={saved} setOpts={(s, o) => setSaved({ ...saved, [s]: o })} go={setId} close={close} />
+}
+
+/** The last step before erasing: the word erase has to be typed, so no tap (or curious child) can do it by accident. */
+export const eraseTyped = (t: string) => t.trim().toLowerCase() === 'erase'
+function EraseForGood() {
+  const [t, setT] = useState('')
+  return (
+    <form class="lock-form" onSubmit={async (e) => { e.preventDefault(); if (!eraseTyped(t)) return; await eraseAll(); location.reload() }}>
+      <label class="lock-label">Type erase to erase everything for good
+        <input class="field" value={t} autoComplete="off" autoCapitalize="none" autoFocus onInput={(e) => setT(e.currentTarget.value)} />
+      </label>
+      <button class="lock-danger" disabled={!eraseTyped(t)}>Yes, erase everything for good</button>
+    </form>
+  )
 }
 
 /** The screen shown instead of the app while it's locked. */
@@ -27,7 +42,8 @@ export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void
   const [open, setOpen] = useState<'words' | 'breathe' | 'urgent' | null>(null)
   useOverlay(open === 'words' || open === 'breathe', () => setOpen(null))
   const show = (x: typeof open) => { history.pushState({ moved: true }, ''); setOpen(x) }
-  const [starter] = useState(() => withRedesign(defaultData()))
+  // The starter words, and any groups of their own they chose to show here.
+  const [starter] = useState(() => wordsOnLock(withRedesign(defaultData()), lockWords()))
   if (open === 'words') return <WordHelp guest data={starter} update={() => {}} undoable={() => {}} back={() => setOpen(null)} />
   if (open === 'breathe') return <LockBreathe close={() => setOpen(null)} />
   return (
@@ -57,7 +73,7 @@ export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void
         <p>You can erase everything and start over. Then, if you have a backup file, restore it from Backup.</p>
         {forgot === 1
           ? <button class="lock-danger" onClick={() => setForgot(2)}>Erase everything</button>
-          : <button class="lock-danger" onClick={async () => { await eraseAll(); location.reload() }}>Yes, erase everything for good</button>}
+          : <EraseForGood />}
         <button class="lock-link" onClick={() => setForgot(0)}>Cancel</button>
       </div>}
       <div class="lock-help" role="group" aria-label="Without the password">
@@ -65,7 +81,7 @@ export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void
         <button style="--c:#4E7A80" onClick={() => show('breathe')}>Breathe</button>
         <button style="--c:#5E5D62" onClick={() => show('urgent')}>Urgent help</button>
       </div>
-      {open === 'urgent' && <div class="lock-urgent"><UrgentPanel contact={lockContact()} onClose={() => setOpen(null)} /></div>}
+      {open === 'urgent' && <div class="lock-urgent"><UrgentPanel people={lockContacts()} onClose={() => setOpen(null)} /></div>}
     </main>
   )
 }
@@ -147,23 +163,29 @@ export function SaveProblem({ state, onRetry }: { state: SaveState; onRetry: () 
   )
 }
 
-/** Shown instead of the app when what's saved can't be read: it's never saved over, unless the person erases it. */
-export function Unreadable({ error }: { error: boolean }) {
+/**
+ * Shown instead of the app when what's saved can't be read (it's never saved over, unless the person erases it or goes
+ * back to a copy), or, with crash, when a page broke.
+ */
+export function Unreadable({ error, crash }: { error?: boolean; crash?: boolean }) {
   const [erase, setErase] = useState<0 | 1>(0)
   const [copied, setCopied] = useState(false)
   return (
     <main class="lock-page">
       <img class="lock-word" src={`${import.meta.env.BASE_URL}wordmark.svg`} alt="ebbaloo" />
       <div class="lock-forgot">
-        {error
+        {crash
+          ? <p>Something in Ebbaloo stopped working. Try again first. If it keeps happening, you can save a copy of what's here to a file.</p>
+          : error
           ? <p>Ebbaloo couldn't read what's saved on this device. Nothing has been changed or removed.</p>
           : <p>What's saved on this device can't be opened by this version of Ebbaloo. It may be from a newer version, or damaged. Nothing has been changed or removed.</p>}
         <button class="lock-go" onClick={() => location.reload()}>Try again</button>
         {!error && <button class="secondary" onClick={() => exportRaw().then(() => setCopied(true))}>{copied ? 'Copy saved' : 'Save a copy to a file'}</button>}
-        {erase === 0
+        {!error && <CopyList><p>Or go back to a copy on this device:</p></CopyList>}
+        {crash ? null : erase === 0
           ? <button class="lock-link" onClick={() => setErase(1)}>Erase it and start fresh</button>
           : <><p>This removes everything saved here for good. Then, if you have a backup file, restore it from Backup.</p>
-            <button class="lock-danger" onClick={async () => { await eraseAll(); location.reload() }}>Yes, erase everything for good</button>
+            <EraseForGood />
             <button class="lock-link" onClick={() => setErase(0)}>Cancel</button></>}
       </div>
     </main>

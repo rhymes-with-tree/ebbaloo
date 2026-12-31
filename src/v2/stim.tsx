@@ -66,9 +66,9 @@ export function StimHome({ saved, open, openSound, back }: { saved?: Record<stri
     <Page section="stim" onBack={back}>
       <div class="stim-tiles first">
         {STIMS.map((s) => (
-          <button key={s.id} class="stim-tile" onClick={() => open(s.id)} aria-label={s.name}>
+          <button key={s.id} class="stim-tile" onClick={() => open(s.id)} aria-label={s.id === 'drops' ? `${s.name}, plays out loud` : s.name}>
             <StimCanvas stim={s} opts={optsFor(saved, s)} tile />
-            <span>{s.name}</span>
+            <span>{s.id === 'drops' ? '♪ ' : ''}{s.name}</span>
           </button>
         ))}
       </div>
@@ -120,6 +120,7 @@ export function StimFull({ id, saved, setOpts, go, close, extra, tagSong, tagWor
       } : undefined}>
       <StimCanvas key={stim.id} stim={stim} opts={opts} onLabel={setLabel} runnerRef={running} />
       {stim.id === 'breathe' && <div class="stim-label" style={`color:${opts.fg}`}>{label}</div>}
+      {stim.id === 'drops' && <div class="stim-loud">♪ Plays out loud</div>}
       <div class="stim-snd"><SoundButton dark /></div>
       <button class="stim-close" onClick={close} aria-label="Back to Soothe and Play">✕</button>
       <div class="stim-nav">

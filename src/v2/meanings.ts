@@ -1,5 +1,5 @@
 import { WHEEL } from './extras'
-import { feelKey, feltLog, type Redesign } from './data'
+import { feelKey, feelNamed, feelWord, feltLog, type Redesign } from './data'
 
 /** What each word on the Feelings Wheel means, in a few plain words. */
 export const MEANING: Record<string, string> = {
@@ -62,6 +62,32 @@ export const MEANING: Record<string, string> = {
   Meh: 'Not interested, not impressed', Disdainful: 'Thinking something isn\'t worth respect', Loathing: 'Hating something intensely',
   Hesitant: 'Not sure I want to do it', Avoidant: 'Staying away so I don\'t have to deal with it', Horrified: 'Filled with shock and disgust',
 }
+
+/** What someone picks when there's a feeling but no word for it yet. It isn't on the wheel. */
+export const CANT_TELL = feelKey('Not sure', "Can't tell yet")
+/** "I feel tense", or for Can't tell yet, a sentence that makes sense. */
+export const iFeel = (key: string) => (key === CANT_TELL ? "I can't tell what I feel yet" : `I feel ${feelWord(key).toLowerCase()}`)
+
+/**
+ * Wheel words that often go with what's noticed in Scan, to start from when nothing's been picked. They're offered, never
+ * filled in: only the person knows.
+ */
+const OFTEN: Record<string, string[]> = {
+  breathing: ['Anxious', 'Nervous', 'Relaxed'], heartbeat: ['Nervous', 'Anxious', 'Thrilled', 'Frustrated'],
+  'need to move': ['Jittery', 'Frustrated', 'Playful'], 'need to be still': ['Overloaded', 'Tired', 'Quiet'], 'need to curl up': ['Unsafe', 'Overwhelmed', 'Hurt'],
+  'muscle tension': ['Tense', 'Worried', 'Frustrated'], pain: ['Drained', 'Irritated', 'Worried'], pressure: ['Tense', 'Overwhelmed', 'Frustrated'],
+  clothing: ['Irritated', 'Bugged', 'Overloaded'], 'furniture texture': ['Irritated', 'Icky', 'Comfy'],
+  hungry: ['Grumpy', 'Irritated', 'Drained'], thirsty: ['Irritated', 'Tired'], bathroom: ['Uneasy', 'Nervous', 'Tense'],
+  sleepy: ['Tired', 'Relaxed', 'Grumpy'], fatigued: ['Tired', 'Drained', 'Low'],
+  numb: ['Empty', 'Stunned', 'Overwhelmed'], itchy: ['Irritated', 'Jittery'], buzzy: ['Jittery', 'Anxious', 'Giddy'], tingling: ['Nervous', 'Jittery', 'Thrilled'],
+  hot: ['Irritated', 'Tired', 'Bothered'], humid: ['Irritated', 'Tired'], cold: ['Tense', 'Uneasy'], 'dry air': ['Bothered', 'Tired'],
+  loud: ['Overloaded', 'Irritated', 'Jumpy'], 'background noise': ['Distracted', 'Irritated', 'Overloaded'],
+  'too bright': ['Overloaded', 'Irritated', 'Tired'], 'too dim': ['Tired', 'Uneasy'], 'visual clutter': ['Distracted', 'Overwhelmed'],
+  odors: ['Grossed out', 'Irritated', 'Queasy'], crowded: ['Overwhelmed', 'Tense', 'Unsafe'],
+}
+const ANY = ['Tense', 'Tired', 'Worried', 'Overloaded']
+/** The words to offer for something in Scan, as feeling keys. */
+export const mightBe = (name: string): string[] => (OFTEN[name.trim().toLowerCase()] ?? ANY).map(feelNamed).filter((k): k is string => !!k)
 
 /**
  * A word to learn: one that hasn't been logged, given notes or already come up on a spin. Once every word has come up,

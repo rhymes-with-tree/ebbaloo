@@ -21,7 +21,7 @@ export const onFirstVisit = (o?: Onboard) => !!o && !o.done && !o.day
 
 /** The Home tiles a new person hasn't reached yet. Nothing is hidden once the steps are done. */
 export function notYet(o?: Onboard): SectionId[] {
-  if (!o || o.done) return []
+  if (!o || o.done || o.again) return []
   return STONES.slice(o.step + 1).flatMap((s) => s.sections)
 }
 
@@ -39,7 +39,8 @@ export function next(o: Onboard): Onboard {
 
 /** The first-visit answers: A little at a time starts the stones today; Everything now ends the steps. */
 export function started(o: Onboard, allNow: boolean, day = today()): Onboard {
-  return allNow ? { ...o, day, step: STONES.length - 1, done: true } : { ...o, day, step: 0 }
+  const { was: _, ...rest } = o
+  return allNow ? { ...rest, day, step: STONES.length - 1, done: true } : { ...rest, day, step: 0 }
 }
 
 /** The question today's stone still has to ask, if any. */
@@ -52,4 +53,12 @@ export function question(o?: Onboard): Stone | null {
 export const asked = (r: Redesign, id: string): Redesign => r.onboard ? { ...r, onboard: { ...r.onboard, asked: [...(r.onboard.asked ?? []), id] } } : r
 
 /** Starts the steps over for someone who already uses the app, without touching anything they've made. */
-export const restart = (r: Redesign): Redesign => ({ ...r, onboard: { step: 0, day: '' } })
+export const restart = (r: Redesign): Redesign => ({
+  ...r, onboard: { step: 0, day: '', again: true, ...(r.onboard ? { was: r.onboard } : {}) },
+})
+
+/** Leaves the steps opened from Backup, with everything as it was. */
+export function stopAgain(r: Redesign): Redesign {
+  const { onboard, ...rest } = r
+  return onboard?.was ? { ...rest, onboard: onboard.was } : rest
+}

@@ -4,6 +4,7 @@ import {
   SOUNDS, getSettings, heartState, isPlaying, nameOf, noiseName, resetSound, setBeats, setHeart, setNoise, setVolume, stopAll, toggle, useSound, volOf, type SoundId,
 } from './sound'
 import { Bar, Page, Panel, Stripes } from './ui'
+import { setDim, useDim } from './dim'
 import { loop } from './drops'
 import { playSong, shelf, songsOf } from './melodies'
 
@@ -47,6 +48,8 @@ function NoiseColor() {
 export function SoundPanel({ onClose }: { onClose: () => void }) {
   const { playing } = useSound()
   const [more, setMore] = useState<SoundId | null>(null)
+  // Dark mode is here too, since the bird is on every page and Home may be far away on a bad day.
+  const dark = useDim()
   return (
     <Panel title="Sounds" onClose={onClose}>
       <div class="snd-list" style="--c:#4E7A80">
@@ -64,6 +67,7 @@ export function SoundPanel({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       {playing.length > 0 && <button class="btn-solid wide" style="--c:#4E7A80;margin-top:10px" onClick={stopAll}>Stop all</button>}
+      <label class="row check dark-row"><input type="checkbox" checked={dark} onChange={() => setDim(!dark)} /><span class="row-name">Dark mode</span></label>
     </Panel>
   )
 }

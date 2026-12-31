@@ -7,7 +7,7 @@ import { routinesOf } from './daily'
 import { ForPats, type Ctx, type Screen } from './pages'
 import { playable } from './playable'
 import { chime, setNoise, toggle, useSound } from './sound'
-import { UrgentPanel } from './urgent'
+import { UrgentPanel, peopleOf, setPeople } from './urgent'
 import { Bar, BigWord, EmptyStart, FootBtn, Hold, Page, Stripes } from './ui'
 
 // ---------- What each skill is ----------
@@ -23,7 +23,7 @@ export const SKILL_GROUPS = ['HARD MOMENT', 'BIG FEELING', 'PEOPLE', 'THOUGHTS']
 export const SKILLS: Skill[] = [
   { id: 'stop', name: 'STOP', meaning: 'pause first', group: 'HARD MOMENT', min: 1,
     why: 'A pause gives an urge time to drop before you act on it.',
-    how: ['Stop: freeze for 5 seconds', 'Take a step back: breathe out slowly 3 times', 'Observe: notice what is around you and in your body', 'Proceed: pick what to do next'] },
+    how: ['Stop: pause for 5 seconds. Your body can move if it needs to', 'Take a step back: breathe out slowly 3 times', 'Observe: notice what is around you and in your body', 'Proceed: pick what to do next'] },
   { id: 'tipp', name: 'TIPP', meaning: 'calm my body fast', group: 'HARD MOMENT', min: 2,
     why: 'Changing your body changes how strong the feeling is, fast.',
     how: ['Cool down your face', 'Move for a minute', 'Breathe out longer than in', 'Squeeze, then let go'] },
@@ -46,6 +46,12 @@ export const SKILLS: Skill[] = [
     why: 'Seeing a thought as a thought makes it easier to put down.',
     how: ['Write the thought', 'Read: "I\'m having the thought that…"', 'Read: "I notice I\'m having the thought that…"'] },
 ]
+
+/** Ones that can get in the way of exposure therapy (for OCD, a phobia or panic), so their pages say who to ask. */
+const EXPOSURE = ['tipp', 'soothe', 'facts']
+
+/** Ones with answers to write, which stay until Start fresh. */
+const FORMS = ['facts', 'opposite', 'dearman', 'unhook']
 
 export const skillOf = (id: string) => SKILLS.find((s) => s.id === id)
 
@@ -158,10 +164,10 @@ export function SkillsPage({ ctx }: { ctx: Ctx }) {
             </Hold></div>,
           ])} />
           {g === 'HARD MOMENT' && <Stripes cols={1} blocks={[[<div class="row" key="u"><Hold text="I need urgent help" class="row-main" onTap={() => setUrgent(true)}>
-            <span class="row-name">Urgent help</span><span class="row-small">911, 988, my person</span><span class="row-go" aria-hidden="true">›</span></Hold></div>]]} />}
+            <span class="row-name">Urgent help</span><span class="row-small">my people, 911, 988</span><span class="row-go" aria-hidden="true">›</span></Hold></div>]]} />}
         </Fragment>
       ))}
-      {urgent && <UrgentPanel contact={r.contact} onContact={(contact) => set({ ...r, contact })} onClose={() => setUrgent(false)} />}
+      {urgent && <UrgentPanel people={peopleOf(r)} onPeople={(people) => set(setPeople(r, people))} onClose={() => setUrgent(false)} />}
     </Page>
   )
 }
@@ -215,7 +221,12 @@ export function SkillPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const page = (body: ComponentChildren, footer: ComponentChildren = logBtn, sub: string = s.meaning) => (
     <Page section="skills" title={s.name} onBack={ctx.back} sub={<div class="pg-sub">{sub}</div>} footer={footer}>
       <div class="plain sk-why">{s.why}</div>
+      {EXPOSURE.includes(id) && <div class="sk-note sk-exposure">Doing exposure work? Ask your therapist when to use this.</div>}
       {body}
+      {FORMS.includes(id) && Object.values(n).some((x) => x.trim()) && <button class="plain-add sk-fresh" onClick={() => {
+        const { [id]: _, ...rest } = r.skills ?? {}
+        set({ ...r, skills: rest }, 'Answers cleared')
+      }}>Start fresh</button>}
       <AddTo ctx={ctx} s={s} />
     </Page>
   )
@@ -262,7 +273,7 @@ type Go = (s: Screen) => void
 // ---------- STOP ----------
 
 const STOP_STEPS = [
-  { letter: 'S', title: 'Stop', text: 'Freeze. Hands still, mouth closed.', secs: 5 },
+  { letter: 'S', title: 'Stop', text: 'Pause. Your body can move if it needs to.', secs: 5 },
   { letter: 'T', title: 'Take a step back', text: "Put down what you're holding. Breathe out slowly, 3 times.", secs: 15 },
   { letter: 'O', title: 'Observe', text: "Notice what's around you and what's in your body. Just notice.", secs: 10 },
   { letter: 'P', title: 'Proceed', text: "Pick what's next.", secs: 0 },

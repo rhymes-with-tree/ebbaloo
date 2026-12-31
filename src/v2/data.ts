@@ -4,6 +4,7 @@ import { QUICK_PHRASES, newId } from '../model'
 import type { PackList } from './packing'
 import type { Opts } from './stims'
 import type { Activity, LifeEntry } from './life'
+import type { ScanPlace } from './scanBody'
 import type { Bleed } from './cycle'
 import { WHEEL, morningTeeth, type FeelingLog, type FeelingNote, type Meal, type Night, type Practice, type Routine, type SenseEntry, type SenseName, type Sensory, type SleepLists, type TimerPrefs, type Values } from './extras'
 
@@ -42,12 +43,17 @@ export interface Pat {
   cycle?: boolean
 }
 
+/** One Scan thing in one place on the body, and how bad it was there. Both can be left out. */
+export interface ScanMark { id: string; at?: ScanPlace; sev?: Severity }
+
 /** One logged incident. pat is left out for "Not sure yet". */
 export interface Ev {
   id: string
   at: string
   pat?: string
   scan: string[]
+  /** Where each Scan thing was and how bad, one for each place. scan still lists every one, so a thing with nothing here is just that. */
+  scanAt?: ScanMark[]
   triggers: string[]
   symptoms: { id: string; sev?: Severity }[]
   tools: { id: string; eff?: Effect; /** For medicine: how much. */ dose?: string }[]
@@ -59,6 +65,24 @@ export interface Ev {
   note?: string
   /** Daily life: each activity it got in the way of, how hard it was, and how I managed (see life.ts). */
   life?: LifeEntry[]
+}
+
+/** Everything noticed in Scan, a mark for each place; one with no place or severity is only its id. */
+export const scanOf = (e: Pick<Ev, 'scan' | 'scanAt'>): ScanMark[] =>
+  e.scan.flatMap((id) => { const ms = (e.scanAt ?? []).filter((m) => m.id === id); return ms.length ? ms : [{ id }] })
+
+/** Puts the marks on an event (in order, one for each thing and place, the worse severity kept), with scan in step. */
+export function withScan<T extends Pick<Ev, 'scan' | 'scanAt'>>(e: T, marks: ScanMark[]): T {
+  const out: ScanMark[] = []
+  for (const m of marks) {
+    const i = out.findIndex((x) => x.id === m.id && x.at === m.at)
+    if (i < 0) out.push(m)
+    else if (SEV.indexOf(m.sev) > SEV.indexOf(out[i].sev)) out[i] = m
+  }
+  const { scanAt: _, ...rest } = e
+  const scan = [...new Set(out.map((m) => m.id))]
+  // nothing said about any of them: the plain list says it all
+  return { ...rest, scan, ...(out.some((m) => m.at || m.sev) ? { scanAt: out } : {}) } as T
 }
 
 /** Someone to call or text from Urgent help. */
@@ -94,6 +118,10 @@ export interface Redesign {
   hidden?: string[]
   /** Word Help's groups and links (link:feelings, link:triggers, link:tools) in page order. */
   wordOrder?: string[]
+  /** Yes and No under Word Help's big words. Off to start. */
+  bigAnswers?: boolean
+  /** Word Help groups that also show on the lock screen, by id. None to start. */
+  lockWords?: string[]
   /** One-time fixes already run on this data. */
   fixes?: string[]
   /** Packing lists, kept for every trip. Left out until changed: one starter list in packing.ts. */
@@ -104,8 +132,9 @@ export interface Redesign {
   drafts?: Ev[]
   /** Names of deleted items that past logs still use, by item id. */
   gone?: Record<string, string>
-  /** Someone to call or text from Urgent help. */
+  /** The people to call or text from Urgent help (see urgent.tsx); contact is the first of them, or the only one in older data. */
   contact?: Contact
+  contacts?: Contact[]
   /** Journal entries, newest first (see journal.ts). */
   journal?: Entry[]
   /** A new person's first visits, a step at a time. Left out for anyone who started before it existed. */
@@ -113,7 +142,9 @@ export interface Redesign {
 }
 
 /** Where a new person is in their first visits. step counts the stones reached; done ends it (also when they chose Everything now). */
-export interface Onboard { step: number; day: string; done?: boolean; asked?: string[] }
+export interface Onboard { step: number; day: string; done?: boolean; asked?: string[]
+  /** Looking at the steps again from Backup: Home's tiles stay as they are, and was is what Back puts back. */
+  again?: boolean; was?: Onboard }
 
 export type Data2 = Data & { redesign?: Redesign }
 
@@ -182,9 +213,16 @@ export const OTHER = 'OTHER'
 
 export const norm = (s: string) => s.trim().toLowerCase()
 
-/** Several things typed at once, split at semicolons: "Cats; Dust; Pollen" is three. Blanks and repeats are left out. */
+/** A piece this long is part of a sentence, not a name. */
+const LONG = 6
+const sentencePiece = (t: string) => t.trim().split(/\s+/).length > LONG || /[.!?]\s*$/.test(t)
+
+/**
+ * Several things typed at once, split at semicolons: "Cats; Dust; Pollen" is three. Blanks and repeats are left out. A
+ * sentence that has a semicolon in it stays whole.
+ */
 export const splitList = (text: string): string[] =>
-  text.split(';').map((t) => t.trim()).filter((t, i, xs) => t && xs.findIndex((x) => norm(x) === norm(t)) === i)
+  (text.split(';').some(sentencePiece) ? [text] : text.split(';')).map((t) => t.trim()).filter((t, i, xs) => t && xs.findIndex((x) => norm(x) === norm(t)) === i)
 
 export function starterItems(): Item[] {
   const out: Item[] = []
@@ -363,7 +401,7 @@ export function mergeItems(r: Redesign, id: string, other: string, name: string)
       }
     }),
     events: r.events.map((e) => ({
-      ...e, scan: ids(e.scan), triggers: ids(e.triggers),
+      ...withScan(e, scanOf(e).map((m) => (m.id === other ? { ...m, id } : m))), triggers: ids(e.triggers),
       symptoms: one(e.symptoms, (x, y) => ({ ...x, sev: most(SEV, x.sev, y.sev) })),
       tools: one(e.tools, (x, y) => ({ ...x, eff: most(EFF, x.eff, y.eff) })),
     })),
@@ -489,9 +527,12 @@ export const feelNamed = (name: string): string | undefined => {
   return hits[0]
 }
 
-/** Every logged feeling, newest first: ones added on their own and ones in events (ev is that event's id). */
-export function feltLog(r: Redesign): { id: string; at: string; key: string; ev?: string }[] {
+/** Every logged feeling, newest first: ones added on their own, ones in events (ev is that event's id) and ones tagged in the Journal (entry). */
+export function feltLog(r: Redesign): { id: string; at: string; key: string; ev?: string; entry?: string }[] {
+  // An event made from a journal entry has the entry's time: the same feeling in both is one.
+  const inEvents = new Set(r.events.flatMap((e) => [...(e.felt ?? []), ...(e.then ?? [])].map((key) => `${e.at}|${key}`)))
   return [
+    ...(r.journal ?? []).flatMap((e) => e.tags.filter((t) => t.kind === 'feel' && !inEvents.has(`${e.at}|${t.id}`)).map((t) => ({ id: `j:${e.id}${t.id}`, at: e.at, key: t.id, entry: e.id }))),
     ...(r.feelings ?? []).map((x) => ({ id: x.id, at: x.at, key: feelKey(x.core, x.word) })),
     ...r.events.flatMap((e) => [...new Set([...(e.felt ?? []), ...(e.then ?? [])])].map((key) => ({ id: `${e.id}${key}`, at: e.at, key, ev: e.id }))),
   ].sort((a, b) => b.at.localeCompare(a.at))
@@ -728,7 +769,7 @@ function fixFelt(_: Data, r: Redesign): Redesign {
 
 type ExampleTool = string | [name: string, link: AppLink]
 /** Example patterns a new app starts with (Stellyn, 2026-12-23). Each can be changed or deleted like any other. */
-export const EXAMPLE_PATS: { name: string; triggers: string[]; symptoms: string[]; tools: ExampleTool[]; cycle?: boolean }[] = [
+export const EXAMPLE_PATS: { name: string; triggers: string[]; symptoms: string[]; tools: ExampleTool[]; cycle?: boolean; /** Tools the person typed in and said are medicine. */ meds?: string[] }[] = [
   {
     name: 'Migraines',
     triggers: ['Slept poorly', 'Skipped meal', 'Dehydrated', 'Stress', 'Bright light', 'Strong smell', 'Weather change', 'Alcohol'],
@@ -840,7 +881,7 @@ export function addExample(r: Redesign, ex: Example): Redesign {
   const ids = (kind: LinkKind, names: string[]) => names.map((n) => { const [r2, x] = addItem(r, kind, n, starterGroup(kind, n)); r = r2; return x.id })
   const triggers = ids('trigger', ex.triggers), symptoms = ids('symptom', ex.symptoms)
   const tools = ex.tools.map((t) => {
-    const [r2, x] = typeof t === 'string' ? addItem(r, 'tool', t, starterGroup('tool', t)) : linkTool(r, t[0], t[1])
+    const [r2, x] = typeof t === 'string' ? addItem(r, 'tool', t, ex.meds?.includes(t) ? 'MEDICINE' : starterGroup('tool', t)) : linkTool(r, t[0], t[1])
     r = r2
     return x.id
   })

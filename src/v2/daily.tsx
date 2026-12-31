@@ -11,8 +11,9 @@ import { PackingRows } from './packingPage'
 import { ForPats, appThings, type Ctx, type Screen } from './pages'
 import { isPlaying, play, playDeepBrown, stop, type SoundId } from './sound'
 import { SECTIONS } from './theme'
-import { fmt, leftNow, prepare, reset, startPause, useTimer } from './timer'
-import { AddPanel, Bar, FootBtn, Hold, Page, Panel, Stripes } from './ui'
+import { begin, fmt, leftNow, prepare, reset, skip, startPause, started, useTimer } from './timer'
+import { RunNote } from './timerPage'
+import { AddPanel, MANY, Bar, FootBtn, Hold, Page, Panel, Stripes } from './ui'
 
 const sentence = (s: string) => (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bi\b/g, 'I')
 
@@ -22,6 +23,15 @@ const sentence = (s: string) => (s.charAt(0) + s.slice(1).toLowerCase()).replace
 const STARTER_ROUTINES = defaultRoutines()
 export const routinesOf = (r: Redesign) => r.routines ?? STARTER_ROUTINES
 const doneToday = (r: Redesign) => (r.routineDone?.day === today() ? r.routineDone.ids : [])
+
+/** Saves a routine's steps (by place) as done today, when their time ends in a timed run. */
+export function stepsDone(r: Redesign, routine: string, places: number[]): Redesign {
+  const rs = routinesOf(r)
+  const ids = rs.find((x) => x.id === routine)?.steps.filter((_, i) => places.includes(i)).map((s) => s.id) ?? []
+  const done = doneToday(r)
+  const more = ids.filter((id) => !done.includes(id))
+  return more.length ? { ...r, routines: rs, routineDone: { day: today(), ids: [...done, ...more] } } : r
+}
 
 const linkKey = (l?: AppLink) => (l ? `${l.name}|${l.id ?? ''}` : '')
 /** What a step can open: anything a tool can be, except Sensory entries and other routines. */
@@ -118,7 +128,7 @@ function StepsEditor({ ctx, rt, onChange }: { ctx: Ctx; rt: Routine; onChange: (
         ))}
       </div>
       <form class="step-add" onSubmit={add}>
-        <input class="edit-name" value={name} placeholder="+ Step" aria-label={`New step in ${rt.name}`} onInput={(e) => setName(e.currentTarget.value)} />
+        <input class="edit-name" value={name} placeholder="+ Step; another" aria-label={`New step in ${rt.name}`} onInput={(e) => setName(e.currentTarget.value)} />
         {name.trim() && <button class="btn-solid small">Add</button>}
       </form>
     </div>
@@ -170,11 +180,11 @@ export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
     const p = playsFor(s.link)
     return { name: s.name, sec: Math.max(1, s.min * 60), color: SECTIONS.routines.color, onStart: p?.start, onEnd: p?.end }
   })
-  useEffect(() => { if (rt) prepare(rt.id, steps) }, [JSON.stringify(steps)])
+  useEffect(() => { if (rt) prepare(rt.id, steps, 1, rt.name) }, [JSON.stringify(steps)])
   const [editing, setEditing] = useState(false)
   if (!rt) return <Page section="routines" title="Deleted" onBack={back} />
   const mine = st.owner === rt.id
-  const going = mine && (st.running || st.idx > 0 || st.left < steps[0]?.sec || st.done)
+  const going = mine && started()
   const done = doneToday(r)
   const rs = routinesOf(r)
   const save = (next: Routine, undo?: string) => set({ ...r, routines: rs.map((x) => (x.id === rt.id ? next : x)) }, undo)
@@ -193,10 +203,12 @@ export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
   return (
     <Page section="routines" title={rt.name} onBack={back}
       footer={<>
-        {n > 0 && <FootBtn log onClick={startPause}>{mine && st.running ? 'Pause' : going && !st.done ? 'Resume' : 'Start timed'}</FootBtn>}
-        {going ? <FootBtn onClick={reset}>Reset</FootBtn> : <FootBtn onClick={() => setEditing(true)}>Edit</FootBtn>}
+        {n > 0 && <FootBtn log onClick={() => (going && !st.done ? startPause() : begin(rt.id, steps, 1, rt.name))}>{mine && st.running ? 'Pause' : going && !st.done ? 'Resume' : 'Start timed'}</FootBtn>}
+        {going && !st.done && <FootBtn onClick={skip}>Next</FootBtn>}
+        {going ? <FootBtn onClick={() => { reset(); prepare(rt.id, steps, 1, rt.name) }}>Reset</FootBtn> : <FootBtn onClick={() => setEditing(true)}>Edit</FootBtn>}
       </>}>
       <div class="routine-time">{mine && st.done ? 'All done' : going ? fmt(leftNow()) : ''}</div>
+      <RunNote mine={mine} />
       {(() => {
         // the step running now can open what it links to (a sound or melody step is already playing)
         const cur = mine && going && !st.done ? rt.steps[st.idx] : undefined
@@ -207,7 +219,7 @@ export function RoutinePage({ ctx, id }: { ctx: Ctx; id: string }) {
           {pos.slice(1).map(([x, y], k) => <line key={k} x1={`${pos[k][0] + 21}%`} y1={pos[k][1] + 22} x2={`${x + 21}%`} y2={y + 22} />)}
         </svg>
         {rt.steps.map((s, k) => {
-          const isDone = (mine && (st.done || k < st.idx)) || done.includes(s.id)
+          const isDone = done.includes(s.id)
           const cur = mine && going && !st.done && k === st.idx
           return <Fragment key={s.id}>
             <button class={`stone${isDone ? ' done' : ''}${cur ? ' cur' : ''}`} style={`left:${pos[k][0]}%;top:${pos[k][1]}px`} onClick={() => tap(s.id)}>{s.name}</button>
@@ -257,7 +269,7 @@ export function Meals({ ctx }: { ctx: Ctx }) {
           </Fragment>
         )
       })}
-      {adding && <AddPanel title="Add a meal" groups={groups} onClose={() => setAdding(false)}
+      {adding && <AddPanel placeholder={MANY} title="Add a meal" groups={groups} onClose={() => setAdding(false)}
         onAdd={(name, group) => { save([...ms, ...splitList(name).map((n) => ({ id: newId(), name: n, group, min: 5 }))]); setAdding(false) }} />}
     </Page>
   )
@@ -346,7 +358,8 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
         {nights.length > 7 && !allNights && <button class="plain-add" onClick={() => setAllNights(true)}>All {nights.length} nights</button>}
       </>}
       {logging && <LogSleep night={logging} onClose={() => setLogging(null)}
-        onSave={(n) => { set({ ...r, nights: saveNight(nights, n) }, 'Saved'); setLogging(null) }}
+        taken={(d) => nights.find((x) => x.date === d && x.id !== logging.id)}
+        onSave={(n, both) => { set({ ...r, nights: saveNight(nights, n, both) }, 'Saved'); setLogging(null) }}
         onDelete={logging.id ? () => { set({ ...r, nights: nights.filter((x) => x.id !== logging.id) }, `${nightName(logging.date!)} deleted`); setLogging(null) } : undefined} />}
     </Page>
   )
@@ -367,7 +380,7 @@ function LeadsEdit({ pats, others, onAdd, onRemove }: { pats: Redesign['pats']; 
         </div>
       ))}
       <form class="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onAdd(splitList(text)); setText('') } }}>
-        <input class="edit-name" value={text} placeholder="Add" aria-label="Add" onInput={(e) => setText(e.currentTarget.value)} />
+        <input class="edit-name" value={text} placeholder="Add; another" aria-label="Add" onInput={(e) => setText(e.currentTarget.value)} />
         <button class="x" aria-label="Add" disabled={!text.trim()}>+</button>
       </form>
       {others.length > 0 && <select class="quiet-select from-seek" value="" aria-label="Add from Patterns" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) onAdd([v]) }}>
@@ -396,7 +409,7 @@ function ListEdit({ items, editing, onChange, seek = [], onOpen }: { items: stri
         </div>
       ))}
       <form class="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onChange([...items, ...splitList(text).filter((t) => !items.some((y) => norm(y) === norm(t)))]); setText('') } }}>
-        <input class="edit-name" value={text} placeholder="Add" aria-label="Add" onInput={(e) => setText(e.currentTarget.value)} />
+        <input class="edit-name" value={text} placeholder="Add; another" aria-label="Add" onInput={(e) => setText(e.currentTarget.value)} />
         <button class="x" aria-label="Add" disabled={!text.trim()}>+</button>
       </form>
       {left.length > 0 && <select class="quiet-select from-seek" value="" aria-label="Add from Sensory" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) onChange([...items, v]) }}>
@@ -416,9 +429,9 @@ export function nightName(date: string, now = today()): string {
   return `${f(from, true)} to ${f(to, from.getMonth() !== to.getMonth())}${year}`
 }
 
-/** One night a day, newest first. Changing a night's day replaces whatever was on that day. */
-export const saveNight = (nights: Night[], n: Night): Night[] =>
-  [n, ...nights.filter((x) => x.date !== n.date && x.id !== n.id)].sort((a, b) => b.date.localeCompare(a.date))
+/** Nights, newest first. It takes the place of anything on the same day, unless both are kept (a night and a nap). */
+export const saveNight = (nights: Night[], n: Night, both = false): Night[] =>
+  [n, ...nights.filter((x) => (both || x.date !== n.date) && x.id !== n.id)].sort((a, b) => b.date.localeCompare(a.date))
 
 /** A saved time ("11:00 PM", or "23:00" where clocks run to 24) as a time box needs it. */
 export function timeBox(t?: string): string {
@@ -428,8 +441,13 @@ export function timeBox(t?: string): string {
   return `${String(h).padStart(2, '0')}:${m[2]}`
 }
 
+/** "11:00 PM to 6:30 AM", or how it went. */
+const sleepLine = (n: Night) => (n.bed && n.wake ? `${n.bed} to ${n.wake}` : n.bed ? `to bed ${n.bed}` : n.wake ? `woke up ${n.wake}` : QUALITY.find((q) => q.value === n.quality)?.label.toLowerCase() ?? '')
+
 /** One night. The times start blank, so nothing is saved that wasn't put in. */
-function LogSleep({ night, onClose, onSave, onDelete }: { night: Partial<Night>; onClose: () => void; onSave: (n: Night) => void; onDelete?: () => void }) {
+function LogSleep({ night, taken, onClose, onSave, onDelete }: { night: Partial<Night>; /** Another sleep already logged for a day. */ taken: (date: string) => Night | undefined; onClose: () => void; onSave: (n: Night, both?: boolean) => void; onDelete?: () => void }) {
+  /** Waiting for Keep both or Replace. */
+  const [asking, setAsking] = useState(false)
   const [date, setDate] = useState(night.date ?? today())
   const [bed, setBed] = useState(timeBox(night.bed))
   const [wake, setWake] = useState(timeBox(night.wake))
@@ -437,12 +455,23 @@ function LogSleep({ night, onClose, onSave, onDelete }: { night: Partial<Night>;
   const [note, setNote] = useState(night.note ?? '')
   const show = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   const some = bed || wake || quality || note.trim()
+  const save = (both?: boolean) =>
+    onSave({ id: night.id ?? newId(), date, ...(bed ? { bed: show(bed) } : {}), ...(wake ? { wake: show(wake) } : {}), ...(quality ? { quality } : {}), ...(note.trim() ? { note: note.trim() } : {}) }, both)
+  const other = taken(date)
+  if (asking && other) return (
+    <Panel title={nightName(date)} onClose={onClose}>
+      <p class="sleep-both" role="alert">There's already a sleep for this day{sleepLine(other) ? `: ${sleepLine(other)}` : ''}.</p>
+      <button class="btn-solid wide" style="--c:#32827A" onClick={() => save(true)}>Keep both</button>
+      <button class="plain-add sleep-replace" onClick={() => save()}>Replace the one there</button>
+      <button class="plain-add sleep-replace" onClick={() => setAsking(false)}>Go back</button>
+    </Panel>
+  )
   return (
     <Panel title={nightName(date)} onClose={onClose}>
       <form onSubmit={(e) => {
         e.preventDefault()
         if (!some || !date) return
-        onSave({ id: night.id ?? newId(), date, ...(bed ? { bed: show(bed) } : {}), ...(wake ? { wake: show(wake) } : {}), ...(quality ? { quality } : {}), ...(note.trim() ? { note: note.trim() } : {}) })
+        if (other) setAsking(true); else save()
       }}>
         <label class="sleep-field"><span>Woke up on</span><input class="field" type="date" value={date} max={today()} onInput={(e) => { if (e.currentTarget.value) setDate(e.currentTarget.value) }} /></label>
         <label class="sleep-field"><span>Went to bed</span><input class="field" type="time" value={bed} onInput={(e) => setBed(e.currentTarget.value)} /></label>

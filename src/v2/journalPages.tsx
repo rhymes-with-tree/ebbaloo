@@ -1,11 +1,12 @@
 import { Fragment } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { addItem, addPat, byGroup, feelKey, feelNamed, groupsOf, newEvent, norm, OTHER, type Redesign } from './data'
+import { addItem, addPat, byGroup, feelKey, feelNamed, feelWord, groupsOf, newEvent, norm, OTHER, type Redesign } from './data'
 import { bodyGroup } from './body'
 import { WHEEL } from './extras'
 import { FeelPanel } from './feel'
+import { CANT_TELL } from './meanings'
 import {
-  BODY_PARTS, KIND_WORD, addTag, entriesOf, entriesWith, entryName, eventFrom, hasContent, keyTag, liveTags, marks, partsFor, removeEntry,
+  BODY_PARTS, KIND_WORD, addTag, entriesOf, entriesWith, entryName, eventFrom, findEntries, hasContent, keyTag, liveTags, marks, partsFor, removeEntry,
   sameTag, saveEntry, snippet, tagColor, tagKey, tagName, tagsInUse,
   type Entry, type JKind, type JTag,
 } from './journal'
@@ -21,7 +22,7 @@ const dayWord = (iso: string) => { const d = fmtDay(iso); return d === 'TODAY' ?
 function TagLine({ r, tags }: { r: Redesign; tags: JTag[] }) {
   const live = tags.filter((t) => tagName(r, t) !== undefined)
   if (!live.length) return null
-  return <span class="jr-tags">{live.map((t, i) => <Fragment key={tagKey(t)}>{i > 0 && ' · '}<span style={`color:${tagColor(t)}`}>{tagName(r, t)}</span></Fragment>)}</span>
+  return <span class="jr-tags">{live.map((t, i) => <Fragment key={tagKey(t)}>{i > 0 && ' '}<span class="jr-tag"><i style={`background:${tagColor(t)}`} aria-hidden="true" />{tagName(r, t)}</span></Fragment>)}</span>
 }
 
 /** One entry's row: its name and time, a line of the writing, then its tags. */
@@ -48,7 +49,8 @@ export function JournalPage({ ctx }: { ctx: Ctx }) {
   const [filter, setFilter] = useState('')
   const [editing, setEditing] = useState(false)
   const used = tagsInUse(r)
-  const shown = filter ? entriesWith(r, keyTag(filter)) : entriesOf(r)
+  const [find, setFind] = useState('')
+  const shown = findEntries(r, filter ? entriesWith(r, keyTag(filter)) : entriesOf(r), find)
   const days: [string, Entry[]][] = []
   for (const e of shown) {
     const d = fmtDay(e.at)
@@ -59,7 +61,8 @@ export function JournalPage({ ctx }: { ctx: Ctx }) {
   const write = () => go({ name: 'entry', id: newId(), pre: filter ? [keyTag(filter)] : undefined })
   return (
     <Page section="journal" onBack={back}
-      sub={used.length > 0 && <select class="quiet-select" value={filter} onChange={(e) => setFilter(e.currentTarget.value)} aria-label="Show">
+      sub={entriesOf(r).length > 0 && <><input class="field jr-find" type="search" value={find} placeholder="Find" aria-label="Find in the Journal" onInput={(e) => setFind(e.currentTarget.value)} />
+      {used.length > 0 && <span class="log-pat jr-all"><select class="quiet-select" value={filter} onChange={(e) => setFilter(e.currentTarget.value)} aria-label="Show">
         <option value="">All tags</option>
         {(['feel', 'body', 'sym', 'pat'] as JKind[]).map((k) => {
           const ts = used.filter((t) => t.kind === k)
@@ -67,9 +70,10 @@ export function JournalPage({ ctx }: { ctx: Ctx }) {
             {ts.map((t) => <option key={tagKey(t)} value={tagKey(t)}>{tagName(r, t)}</option>)}
           </optgroup>
         })}
-      </select>}
+      </select></span>}</>}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
         : <>{shown.length > 0 && <FootBtn onClick={() => setEditing(true)}>Edit</FootBtn>}<FootBtn solid onClick={write}>+ Write</FootBtn></>}>
+      {!shown.length && find.trim() && <p class="jr-none" role="status">Nothing with "{find.trim()}"</p>}
       {days.map(([d, es]) => <Fragment key={d}><Bar>{d}</Bar><Stripes cols={1} blocks={es.map((e) => [<EntryRow key={e.id} ctx={ctx} e={e} editing={editing} />])} /></Fragment>)}
     </Page>
   )
@@ -201,7 +205,7 @@ export function EntryPage({ ctx, id, pre }: { ctx: Ctx; id: string; pre?: JTag[]
             ))}
           </div>
           : <div class="jr-dds">
-            {dd('feel', 'Feeling', <>{WHEEL.map((w) => <optgroup key={w.core} label={w.core}>
+            {dd('feel', 'Feeling', <>{!on('feel', CANT_TELL) && <option value={CANT_TELL}>{feelWord(CANT_TELL)}</option>}{WHEEL.map((w) => <optgroup key={w.core} label={w.core}>
               {[w.core, ...w.cols.flat()].map((x) => feelKey(w.core, x)).filter((k) => !on('feel', k)).map((k) => <option key={k} value={k}>{k.slice(k.indexOf(':') + 1)}</option>)}
             </optgroup>)}</>)}
             {dd('body', 'Body', <>{BODY_PARTS.map(([label, ps]) => <optgroup key={label} label={cap(label.toLowerCase())}>
@@ -219,13 +223,13 @@ export function EntryPage({ ctx, id, pre }: { ctx: Ctx; id: string; pre?: JTag[]
           <div class="row" key={tagKey(t)}>
             <Hold text={tagName(r, t)!} class="row-main" onTap={() => openTag(ctx, t)}>
               <span class="row-name">{tagName(r, t)}</span>
-              <span class="row-small" style={`color:${tagColor(t)}`}>{KIND_WORD[t.kind]}</span>
+              <span class="row-small jr-tag"><i style={`background:${tagColor(t)}`} aria-hidden="true" />{KIND_WORD[t.kind]}</span>
             </Hold>
             <button class="x" aria-label={`Untag ${tagName(r, t)}`} onClick={() => untag(t)}>✕</button>
           </div>
         ))]} />
       </>}
-      {ask?.kind === 'feel' && <FeelPanel title={ask.words ? `“${ask.words}” is a feeling` : 'Feelings'} r={r} chosen={e.tags.filter((t) => t.kind === 'feel').map((t) => t.id)}
+      {ask?.kind === 'feel' && <FeelPanel unsure title={ask.words ? `“${ask.words}” is a feeling` : 'Feelings'} r={r} chosen={e.tags.filter((t) => t.kind === 'feel').map((t) => t.id)}
         onClose={() => setAsk(null)} onToggle={(k, yes) => (yes ? tag({ kind: 'feel', id: k, word: ask.words }) : untag({ kind: 'feel', id: k }))} />}
       {ask?.kind === 'body' && <BodyPartPanel words={ask.words} onClose={() => setAsk(null)} onPick={(p) => tag({ kind: 'body', id: p, word: ask.words })} />}
       {ask?.kind === 'sym' && <AddPanel title="New symptom" name={ask.words ? cap(ask.words) : ''} groups={groupsOf(r, 'symptom')}

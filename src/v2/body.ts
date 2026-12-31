@@ -8,7 +8,9 @@ export type ShapeId = 'head' | 'neck' | 'chest' | 'belly' | 'pelvis' | 'arms' | 
  * one circle (RING) opens to its lines first, by name, then to the words.
  */
 export interface BodyLine { group: string; words: string[]; name?: string }
-export interface BodyArea { id: string; name: string; view: BodyView | 'all'; shape?: ShapeId; lines: BodyLine[] }
+export interface BodyArea { id: string; name: string; view: BodyView | 'all'; shape?: ShapeId; lines: BodyLine[]
+  /** Its named lines are only for finding words: the Journal still tags the whole area. */
+  whole?: boolean }
 
 /** The most words that fit round one circle. */
 export const RING = 9
@@ -40,15 +42,13 @@ export const BODY: BodyArea[] = [
     { group: 'STOMACH', words: ['Need the bathroom', 'Bladder pressure', 'Gas'] },
     { group: 'STOMACH', words: ['Lower belly pain', 'Period pain'] },
   ] },
-  { id: 'arms', name: 'Arms and hands', view: 'front', shape: 'arms', lines: [
-    { group: 'BODY', words: ['Shaky', 'Tingling hands', 'Numb hands'] },
-    { group: 'BODY', words: ['Sweaty palms', 'Cold hands', 'Fidgety hands'] },
-    JOINTS,
+  { id: 'arms', name: 'Arms and hands', view: 'front', shape: 'arms', whole: true, lines: [
+    { name: 'Pain and joints', group: 'JOINTS AND SKIN', words: ['Hand pain', 'Finger pain', 'Wrist pain', 'Elbow pain', 'Shoulder pain', ...JOINTS.words] },
+    { name: 'How they feel', group: 'BODY', words: ['Shaky', 'Tingling hands', 'Numb hands', 'Sweaty palms', 'Cold hands', 'Fidgety hands'] },
   ] },
-  { id: 'legs', name: 'Legs and feet', view: 'front', shape: 'legs', lines: [
-    { group: 'BODY', words: ['Restless legs', 'Heavy legs', 'Leg cramps'] },
-    { group: 'BODY', words: ['Cold feet', 'Swollen feet', 'Tingling feet'] },
-    JOINTS,
+  { id: 'legs', name: 'Legs and feet', view: 'front', shape: 'legs', whole: true, lines: [
+    { name: 'Pain and joints', group: 'JOINTS AND SKIN', words: ['Knee pain', 'Ankle pain', 'Foot pain', 'Leg cramps', ...JOINTS.words] },
+    { name: 'How they feel', group: 'BODY', words: ['Restless legs', 'Heavy legs', 'Cold feet', 'Swollen feet', 'Tingling feet'] },
   ] },
   { id: 'headBack', name: 'Back of head', view: 'back', shape: 'head', lines: [
     { group: 'HEAD', words: ['Headache', 'Tension headache', 'Head pressure'] },
@@ -67,10 +67,12 @@ export const BODY: BodyArea[] = [
   ] },
   { id: 'armsBack', name: 'Arms and hands', view: 'back', shape: 'arms', lines: [
     { group: 'BODY', words: ['Shoulder pain', 'Elbow pain', 'Weak arms'] },
+    { group: 'JOINTS AND SKIN', words: ['Wrist pain', 'Hand pain', 'Finger pain'] },
     JOINTS,
   ] },
   { id: 'legsBack', name: 'Legs and feet', view: 'back', shape: 'legs', lines: [
     { group: 'BODY', words: ['Leg cramps', 'Restless legs', 'Heavy legs'] },
+    { group: 'JOINTS AND SKIN', words: ['Knee pain', 'Ankle pain', 'Foot pain'] },
     JOINTS,
   ] },
   { id: 'all', name: 'All over', view: 'all', lines: [

@@ -1,11 +1,12 @@
 import { Fragment } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
-import { addWord, addWordCategory, editWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, setWordParent, wordAndInside, moveWordInside, type Word } from '../model'
+import { addWord, addWordCategory, editWord, moveWordTo, removeWord, removeWordCategory, renameWordCategory, setWordParent, wordAndInside, moveWordInside, type Word, type WordCategory } from '../model'
 import { addItem, feelGroup, splitList, groupsOf, stripes, subgroupsOf, type Data2, type Kind } from './data'
 import { Wheel } from './inner'
 import { BodyPicker } from './bodyPage'
 import { AddPanel, BigWord, FootBtn, Hold, Page, Panel } from './ui'
-import { UrgentLink } from './urgent'
+import { hasPassword } from '../store'
+import { UrgentLink, peopleOf, setPeople } from './urgent'
 import type { Screen } from './pages'
 import { SECTIONS } from './theme'
 import { BOX, Honey, RoundWord, SHADES, deep, tint } from './circles'
@@ -40,6 +41,24 @@ function NumberRow({ ws, guest }: { ws: Word[]; guest?: boolean }) {
       })}
     </div>
   </>
+}
+
+/** The person's own groups to show on the lock screen, kept outside the password (see LockScreen). Only the ones they ticked. */
+const LOCK_WORDS = 'ebbaloo-lock-words'
+export const lockWordsOf = (d: Data2): WordCategory[] => (d.words ?? []).filter((c) => d.redesign?.lockWords?.includes(c.id))
+export function setLockWords(cats: WordCategory[]) {
+  try { if (cats.length) localStorage.setItem(LOCK_WORDS, JSON.stringify(cats)); else localStorage.removeItem(LOCK_WORDS) } catch { /* they're still in the app itself */ }
+}
+export function lockWords(): WordCategory[] {
+  try {
+    const xs = JSON.parse(localStorage.getItem(LOCK_WORDS) ?? '[]')
+    return Array.isArray(xs) ? xs.filter((c) => typeof c?.id === 'string' && typeof c.name === 'string' && Array.isArray(c.words) && c.words.every((w: Word) => typeof w?.id === 'string' && typeof w.text === 'string')) : []
+  } catch { return [] }
+}
+/** The lock screen's words: the person's ticked groups first, then the starter ones, except any with the same name. */
+export const wordsOnLock = (d: Data2, mine: WordCategory[]): Data2 => {
+  const name = (c: WordCategory) => c.name.trim().toLowerCase()
+  return { ...d, words: [...mine, ...(d.words ?? []).filter((c) => !mine.some((m) => name(m) === name(c) || m.id === c.id))] }
 }
 
 /** The last thing typed, so it can be shown again or changed. Gone once the app closes. */
@@ -114,6 +133,8 @@ function WordBody() {
  */
 export function phrase(lead: string | undefined, word: string): string {
   const w = word.trim()
+  // A question or a request is whole already ("Can I go to the library?"): "I need can I go" isn't.
+  if (/\?$/.test(w) || /^(can|could|would|will|may|please|don['\u2019]?t|do not|no|stop|i|i['\u2019]\w+)\b/i.test(w)) return w
   if (!lead || !/^I\s/i.test(lead.trim()) || w.toLowerCase().startsWith(lead.trim().toLowerCase())) return w
   const head = lead.trim().replace(/^i\b/, 'I')
   // Keep I and short capitals like TV as they are.
@@ -246,7 +267,7 @@ function Doors({ data, order, where, guest }: { data: Data2; order: string[]; wh
 }
 
 export function WordHelp({ data, update, undoable, back, guest }: { data: Data2; update: (d: Data2) => void; undoable: (d: Data2, t: string) => void; back: () => void
-  /** On the lock screen: the starter words only, with nothing of the person's and nothing to change. */
+  /** On the lock screen: the starter words and any groups ticked to show there, with nothing to change. */
   guest?: boolean }) {
   const cats = data.words ?? []
   const [editing, setEditing] = useState(false)
@@ -293,9 +314,9 @@ export function WordHelp({ data, update, undoable, back, guest }: { data: Data2;
     else runs.push(isLink(id) && !editing ? [id] : id)
   }
   return (
-    <Page section="words" onBack={back} footer={footer}>
+    <Page section="words" onBack={back} footer={footer} answers={data.redesign?.bigAnswers}>
       {!editing && <Doors data={data} order={order} where={where} guest={guest} />}
-      {!editing && !guest && data.redesign && <UrgentLink contact={data.redesign.contact} onContact={(contact) => update({ ...data, redesign: { ...data.redesign!, contact } })} />}
+      {!editing && !guest && data.redesign && <UrgentLink people={peopleOf(data.redesign)} onPeople={(people) => update({ ...data, redesign: setPeople(data.redesign!, people) })} />}
       {editing && runs.map((run) => {
         if (Array.isArray(run)) return null
         const i = order.indexOf(run)
@@ -309,6 +330,13 @@ export function WordHelp({ data, update, undoable, back, guest }: { data: Data2;
                   onChange={(e) => update(renameWordCategory(data, c.id, e.currentTarget.value))} />
                   {arrows(i, c.name)}
                   <button class="bar-link" onClick={() => undoable(removeWordCategory(data, c.id), `${c.name} deleted`)} aria-label={`Delete ${c.name}`}>✕</button></div>
+            {hasPassword() && data.redesign && <label class="row check word-lock">
+              <input type="checkbox" checked={!!data.redesign.lockWords?.includes(c.id)} onChange={() => {
+                const on = data.redesign!.lockWords ?? []
+                update({ ...data, redesign: { ...data.redesign!, lockWords: on.includes(c.id) ? on.filter((x) => x !== c.id) : [...on, c.id] } })
+              }} />
+              <span>Also show on the lock screen<small>Anyone holding this device can read them, without your password</small></span>
+            </label>}
             <div class="plain">{wordTree(c.words).map(({ w, depth }) => {
               const sibs = c.words.filter((x) => (x.parent ?? '') === (w.parent ?? ''))
               const wi = sibs.indexOf(w)
@@ -340,6 +368,10 @@ export function WordHelp({ data, update, undoable, back, guest }: { data: Data2;
         <input class="bar-input" value={newGroup} placeholder="NEW GROUP" aria-label="New group name" onInput={(e) => setNewGroup(e.currentTarget.value)} />
         <button class="bar-link" disabled={!newGroup.trim()} aria-label="Add group">+ Add</button>
       </form>}
+      {editing && data.redesign && <label class="row check word-lock">
+        <input type="checkbox" checked={!!data.redesign.bigAnswers} onChange={(e) => update({ ...data, redesign: { ...data.redesign!, bigAnswers: e.currentTarget.checked || undefined } })} />
+        <span>Yes and No under big words<small>Then a big word closes by holding it, not with a tap</small></span>
+      </label>}
       {typing && <TypePanel onClose={() => setTyping(false)} onKeep={guest || !cats.length ? undefined : (t) => { setTyping(false); setKeeping(t); startAdd() }} />}
       {adding && addKind && !keeping && data.redesign && <AddPanel title={addKind === 'trigger' ? 'Add a trigger' : 'Add a tool'} placeholder="Name; another; another"
         groups={groupsOf(data.redesign, addKind)} group={group ?? undefined} subsOf={(g) => subgroupsOf(data.redesign!, addKind, g)}

@@ -11,7 +11,7 @@ import type { Ctx } from './pages'
 import { playable } from './playable'
 import { setNoise, toggle, useSound } from './sound'
 import { KIND_SECTION, SECTIONS } from './theme'
-import { AddPanel, Bar, FootBtn, Hold, Page, Panel, Stripes } from './ui'
+import { AddPanel, MANY, Bar, FootBtn, Hold, Page, Panel, Stripes } from './ui'
 
 // ---------- Sensory ----------
 
@@ -102,6 +102,9 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
     if (editing) return (
       <div class="sense-edit" key={x.id}>
         <input class="edit-name" value={x.name} aria-label="Name" onChange={(e) => setItems(s.items.map((y) => y.id === x.id ? { ...y, name: e.currentTarget.value.trim() || x.name } : y))} />
+        <select class="edit-group sense-side" value={x.side} aria-label={`Seek or avoid ${x.name}`} onChange={(e) => setItems(s.items.map((y) => y.id === x.id ? { ...y, side: e.currentTarget.value as Side } : y))}>
+          <option value="seek">Seek</option><option value="avoid">Avoid</option>
+        </select>
         <label class="sense-trig"><input type="checkbox" checked={!!(x.side === 'avoid' ? x.trigger : x.tool)} onChange={(e) => setLinked(x, e.currentTarget.checked)} />{x.side === 'avoid' ? 'Trigger' : 'Tool'}</label>
         {(x.side === 'avoid' ? x.trigger : x.tool) && <button class="sense-go" aria-label={`Open ${x.name}`} onClick={() => go({ name: 'item', id: (x.side === 'avoid' ? x.trigger : x.tool)! })}>›</button>}
         <button class="x" aria-label={`Delete ${x.name}`} onClick={() => setItems(s.items.filter((y) => y.id !== x.id), `${x.name} deleted`)}>✕</button>
@@ -210,6 +213,7 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
           </div>,
         ]
       })} />
+      <button class="plain-add to-print" onClick={() => go({ name: 'profile' })}>Print or share ›</button>
       {adding && <AddSense onClose={() => setAdding(false)} onAdd={(xs) => { setItems([...s.items, ...xs]); setAdding(false) }} />}
     </Page>
   )
@@ -218,15 +222,17 @@ export function SensoryPage({ ctx, data, only }: { ctx: Ctx; data: Data2; only?:
 function AddSense({ onAdd, onClose, sense: fixed }: { onAdd: (xs: SenseEntry[]) => void; onClose: () => void; sense?: SenseName }) {
   const [name, setName] = useState('')
   const [sense, setSense] = useState<SenseName>(fixed ?? 'Sound')
-  const [side, setSide] = useState<Side>('seek')
+  // Neither to start: one that's picked for you is easy to miss, and Seek and Avoid mean opposite things.
+  const [side, setSide] = useState<Side | null>(null)
   return (
     <Panel title="Add" onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onAdd(splitList(name).map((n) => ({ id: newId(), sense, side, name: n }))) }}>
-        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="Name" autoFocus aria-label="Name" />
+      <form onSubmit={(e) => { e.preventDefault(); if (name.trim() && side) onAdd(splitList(name).map((n) => ({ id: newId(), sense, side, name: n }))) }}>
+        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={MANY} autoFocus aria-label="Name" />
         {!fixed && <div class="panel-label">Which sense?</div>}
         {!fixed && <div class="pick-groups">{SENSE_NAMES.map((x) => <button type="button" key={x} class={`pick-group${sense === x ? ' on' : ''}`} onClick={() => setSense(x)}>{SENSE_LABEL[x]}</button>)}</div>}
-        <div class="pick-groups">{(['seek', 'avoid'] as const).map((x) => <button type="button" key={x} class={`pick-group${side === x ? ' on' : ''}`} onClick={() => setSide(x)}>{x === 'seek' ? 'Seek' : 'Avoid'}</button>)}</div>
-        <button class="btn-solid wide" disabled={!name.trim()}>Add</button>
+        <div class="panel-label">Seek it or avoid it?</div>
+        <div class="pick-groups">{(['seek', 'avoid'] as const).map((x) => <button type="button" key={x} class={`pick-group${side === x ? ' on' : ''}`} aria-pressed={side === x} onClick={() => setSide(x)}>{x === 'seek' ? 'Seek' : 'Avoid'}</button>)}</div>
+        <button class="btn-solid wide" disabled={!name.trim() || !side}>Add</button>
       </form>
     </Panel>
   )
@@ -234,7 +240,8 @@ function AddSense({ onAdd, onClose, sense: fixed }: { onAdd: (xs: SenseEntry[]) 
 
 // ---------- Favorites ----------
 
-const SHADES = ['#BB955C', '#A88449', '#C9A770', '#9E7A40', '#B08D55', '#C29E63']
+/** Golds dark enough for white words (4.5 to 1 or more, checked in theme.test.ts). */
+export const SHADES = ['#8A6732', '#936F2E', '#8F6D3E', '#7F5F2C', '#8C6E35', '#866A3C']
 
 /** Changes Favorites and the redesign's data together (a favorite's tool lives there). */
 const withR = (d: Data, f: (r: Redesign) => Redesign): Data => {

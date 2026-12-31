@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { newId } from '../model'
 import { defaultTimer, type TimerPrefs, type TimerStyle } from './extras'
 import type { Ctx } from './pages'
-import { fmt, leftNow, prepare, reset, startPause, started, useTimer, type Step } from './timer'
+import { begin, busy, canStayAwake, fmt, leftNow, prepare, reset, skip, startPause, started, timerState, useTimer, type Step } from './timer'
 import { FootBtn, Page } from './ui'
 
 const STYLES: TimerStyle[] = ['Pie', 'Bar', 'Dots', 'Ring']
@@ -44,16 +44,26 @@ function TimerCanvas({ style, k, color }: { style: TimerStyle; k: number; color:
   return <canvas ref={ref} class="timer-cv" role="img" aria-label="Time left" />
 }
 
+/** What a timed run can and can't do on a phone, or, on another page, that a run is going and Start here takes its place. */
+export function RunNote({ mine }: { mine: boolean }) {
+  const st = timerState()
+  if (!busy()) return null
+  return <p class="timer-note">{mine
+    ? st.running && `${canStayAwake() ? 'The screen stays on while this runs. ' : ''}If you lock the phone, it keeps the time but can't make a sound.`
+    : `${st.label || 'Another timer'} is still going. Start here stops it.`}</p>
+}
+
 export function TimerPage({ ctx }: { ctx: Ctx }) {
   const { r, set, back } = ctx
   const p = r.timer ?? defaultTimer()
-  const [mode, setMode] = useState<'timer' | 'sets'>('timer')
+  const [mode, setMode] = useState<'timer' | 'sets'>(() => (busy() && timerState().owner === 'sets' ? 'sets' : 'timer'))
   const save = (change: Partial<TimerPrefs>) => set({ ...r, timer: { ...p, ...change } })
   const steps: Step[] = mode === 'timer'
     ? [{ name: '', sec: Math.max(1, p.min * 60 + p.sec), color: p.color }]
     : p.steps.map((s) => ({ name: s.name, sec: Math.max(1, Math.round(s.min * 60)), color: s.color }))
   const key = JSON.stringify([mode, steps, p.rounds])
-  useEffect(() => { prepare(mode, steps, mode === 'sets' ? p.rounds : 1) }, [key])
+  const rounds = mode === 'sets' ? p.rounds : 1, name = mode === 'sets' ? 'A set of timers' : 'A timer'
+  useEffect(() => { prepare(mode, steps, rounds, name) }, [key])
   const st = useTimer(true)
   const mine = st.owner === mode
   const cur = mine ? st.steps[st.idx] ?? steps[0] : steps[0]
@@ -63,7 +73,9 @@ export function TimerPage({ ctx }: { ctx: Ctx }) {
 
   return (
     <Page section="timer" onBack={back}
-      footer={<><FootBtn log onClick={startPause}>{mine && st.running ? 'Pause' : 'Start'}</FootBtn><FootBtn onClick={reset}>Reset</FootBtn></>}>
+      footer={<><FootBtn log onClick={() => (mine ? startPause() : begin(mode, steps, rounds, name))}>{mine && st.running ? 'Pause' : 'Start'}</FootBtn>
+        {mode === 'sets' && mine && busy() && <FootBtn onClick={skip}>Next</FootBtn>}
+        <FootBtn onClick={() => { if (mine) { reset(); prepare(mode, steps, rounds, name) } }}>Reset</FootBtn></>}>
       {showOpts && <>
         <div class="chips">
           {(['timer', 'sets'] as const).map((m) => <button key={m} class={`pick-group${mode === m ? ' on' : ''}`} onClick={() => setMode(m)}>{m === 'timer' ? 'Timer' : 'Sets'}</button>)}
@@ -76,6 +88,7 @@ export function TimerPage({ ctx }: { ctx: Ctx }) {
       <TimerCanvas style={p.style} k={k} color={cur.color} />
       <div class="timer-time" style={`color:${cur.color}`}>{fmt(left)}</div>
       {mode === 'sets' && <div class="timer-sub">Step {mine ? st.idx + 1 : 1} of {steps.length} · Round {mine ? st.round : 1} of {p.rounds}</div>}
+      <RunNote mine={mine} />
       {showOpts && mode === 'timer' && <div class="timer-opts">
         <div class="chips">
           <input class="num-in" type="number" inputmode="numeric" min={0} max={600} value={p.min} aria-label="Minutes" onInput={(e) => save({ min: Math.max(0, Number(e.currentTarget.value) || 0) })} /><span>min</span>
