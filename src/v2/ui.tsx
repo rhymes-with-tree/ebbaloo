@@ -29,8 +29,10 @@ export function bigSize(text: string) {
 }
 
 /** A tinted page in one section's color, with its title on top and a footer fixed at the bottom. */
-export function Page({ section, title, onBack, footer, children, sub }: {
+export function Page({ section, title, onBack, footer, children, sub, heading }: {
   section: SectionId; title?: string; onBack?: () => void; footer?: ComponentChildren; children?: ComponentChildren; sub?: ComponentChildren
+  /** In place of the title (the Journal's title box). */
+  heading?: ComponentChildren
 }) {
   const [big, setBig] = useState<string | null>(null)
   useEffect(() => { window.scrollTo(0, 0) }, [section, title])
@@ -41,7 +43,7 @@ export function Page({ section, title, onBack, footer, children, sub }: {
           {onBack ? <button class="pg-back" onClick={onBack} aria-label="Back">‹</button> : <span />}
           <SoundButton />
         </div>
-        <h1 class="pg-title"><Hold text={title ?? SECTIONS[section].name} class="title-hold" /></h1>
+        {heading ?? <h1 class="pg-title"><Hold text={title ?? SECTIONS[section].name} class="title-hold" /></h1>}
         {sub}
         {children}
         {footer && <footer class="pg-foot">{footer}</footer>}
@@ -124,8 +126,10 @@ export function Panel({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** Name plus "Which group?" (and, where lists have them, a small Subgroup dropdown), then Add. */
-export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, extra, top, placeholder = 'Name' }: {
+export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, extra, top, placeholder = 'Name', name: startName = '' }: {
   title: string; groups?: string[]; group?: string; placeholder?: string
+  /** The name to start with (words picked in the Journal). */
+  name?: string
   /** Shown above the name box (Patterns' pick-from-the-list dropdown). */
   top?: ComponentChildren
   /** More to fill in before Add (Favorites' "Is a tool for"). */
@@ -134,7 +138,7 @@ export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, 
   subsOf?: (group: string) => string[]
   onAdd: (name: string, group: string, subgroup?: string) => void; onClose: () => void
 }) {
-  const [name, setName] = useState('')
+  const [name, setName] = useState(startName)
   const [group, setGroup] = useState(start ?? groups?.[0] ?? '')
   const [newGroup, setNewGroup] = useState('')
   const [sub, setSub] = useState('')

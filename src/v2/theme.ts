@@ -23,6 +23,8 @@ export const SECTIONS = {
   skills: { name: 'Skills', color: '#4B5394', tint: '#E6E7F2' },
   // Menstrual cycle (2026-12-25). Rose placeholder from the sketches; Stellyn hasn't picked a color yet.
   cycle: { name: 'Cycle', color: '#A35D6E', tint: '#F3E5E9' },
+  // Journal (2026-12-31). The brown from the sketches; Stellyn hasn't picked a color yet.
+  journal: { name: 'Journal', color: '#7A6A58', tint: '#EFEAE4' },
 } as const
 
 export type SectionId = keyof typeof SECTIONS

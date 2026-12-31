@@ -23,6 +23,7 @@ import { FirstVisit } from './firstVisits'
 import { SkillPage, SkillsPage } from './skills'
 import { ActivityPage, LifeList } from './lifePages'
 import { PackPage, Packing } from './packingPage'
+import { EntryPage, JournalPage } from './journalPages'
 import { onFirstVisit, onVisit, restart } from './onboard'
 import './v2.css'
 
@@ -143,6 +144,8 @@ export function App() {
       case 'cycleChart': return <CycleChart ctx={ctx} />
       case 'cycleCal': return <CycleCalendar key={screen.month ?? ''} ctx={ctx} month={screen.month} />
       case 'pack': return <PackPage key={screen.id} ctx={ctx} id={screen.id} />
+      case 'journal': return <JournalPage ctx={ctx} />
+      case 'entry': return <EntryPage key={screen.id} ctx={ctx} id={screen.id} pre={screen.pre} />
       case 'meals': return <Meals ctx={ctx} />
       case 'sleep': return <Sleep ctx={ctx} />
       case 'sound': return <SoundPage id={screen.id} back={back}
