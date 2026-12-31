@@ -6,18 +6,20 @@ import { Bullseye, ExercisePage, FeelingPage, FeelingsPage, PracticePage, Practi
 import { StimFull, StimHome, optsFor } from './stim'
 import { drops, isMode } from './drops'
 import { birdsongFrom } from './melodies'
-import { WordHelp } from './words'
+import { WordHelp, lockWordsOf, setLockWords } from './words'
 import { BodyPage } from './bodyPage'
 import { SoundPage } from './sounds'
 import { SOUNDS } from './sound'
 import { TimerPage } from './timerPage'
-import { Meals, RoutinePage, Routines, Sleep } from './daily'
+import { takeFinished, useTimer } from './timer'
+import { Meals, RoutinePage, Routines, Sleep, stepsDone } from './daily'
 import { backedUp, type Data } from '../model'
 import { checkDevice, hasPassword, open, retry, save, saveState, watchSaves, type SaveState } from '../store'
 import type { Locked } from '../lock'
 import { LockScreen, PasswordSection, SaveProblem, Unreadable } from './lockPage'
 import { backupIsDue, newSinceBackup, removeEvent, saveEvent, whatsLogged, withRedesign, type Data2, type Redesign } from './data'
 import { RecordPage } from './recordPage'
+import { ProfilePage } from './profilePage'
 import { CycleCalendar, CycleChart } from './cyclePages'
 import { EventLog, ForPats, forNames, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
 import { FirstVisit } from './firstVisits'
@@ -26,7 +28,7 @@ import { ActivityPage, LifeList } from './lifePages'
 import { PackPage, Packing } from './packingPage'
 import { EntryPage, JournalPage } from './journalPages'
 import { closeTop } from './overlay'
-import { setLockContact } from './urgent'
+import { peopleOf, setLockContacts } from './urgent'
 import { onFirstVisit, onVisit, restart } from './onboard'
 import './v2.css'
 
@@ -85,9 +87,24 @@ export function App() {
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
-  // Urgent help on the lock screen shows the same person as inside.
-  const contact = data?.redesign.contact
-  useEffect(() => { if (data) setLockContact(contact) }, [!data, contact])
+  // Urgent help on the lock screen shows the same people as inside.
+  const people = JSON.stringify(data ? peopleOf(data.redesign) : [])
+  useEffect(() => { if (data) setLockContacts(JSON.parse(people)) }, [!data, people])
+  // So do the word groups they ticked for it. With no password there's no lock screen, so nothing is kept outside.
+  const onLock = JSON.stringify(data && hasPassword() ? lockWordsOf(data) : [])
+  useEffect(() => { if (data) setLockWords(JSON.parse(onLock)) }, [!data, onLock])
+  // A timed routine's steps are saved as done when their time ends, whatever page is open.
+  useTimer()
+  useEffect(() => {
+    const f = data && takeFinished()
+    if (!f) return
+    const mark = (d: Full): Full => { const r = stepsDone(d.redesign, f.owner, f.steps); return r === d.redesign ? d : { ...d, redesign: r } }
+    const next = mark(data)
+    if (next === data) return
+    setData(next)
+    setUndo((u) => u && { ...u, before: mark(u.before) })
+    save(next)
+  })
   useEffect(() => {
     if (!undo) return
     const t = setTimeout(() => setUndo(null), 15000)
@@ -188,6 +205,7 @@ export function App() {
           tagSong={(song) => <ForPats key={song.id} compact label="This Birdsong melody is a tool for" ctx={ctx} thing={{ name: `Birdsong · ${song.name}`, link: { name: 'stimFull', id: `drops:song:${song.id}` } }} />}
           setOpts={(id, o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, [id]: o } })}
           go={(id) => { history.replaceState(null, ''); setStack([...stack.slice(0, -1), { name: 'stimFull', id }]) }} />
+      case 'profile': return <ProfilePage ctx={ctx} />
       case 'senses': return <SensoryPage ctx={ctx} data={data} />
       case 'sense': return <SensoryPage key={screen.id} ctx={ctx} data={data} only={SENSE_NAMES.find((n) => n === screen.id)} />
       case 'favorites': return <FavShelf data={data} update={update} undoable={undoable} back={back} open={(id) => go({ name: 'favorite', id })} />
@@ -202,7 +220,7 @@ export function App() {
       case 'activity': return <ActivityPage key={screen.id} ctx={ctx} id={screen.id} />
       case 'skills': return <SkillsPage ctx={ctx} />
       case 'skill': return <SkillPage key={screen.id} ctx={ctx} id={screen.id} />
-      case 'feelings': return <FeelingsPage ctx={ctx} />
+      case 'feelings': return <FeelingsPage ctx={ctx} place={screen} />
       case 'body': return <BodyPage ctx={ctx} />
       case 'feeling': return <FeelingPage key={screen.core + screen.word} ctx={ctx} core={screen.core} word={screen.word} />
       case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { undoable(d, 'Backup restored'); back() }}>

@@ -19,12 +19,15 @@ export function openThing(ctx: Ctx, key: ThingKey) {
   else ctx.go({ name: 'item', id })
 }
 
-/** "Last started Dec 3 · day 23 · next around Dec 31" under the Period page's title. */
+/** "Jan 22 to Feb 7", or one day when every gap has been the same. */
+const range = (n: { from: number; to: number }) => (n.from === n.to ? short(n.from) : `${short(n.from)} to ${short(n.to)}`)
+
+/** "Last started Dec 3 · day 23 · next around Dec 29 to Jan 2" under the Period page's title. */
 export function CycleSub({ ctx }: { ctx: Ctx }) {
   const c = cycleInfo(ctx.r)
   const last = c?.runs[c.runs.length - 1]
   if (!c || !last) return <p class="pg-sub">Mark a day you bleed to start</p>
-  return <p class="pg-sub">Last started {short(last.start)} · day {c.today - last.start + 1}{c.next && c.next.day > c.today ? ` · next around ${short(c.next.day)}` : ''}</p>
+  return <p class="pg-sub">Last started {short(last.start)} · day {c.today - last.start + 1}{c.next && (c.today <= c.next.to ? ` · next around ${range(c.next)}` : ' · later than usual')}</p>
 }
 
 /** Log (for Period), and Bleeding today with how heavy once it's marked. */
@@ -68,7 +71,9 @@ export function AroundRows({ ctx }: { ctx: Ctx }) {
 
 /** BLEEDING on the Period page: each time, newest first, with a way to the calendar. */
 export function BleedRows({ ctx }: { ctx: Ctx }) {
-  const rs = runs(ctx.r.bleed).slice(-6).reverse()
+  const all = runs(ctx.r.bleed)
+  const rs = all.slice(-6).reverse()
+  const gap = (x: (typeof all)[number]) => { const i = all.indexOf(x); return i ? x.start - all[i - 1].start : 0 }
   return <>
     <Bar section="events" right={<button class="bar-link" onClick={() => ctx.go({ name: 'cycleCal' })}>Calendar ›</button>}>BLEEDING</Bar>
     <div class="plain">
@@ -76,7 +81,7 @@ export function BleedRows({ ctx }: { ctx: Ctx }) {
         <div class="row" key={x.start}>
           <button class="row-main hold" onClick={() => ctx.go({ name: 'cycleCal', month: numDay(x.start).slice(0, 7) })}>
             <span class="row-name">{x.end > x.start ? `${short(x.start)} - ${short(x.end)}` : short(x.start)}</span>
-            <span class="row-small">{days(x.end - x.start + 1)}</span>
+            <span class="row-small">{days(x.end - x.start + 1)}{gap(x) > 0 && <><br />{days(gap(x))} after the one before</>}</span>
             <span class="row-go" aria-hidden="true">›</span>
           </button>
         </div>
@@ -167,7 +172,7 @@ export function CycleCalendar({ ctx, month }: { ctx: Ctx; month?: string }) {
         <Bar section="cycle">COMING UP</Bar>
         <div class="plain">
           <div class="row"><span class="row-main"><span class="row-name">Bleeding</span>
-            <span class="row-small">around {short(guess.day)}<br />in {days(guess.day - c!.today)}</span></span></div>
+            <span class="row-small">around {range(guess)}<br />most likely in {days(guess.day - c!.today)}</span></span></div>
           {soon.map((a) => (
             <div class="row" key={a.key}>
               <Hold text={thingName(r, a.key)} onTap={() => openThing(ctx, a.key)} class="row-main">

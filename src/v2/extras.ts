@@ -131,7 +131,9 @@ export interface MyValue { name: string; why?: string; looks?: string; now?: str
  * sort: each card's pile. mine: what My values shows; after the four-step sort, the top five in order
  * first. ten: the top ten picked in step 2. five: the top five in order from step 3.
  */
-export interface Values { sort: Record<string, Sort>; mine: MyValue[]; ten?: string[]; five?: string[] }
+export interface Values { sort: Record<string, Sort>; mine: MyValue[]; ten?: string[]; five?: string[]
+  /** The top five while they're still being picked, before Next. */
+  picking?: string[] }
 
 // ---------- My Practice ----------
 

@@ -1,7 +1,7 @@
 import { JournalRows } from './journalPages'
 import type { JTag } from './journal'
 import { hasPassword } from '../store'
-import { isDim, setDim } from './dim'
+import { setDim, useDim } from './dim'
 import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type FavoriteList, type Severity } from '../model'
@@ -9,12 +9,13 @@ import {
   EXAMPLE_PATS, addExample, norm, type Example,
   addItem, addPat, byGroup, countThisMonth, didntHelp, dropDraft, editItem, eventsWith, keepDraft, removeEvent, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
   feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, blocks as itemBlocks, subgroupsOf, renameSubgroup, moveSubgroup, shiftSubgroup, shiftItem, symptomsFor, toolsForSymptom, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
-  poorSleepOffer, splitList,
+  poorSleepOffer, scanOf, splitList, withScan, type ScanMark,
 } from './data'
 import { routinesOf } from './daily'
 import { SENSE_LABEL, SENSE_NAMES, senseLabel, type SenseEntry, type SenseName, type Sensory } from './extras'
 import { BodyPanel } from './bodyPage'
 import { ScanCircles } from './scanPage'
+import { EVERY, PLACE_NAMES, canAskWhere, isBodyGroup, scanName, type ScanPlace } from './scanBody'
 import { ToolCircles } from './toolCircles'
 import { Honey, STRIPE_SHADES, Tabs, tint, type Circle } from './circles'
 import { FeelDot, FeelFold, FeelPanel, FeelRow, FeltBar, MightFeel, openFeel } from './feel'
@@ -29,11 +30,12 @@ import { KIND_SECTION, SECTIONS, type SectionId } from './theme'
 import { ToolTagPanel, tagNames, tagsOf } from './tags'
 import { SKILLS } from './skills'
 import { LifePart } from './lifePages'
+import { UrgentLink, peopleOf, setPeople } from './urgent'
 import { lifeForPat, lifeLine } from './life'
 import { LONGS, helpedCount, isMedicine, lastDose } from './record'
 import { around, cycleInfo, cyclePat, eventWhen, oftenLine } from './cycle'
 import { AroundRows, BleedRows, CycleFoot, CycleSub } from './cyclePages'
-import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtShort, fmtTime } from './ui'
+import { AddPanel, MANY, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtShort, fmtTime } from './ui'
 
 export type Screen =
   | { name: 'home' }
@@ -49,11 +51,11 @@ export type Screen =
   | { name: 'timer' } | { name: 'routines' } | { name: 'routine'; id: string } | { name: 'meals' } | { name: 'sleep' }
   | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string } | { name: 'backup' }
   | { name: 'values' } | { name: 'valueSort' } | { name: 'bullseye' }
-  | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings' } | { name: 'feeling'; core: string; word: string } | { name: 'body' }
+  | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings'; sel?: number; col?: number } | { name: 'feeling'; core: string; word: string } | { name: 'body' }
   | { name: 'skills' } | { name: 'skill'; id: string }
   | { name: 'life' } | { name: 'activity'; id: string }
   | { name: 'packing' } | { name: 'pack'; id: string }
-  | { name: 'record'; id: string }
+  | { name: 'record'; id: string } | { name: 'profile' }
   | { name: 'cycleChart' } | { name: 'cycleCal'; month?: string }
   | { name: 'journal' } | { name: 'entry'; id: string; pre?: JTag[] }
   | { name: 'soon'; section: SectionId }
@@ -220,7 +222,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
   const { go, r, set } = ctx
   const [editing, setEditing] = useState(false)
   const [reopen, setReopen] = useState<string | null>(null)
-  const [dim, setDimmed] = useState(isDim())
+  const dim = useDim()
   const own = r.hidden ?? []
   // Parts a new person hasn't reached yet stay off Home (faded while editing) until their stone comes up.
   const coming = notYet(r.onboard)
@@ -236,6 +238,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
         onClick={() => (editing ? (later ? undefined : flip(id)) : go(to))}>
         {two ? twoLines(SECTIONS[id].name).map((w, i) => <span key={i}>{w}</span>) : SECTIONS[id].name}
         {id === 'events' && !editing && !!r.drafts?.length && <small class="tile-note">{r.drafts.length} to finish</small>}
+        {id === 'routines' && <small class="tile-note">and packing</small>}
         {editing && !later && <span class="tile-mark" aria-hidden="true">{off ? '+' : '✕'}</span>}
       </button>
     )
@@ -279,11 +282,14 @@ export function Home({ ctx }: { ctx: Ctx }) {
         row([[{ id: 'patterns', go: { name: 'patterns' }, two: true }, 'small'], [{ id: 'sensory', go: { name: 'senses' } }, 'small']]),
         row([[{ id: 'values', go: { name: 'values' } }, 'small'], [{ id: 'favorites', go: { name: 'favorites' } }, 'small']]),
       ])}
+      {/* Until Word Help or Skills is on Home there's no other way to Urgent help. */}
+      {!editing && ((r.onboard && !r.onboard.done) || (hidden.includes('words') && hidden.includes('skills')))
+        && <div class="lock-urgent"><UrgentLink people={peopleOf(r)} onPeople={(people) => set(setPeople(r, people))} /></div>}
       <div class="home-end">
         {editing
           ? <>{coming.length > 0 && <button class="home-backup" onClick={() => set({ ...r, onboard: { ...r.onboard!, step: STONES.length - 1, done: true } })}>Show all now</button>}
             <button class="home-backup" onClick={() => setEditing(false)}>Done</button></>
-          : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class={`home-backup${ctx.app.unsaved ? ' due' : ''}`} onClick={() => go({ name: 'backup' })}>{ctx.app.unsaved ? `Back up · ${ctx.app.unsaved} new` : 'Backup'}</button><button class="home-backup" aria-pressed={dim} onClick={() => { setDim(!dim); setDimmed(!dim) }}>Dim</button>{hasPassword() && <button class="home-backup" onClick={() => location.reload()}>Lock</button>}</>}
+          : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class={`home-backup${ctx.app.unsaved ? ' due' : ''}`} onClick={() => go({ name: 'backup' })}>{ctx.app.unsaved ? `Back up · ${ctx.app.unsaved} new` : 'Backup'}</button><button class="home-backup" aria-pressed={dim} onClick={() => setDim(!dim)}>Dark mode</button>{hasPassword() && <button class="home-backup" onClick={() => location.reload()}>Lock</button>}</>}
       </div>
       <img class="home-name" src={`${import.meta.env.BASE_URL}wordmark-top.svg`} alt="ebbaloo" />
     </main>
@@ -297,17 +303,19 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
   const { r, set, go, back } = ctx
   const section = KIND_SECTION[kind]
   const [mode, setMode] = useState<'view' | 'log' | 'edit'>('view')
-  const [picked, setPicked] = useState<string[]>([])
+  // Scan's picks say where on the body; the other lists' are only the thing.
+  const [picked, setPicked] = useState<ScanMark[]>([])
   const [adding, setAdding] = useState(false)
   const [fresh, setFresh] = useState<Fresh>({})
   const groups = groupsOf(r, kind)
+  const flip = (id: string, at?: ScanPlace) => setPicked(picked.some((m) => m.id === id && m.at === at) ? picked.filter((m) => m.id !== id || m.at !== at) : [...picked, { id, ...(at ? { at } : {}) }])
 
   const row = (x: Item) => {
     if (mode === 'log') {
-      const on = picked.includes(x.id)
+      const on = picked.some((m) => m.id === x.id)
       return (
         <label class="row check" key={x.id}>
-          <input type="checkbox" checked={on} onChange={() => setPicked(on ? picked.filter((i) => i !== x.id) : [...picked, x.id])} />
+          <input type="checkbox" checked={on} onChange={() => flip(x.id)} />
           <span>{x.name}</span>
         </label>
       )
@@ -324,21 +332,23 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
   }
 
   const startLog = () => {
-    const pre: Partial<Ev> = kind === 'scan' ? { scan: picked } : kind === 'trigger' ? { triggers: picked } : { symptoms: picked.map((id) => ({ id })) }
-    const linked = [...new Set(picked.flatMap((id) => patsOf(r, r.items.find((x) => x.id === id)!).map((p) => p.id)))]
+    const ids = picked.map((m) => m.id)
+    const pre: Partial<Ev> = kind === 'scan' ? withScan({ scan: [] }, picked) : kind === 'trigger' ? { triggers: ids } : { symptoms: ids.map((id) => ({ id })) }
+    const linked = [...new Set(ids.flatMap((id) => patsOf(r, r.items.find((x) => x.id === id)!).map((p) => p.id)))]
     go({ name: 'log', isNew: true, ev: newEvent({ ...pre, ...(linked.length === 1 ? { pat: linked[0] } : {}) }) })
   }
 
   const footer = mode === 'log'
-    ? <><FootBtn quiet onClick={() => { setMode('view'); setPicked([]) }}>Cancel</FootBtn><FootBtn log onClick={startLog}>Next</FootBtn></>
+    // Cancel keeps what's ticked, so a stray tap loses nothing; Clear unticks it all.
+    ? <><FootBtn quiet onClick={() => setMode('view')}>Cancel</FootBtn>{picked.length > 0 && <FootBtn quiet onClick={() => setPicked([])}>Clear</FootBtn>}<FootBtn log onClick={startLog}>Next</FootBtn></>
     : mode === 'edit'
       ? <FootBtn onClick={() => setMode('view')}>Done</FootBtn>
-      : <><FootBtn onClick={() => setMode('edit')}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn><FootBtn log onClick={() => setMode('log')}>Log</FootBtn></>
+      : <><FootBtn onClick={() => setMode('edit')}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn><FootBtn log onClick={() => setMode('log')}>{picked.length ? `Log · ${picked.length}` : 'Log'}</FootBtn></>
 
   return (
     <Page section={section} onBack={back} footer={footer}>
       {kind === 'scan' && mode !== 'edit' && <ScanCircles items={r.items.filter((x) => x.kind === 'scan')} groups={groups} picked={picked} logging={mode === 'log'}
-        onTap={(x) => mode === 'log' ? setPicked(picked.includes(x.id) ? picked.filter((i) => i !== x.id) : [...picked, x.id]) : go({ name: 'item', id: x.id })} />}
+        onTap={(x, at) => mode === 'log' ? flip(x.id, at) : go({ name: 'item', id: x.id })} />}
       {(kind !== 'scan' || mode === 'edit') && groups.map((g) => {
         const items = r.items.filter((x) => x.kind === kind && x.group === g)
         const blocks = itemBlocks(items)
@@ -348,7 +358,7 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
           : <Stripes cols={1} blocks={blocks.map((b) => b.items.map(row))}
             labels={blocks.map((b) => b.subgroup && <SubLabel name={b.subgroup} />)} />}</Fragment>
       })}
-      {adding && <AddPanel title={`Add to ${SECTIONS[section].name}`} groups={groups} subsOf={(g) => subgroupsOf(r, kind, g)} onClose={() => setAdding(false)}
+      {adding && <AddPanel placeholder={MANY} title={`Add to ${SECTIONS[section].name}`} groups={groups} subsOf={(g) => subgroupsOf(r, kind, g)} onClose={() => setAdding(false)}
         onAdd={(name, group, sub) => { set(splitList(name).reduce((acc, n) => addItem(acc, kind, n, group, sub)[0], r)); setAdding(false) }} />}
     </Page>
   )
@@ -623,7 +633,7 @@ function LinkPats({ ctx, item, onClose }: { ctx: Ctx; item: Item; onClose: () =>
         set(splitList(name).reduce((acc, n) => { const have = acc.pats.find((x) => norm(x.name) === norm(n)); const [r2, p] = have ? [acc, have] : addPat(acc, n); return setLink(r2, p.id, item, true) }, r))
         setName('')
       }}>
-        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="New pattern" aria-label="New pattern" />
+        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="New pattern; another" aria-label="New pattern" />
         <button class="btn-solid" disabled={!name.trim()}>Add</button>
       </form>
       {item.kind !== 'symptom' && <FeelFold ctx={ctx} chosen={feelsOf(r, item)} onToggle={(k, on) => set(setFeel(r, k, item, on))} />}
@@ -755,7 +765,7 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
       onToggle={(items, on, r2) => set(items.reduce((acc, it) => setLink(acc, p.id, it, on), r2 ?? r))} onClose={() => setPicking(null)} />}
   </>
   const end = <>
-    <Bar section="events" right={evs.length > 0 && <button class="bar-link" onClick={() => go({ name: 'record', id: p.id })}>Print or share ›</button>}>EVENTS</Bar>
+    <Bar section="events" right={(evs.length > 0 || (p.cycle && !!r.bleed?.length)) && <button class="bar-link" onClick={() => go({ name: 'record', id: p.id })}>Print or share ›</button>}>EVENTS</Bar>
     {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} dated /> : <div class="plain" />}
     {unsure.length > 0 && <button class="plain-add" onClick={() => setMoving(true)}>+ Move in from Not sure yet</button>}
     <JournalRows ctx={ctx} tag={{ kind: 'pat', id: p.id }} />
@@ -899,27 +909,31 @@ export function PickItems({ ctx, kind, title, chosen, first, senses, only, onTog
   for (const [sec, label, ts] of things) tabs.push({ id: `a:${label}`, name: tabName(label), color: SECTIONS[sec].color, circles: () => ts.map((t) => thing(t, sec)) })
   const [open, setOpen] = useState(tabs[0]?.id ?? '')
   const tab = tabs.find((t) => t.id === open) ?? tabs[0]
-  // A new one goes in the group whose tab was opened last, unless the person picks another.
-  const [group, setGroup] = useState(groups[0] ?? 'OTHER')
+  // A new one goes in the group whose tab was opened, or the one picked under the box. With neither, it asks: a new
+  // medicine put in the wrong group would have no dose and be missing from the print page.
+  const [group, setGroup] = useState(groups.length > 1 ? '' : groups[0] ?? 'OTHER')
   return (
     <Panel title={title} onClose={onClose}>
       {tabs.length > 1 && <Tabs label={title} open={tab.id} onOpen={(id) => { setOpen(id); if (id.startsWith('g:')) setGroup(id.slice(2)) }} tabs={tabs} />}
       {tab && <div class="circles-page" style={`--c:${tab.color}`}><Honey label={tab.name} circles={tab.circles()} /></div>}
       <form class="inline-add" onSubmit={(e) => {
         e.preventDefault()
-        if (!name.trim()) return
+        if (!name.trim() || !group) return
         let r2 = r
         const its: Item[] = []
         for (const n of splitList(name)) { const [next, it] = addItem(r2, kind, n, group); r2 = next; its.push(it) }
         onToggle(its, true, r2)
         setName('')
       }}>
-        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={`New ${KIND_WORD[kind]}`} aria-label={`New ${KIND_WORD[kind]}`} />
-        <button class="btn-solid" disabled={!name.trim()}>Add</button>
+        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={`New ${KIND_WORD[kind]}; another`} aria-label={`New ${KIND_WORD[kind]}`} />
+        <button class="btn-solid" disabled={!name.trim() || !group}>Add</button>
       </form>
-      {name.trim() && <div class="pick-groups">
-        {groups.map((g) => <button type="button" key={g} class={`pick-group${group === g ? ' on' : ''}`} onClick={() => setGroup(g)}>{g}</button>)}
-      </div>}
+      {name.trim() && groups.length > 1 && <>
+        <div class="panel-label">Which group?</div>
+        <div class="pick-groups">
+          {groups.map((g) => <button type="button" key={g} class={`pick-group${group === g ? ' on' : ''}`} aria-pressed={group === g} onClick={() => setGroup(g)}>{g}</button>)}
+        </div>
+      </>}
     </Panel>
   )
 }
@@ -957,7 +971,7 @@ export function Tools({ ctx }: { ctx: Ctx }) {
     <Page section="tools" onBack={back}
       footer={<><FootBtn onClick={() => go({ name: 'toolsFor', edit: true })}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn><FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>Log</FootBtn></>}>
       <Stripes cols={1} blocks={rows.map((x) => [x])} />
-      {adding && <AddPanel title="Add a tool" groups={groupsOf(r, 'tool')} subsOf={(g) => subgroupsOf(r, 'tool', g)} onClose={() => setAdding(false)}
+      {adding && <AddPanel placeholder={MANY} title="Add a tool" groups={groupsOf(r, 'tool')} subsOf={(g) => subgroupsOf(r, 'tool', g)} onClose={() => setAdding(false)}
         onAdd={(name, group, sub) => { set(splitList(name).reduce((acc, n) => addItem(acc, 'tool', n, group, sub)[0], r)); setAdding(false) }} />}
     </Page>
   )
@@ -1002,7 +1016,7 @@ export function ToolsFor({ ctx, pat, feel, edit }: { ctx: Ctx; pat?: string; fee
         </Fragment>
       ))}
       {name && !tools.length && <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}
-      {adding && <AddPanel title="Add a tool" groups={order} subsOf={(g) => subgroupsOf(r, 'tool', g)} onClose={() => setAdding(false)}
+      {adding && <AddPanel placeholder={MANY} title="Add a tool" groups={order} subsOf={(g) => subgroupsOf(r, 'tool', g)} onClose={() => setAdding(false)}
         onAdd={(name, group, sub) => { set(splitList(name).reduce((acc, n) => addItem(acc, 'tool', n, group, sub)[0], r)); setAdding(false) }} />}
       {picking && ids && <PickItems ctx={ctx} kind="tool" title={`For ${name}`} chosen={ids}
         onToggle={(items, on, r2) => set(items.reduce((acc, it) => p ? setLink(acc, p.id, it, on) : setFeel(acc, feel!, it, on, 'tools'), r2 ?? r))} onClose={() => setPicking(false)} />}
@@ -1027,7 +1041,7 @@ export function EventRows({ ctx, evs, editing, dated, draft }: { ctx: Ctx; evs: 
       const after = joinNames(r, e.triggers)
       const tools = (ok: (f?: Effect) => boolean) => e.tools.filter((t) => ok(t.eff) && nameOf(r, t.id)).map((t) => `${nameOf(r, t.id)}${t.dose ? ` ${t.dose}` : ''}`).join(', ')
       const help = tools((f) => helped(f)), nothing = tools((f) => f === 'none'), worse = tools((f) => f === 'worse'), tried = tools((f) => !f)
-      const scanned = joinNames(r, e.scan)
+      const scanned = scanOf(e).filter((m) => nameOf(r, m.id)).map((m) => scanName(nameOf(r, m.id)!, m)).join(', ')
       const symptoms = e.symptoms.map((s) => ({ n: nameOf(r, s.id), sev: s.sev })).filter((s) => s.n).map((s) => (s.sev ? `${s.n} (${s.sev})` : s.n)).join(', ')
       const title = `${pat ?? 'Not sure yet'}`
       return [
@@ -1087,13 +1101,18 @@ const localInput = (iso: string) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 
+/** Nothing on it yet but the time. */
+const isBlank = (e: Ev) => !e.pat && !e.note && !e.scan.length && !e.triggers.length && !e.symptoms.length && !e.tools.length && !e.felt?.length && !e.life?.length
+
 /** One event: which pattern, when, then Scan, Triggers, Symptoms (with severity) and Tools (with how much they helped). */
 export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   ctx: Ctx; start: Ev; isNew: boolean; onSave: (e: Ev) => void; onDelete: (e: Ev) => void
 }) {
   const { r, set, back } = ctx
   // Opening an unfinished log goes on with it; anything changed here is kept as unfinished until Save or Cancel.
-  const [base] = useState(() => { const kept = r.drafts?.find((x) => x.id === start.id); return kept ? { ev: kept, json: '' } : ((ev) => ({ ev, json: JSON.stringify(ev) }))(start) })
+  const [base] = useState(() => { const kept = r.drafts?.find((x) => x.id === start.id); return kept ? { ev: kept, json: '' }
+    // A new log that opens with something in it (Log Migraines, picks from Scan) is kept from the start, so putting the phone down keeps the time.
+    : { ev: start, json: isNew && !isBlank(start) ? '' : JSON.stringify(start) } })
   const [e, setE] = useState(base.ev)
   const changed = JSON.stringify(e) !== base.json
   useEffect(() => {
@@ -1115,7 +1134,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   const offer = isNew ? poorSleepOffer(r, e) : undefined
   const ids = (k: Kind) => k === 'scan' ? e.scan : k === 'trigger' ? e.triggers : k === 'symptom' ? e.symptoms.map((s) => s.id) : e.tools.map((t) => t.id)
   const toggle = (k: Kind, id: string, on: boolean) => setE((cur) => {
-    if (k === 'scan') return { ...cur, scan: on ? [...cur.scan, id] : cur.scan.filter((x) => x !== id) }
+    if (k === 'scan') return withScan(cur, on ? [...scanOf(cur), { id }] : scanOf(cur).filter((m) => m.id !== id))
     if (k === 'trigger') return { ...cur, triggers: on ? [...cur.triggers, id] : cur.triggers.filter((x) => x !== id) }
     if (k === 'symptom') return { ...cur, symptoms: on ? [...cur.symptoms, { id }] : cur.symptoms.filter((x) => x.id !== id) }
     return { ...cur, tools: on ? [...cur.tools, { id, ...(isMedicine(r.items.find((x) => x.id === id)) && lastDose(r, id) ? { dose: lastDose(r, id) } : {}) }] : cur.tools.filter((x) => x.id !== id) }
@@ -1150,7 +1169,33 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
 
       {(e.scan.length > 0) && <>
         <Bar section="scan" right={add('scan')}>SCAN</Bar>
-        <div class="plain">{e.scan.map((id) => <div class="row log-row" key={id}><Hold text={name(id)} class="row-main"><span class="row-name">{name(id)}</span></Hold>{x('scan', id)}</div>)}</div>
+        <div class="plain">{scanOf(e).map((m, i, all) => {
+          const it = r.items.find((y) => y.id === m.id)
+          const where = !!m.at || (!!it && isBodyGroup(it.group) && canAskWhere(it.name))
+          const put = (change: Partial<ScanMark>) => setE((cur) => withScan(cur, scanOf(cur).map((y, j) => (j === i ? { ...y, ...change } : y))))
+          return (
+            <div class="row log-row scan-row" key={`${m.id}:${m.at ?? ''}`}>
+              <Hold text={name(m.id)} class="row-main"><span class="row-name">{name(m.id)}</span></Hold>
+              {where && <span class="row-pick">
+                <select class={`quiet-select${m.at ? '' : ' unset'}`} value={m.at ?? ''} aria-label={`Where: ${name(m.id)}`} onChange={(ev) => {
+                  const v = ev.currentTarget.value
+                  if (v === '+') { ev.currentTarget.value = m.at ?? ''; setE((cur) => { const ms = scanOf(cur); return withScan(cur, [...ms.slice(0, i + 1), { id: m.id }, ...ms.slice(i + 1)]) }) } else put({ at: (v || undefined) as ScanPlace | undefined })
+                }}>
+                  <option value="">Where?</option>
+                  {EVERY.map((p) => <option key={p} value={p} disabled={all.some((y, j) => j !== i && y.id === m.id && y.at === p)}>{PLACE_NAMES[p]}</option>)}
+                  {m.at && !all.some((y) => y.id === m.id && !y.at) && <option value="+">+ Another place</option>}
+                </select>
+              </span>}
+              <span class="row-pick">
+                <select class={`quiet-select${m.sev ? '' : ' unset'}`} value={m.sev ?? ''} aria-label={`How bad: ${name(m.id)}${m.at ? `, ${PLACE_NAMES[m.at]}` : ''}`} onChange={(ev) => put({ sev: (ev.currentTarget.value || undefined) as Severity | undefined })}>
+                  <option value="">How bad?</option>
+                  {SEVERITIES.map((v) => <option key={v} value={v}>{v}</option>)}
+                </select>
+              </span>
+              <button class="x" aria-label={`Remove ${scanName(name(m.id), { ...m, sev: undefined })}`} onClick={() => setE((cur) => withScan(cur, scanOf(cur).filter((_, j) => j !== i)))}>✕</button>
+            </div>
+          )
+        })}</div>
       </>}
 
       {felt('felt', 'I FELT')}
@@ -1220,7 +1265,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
         setSaving(false)
       }} />}
 
-      {feeling && <FeelPanel title={feeling === 'felt' ? 'I felt' : 'Then I felt'} r={r} chosen={e[feeling] ?? []} onClose={() => setFeeling(null)}
+      {feeling && <FeelPanel unsure title={feeling === 'felt' ? 'I felt' : 'Then I felt'} r={r} chosen={e[feeling] ?? []} onClose={() => setFeeling(null)}
         first={feeling === 'felt' ? [...(pat ? [{ label: `FOR ${pat.name.toUpperCase()}`, keys: pat.feelings ?? [] }] : []), { label: 'I MIGHT FEEL', keys: likelyFeelings(r, e) }] : []}
         onToggle={(k, on) => toggleFeel(feeling, k, on)} />}
 

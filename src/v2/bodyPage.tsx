@@ -43,7 +43,7 @@ function Figure({ view, at, onArea }: { view: BodyView; at: string | null; onAre
  * and the area's words open as circles round it. An area with lots of words opens to named parts first (Head: Eyes,
  * Ears...). Tapping the middle circle goes back a step. onWord is what tapping a word does; words in chosen show dark.
  */
-export function BodyPicker({ chosen = [], onWord }: { chosen?: string[]; onWord: (word: string) => void }) {
+export function BodyPicker({ chosen = [], picking, onWord }: { chosen?: string[]; /** Taps pick words, rather than showing them big. */ picking?: boolean; onWord: (word: string) => void }) {
   const [view, setView] = useState<BodyView>('front')
   const [at, setAt] = useState<string | null>(null)
   const [part, setPart] = useState(-1)
@@ -93,7 +93,7 @@ export function BodyPicker({ chosen = [], onWord }: { chosen?: string[]; onWord:
           <BodyCircle key={`mid:${line?.name ?? area.name}`} text={line?.name ?? area.name} x={0} y={0} r={52} size={24} dark
             onTap={() => (line ? setPart(-1) : setAt(null))} />
           {ring(shown).map((c, i) => (
-            <BodyCircle key={c.text} {...c} dark={!parts && on.includes(norm(c.text))} pressed={parts || !chosen.length ? undefined : on.includes(norm(c.text))}
+            <BodyCircle key={c.text} {...c} dark={!parts && on.includes(norm(c.text))} pressed={parts || !picking ? undefined : on.includes(norm(c.text))}
               onTap={() => (parts ? setPart(i) : onWord(c.text))} />
           ))}
         </div>
@@ -114,7 +114,7 @@ export function BodyPanel({ ctx, e, onChange, onClose }: { ctx: Ctx; e: Ev; onCh
   const names = e.symptoms.map((s) => r.items.find((x) => x.id === s.id)?.name ?? '')
   return (
     <Panel title="Body" onClose={onClose}>
-      <BodyPicker chosen={names} onWord={(w) => {
+      <BodyPicker picking chosen={names} onWord={(w) => {
         const had = e.symptoms.find((s) => norm(r.items.find((x) => x.id === s.id)?.name ?? '') === norm(w))
         if (had) { onChange({ ...e, symptoms: e.symptoms.filter((s) => s !== had) }); return }
         const [r2, e2] = addBodyWord(r, e, w)
@@ -136,8 +136,8 @@ export function BodyPage({ ctx }: { ctx: Ctx }) {
     ctx.go({ name: 'log', isNew: true, ev: e })
   }
   const footer = logging
-    ? <><FootBtn quiet onClick={() => { setLogging(false); setPicked([]) }}>Cancel</FootBtn><FootBtn log onClick={next}>Next</FootBtn></>
-    : <FootBtn log onClick={() => setLogging(true)}>Log</FootBtn>
+    ? <><FootBtn quiet onClick={() => setLogging(false)}>Cancel</FootBtn>{picked.length > 0 && <FootBtn quiet onClick={() => setPicked([])}>Clear</FootBtn>}<FootBtn log onClick={next}>Next</FootBtn></>
+    : <FootBtn log onClick={() => setLogging(true)}>{picked.length ? `Log · ${picked.length}` : 'Log'}</FootBtn>
   return (
     <Page section="symptoms" title="Body" onBack={ctx.back} footer={footer}>
       <BodyWords logging={logging} picked={picked} setPicked={setPicked} />
@@ -149,7 +149,7 @@ export function BodyPage({ ctx }: { ctx: Ctx }) {
 /** Inside the page, so a tap reaches the page's big-word screen. */
 function BodyWords({ logging, picked, setPicked }: { logging: boolean; picked: string[]; setPicked: (p: string[]) => void }) {
   const show = useContext(BigWord)
-  return <BodyPicker chosen={logging ? picked : []} onWord={(w) => {
+  return <BodyPicker picking={logging} chosen={logging ? picked : []} onWord={(w) => {
     if (!logging) { show(w); return }
     setPicked(picked.includes(w) ? picked.filter((x) => x !== w) : [...picked, w])
   }} />

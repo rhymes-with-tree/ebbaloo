@@ -217,10 +217,12 @@ function Header({ title, onBack, right }: { title: string; onBack?: () => void; 
   )
 }
 
-/** iPhone Safari can clear a site's data after 7 days without a visit; an app on the Home Screen keeps it. */
+/** Safari on an iPhone or iPad can clear a site's data after 7 days without a visit; an app on the Home Screen keeps it. */
 export const inIPhoneSafari = () => {
   const nav = navigator as Navigator & { standalone?: boolean }
-  return /iPhone|iPad|iPod/.test(nav.userAgent) && !nav.standalone && !matchMedia('(display-mode: standalone)').matches
+  // iPads say they're a Mac; only their screens take several touches.
+  const ipad = /Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1
+  return (ipad || /iPhone|iPad|iPod/.test(nav.userAgent)) && !nav.standalone && !matchMedia('(display-mode: standalone)').matches
 }
 
 /** Home: your tools and triggers, filtered by feeling and sense. Tap to note one on today's event; hold to change it. */

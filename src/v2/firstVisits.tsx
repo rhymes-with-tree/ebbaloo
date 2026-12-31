@@ -3,18 +3,24 @@ import { useState } from 'preact/hooks'
 import { newId } from '../model'
 import { EXAMPLE_PATS, addExample, newEvent, norm, splitList, toolName, type Example, type Redesign } from './data'
 import { SENSE_LABEL, SENSE_NAMES, today, type Quality, type SenseName } from './extras'
-import { STONES, asked, next, started, type Stone } from './onboard'
+import { STONES, asked, next, started, stopAgain, type Stone } from './onboard'
 import { Bar, FootBtn, Page } from './ui'
 import { SECTIONS, type SectionId } from './theme'
 import type { Ctx, Screen } from './pages'
+import { UrgentLink, peopleOf, setPeople } from './urgent'
 
 type Part = 'trigger' | 'symptom' | 'tool'
+
+/** What each part means, in a few words. */
+const WHAT: Record<Part, string> = { trigger: 'Things that can set it off', symptom: 'What you notice when it happens', tool: 'Things that help' }
 
 /** Several names typed at once, split at semicolons: "Cats; Dust" is two. */
 const splitNames = splitList
 
 /** What someone ticked and typed while confirming one example pattern. */
-export interface Draft { kept: string[]; own: Record<Part, string[]>; typed: Partial<Record<Part, string>> }
+export interface Draft { kept: string[]; own: Record<Part, string[]>; typed: Partial<Record<Part, string>>
+  /** Their own tools that are medicine, so they get a dose and count on the print page. */
+  meds?: string[] }
 export const emptyDraft = (): Draft => ({ kept: [], own: { trigger: [], symptom: [], tool: [] }, typed: {} })
 
 /** An example's names of one kind: its own, then the ones the person typed in. */
@@ -28,7 +34,7 @@ const namesOf = (ex: Example, d: Draft, kind: Part) => {
 export function confirmed(ex: Example, d: Draft): Example {
   const on = (kind: Part) => namesOf(ex, d, kind).filter((n) => d.kept.includes(`${kind}:${n}`))
   const tools = on('tool').map((n) => ex.tools.find((t) => toolName(t) === n) ?? n)
-  return { ...ex, triggers: on('trigger'), symptoms: on('symptom'), tools } as Example
+  return { ...ex, triggers: on('trigger'), symptoms: on('symptom'), tools, meds: d.meds } as Example
 }
 
 /** One example pattern's triggers, symptoms and tools to tick, with a box under each for their own. */
@@ -52,9 +58,13 @@ export function ConfirmExample({ ex, draft: d, setDraft, sub, footer, onBack }: 
   const part = (label: string, section: SectionId, kind: Part) => (
     <>
       <Bar section={section}>{label}</Bar>
+      <p class="ob-what">{WHAT[kind]}</p>
       <div class="plain">
         {namesOf(ex, d, kind).map((n) => (
-          <label class="row check" key={n}><input type="checkbox" style={`accent-color:${SECTIONS[section].color}`} checked={d.kept.includes(`${kind}:${n}`)} onChange={() => flipK(`${kind}:${n}`)} /><span class="row-name">{n}</span></label>
+          <div class="row ob-row" key={n}>
+            <label class="row check"><input type="checkbox" style={`accent-color:${SECTIONS[section].color}`} checked={d.kept.includes(`${kind}:${n}`)} onChange={() => flipK(`${kind}:${n}`)} /><span class="row-name">{n}</span></label>
+            {kind === 'tool' && d.own.tool.includes(n) && <label class="ob-med"><input type="checkbox" checked={!!d.meds?.includes(n)} aria-label={`${n} is a medicine`} onChange={() => setDraft({ ...d, meds: d.meds?.includes(n) ? d.meds.filter((x) => x !== n) : [...(d.meds ?? []), n] })} />Medicine</label>}
+          </div>
         ))}
         <form class="row ob-add" style={`--c:${SECTIONS[section].color}`} onSubmit={(e) => { e.preventDefault(); addOwn(kind) }}>
           <input class="ob-name" value={d.typed[kind] ?? ''} placeholder="Add your own; another" aria-label={`Add your own ${label.toLowerCase()}`}
@@ -126,7 +136,7 @@ export function FirstVisit({ r, set }: { r: Redesign; set: Ctx['set'] }) {
     </label>
   )
   return (
-    <Page section="patterns" title="What do you want to track?" sub={<p class="pg-sub">You can add more later</p>} footer={<FootBtn onClick={() => setAt(0)}>Next</FootBtn>}>
+    <Page section="patterns" title="What do you want to track?" onBack={r.onboard?.again ? () => set(stopAgain(r)) : undefined} sub={<><p class="pg-sub">You can add more later</p><p class="pg-sub ob-stays">What you add stays on this device</p></>} footer={<FootBtn onClick={() => setAt(0)}>Next</FootBtn>}>
       <div class="stripes">
         {EXAMPLE_PATS.map((ex, i) => <div class={`stripe c1${i % 2 ? '' : ' on'}`} key={ex.name}>{row(ex.name, ex.symptoms.slice(0, 2).join(', '))}</div>)}
         <div class={`stripe c1${EXAMPLE_PATS.length % 2 ? '' : ' on'}`}>
@@ -136,6 +146,7 @@ export function FirstVisit({ r, set }: { r: Redesign; set: Ctx['set'] }) {
           </label>
         </div>
       </div>
+      <UrgentLink people={peopleOf(r)} onPeople={(people) => set(setPeople(r, people))} />
     </Page>
   )
 }
@@ -208,13 +219,14 @@ export function StepCard({ ctx, stone }: { ctx: Ctx; stone: Stone }) {
       break
     }
     case 'calm': {
+      // Not for me leaves Skills on Home: Urgent help is on it.
       head = 'Want calming things?'
-      btns = [btn('Not for me', () => done({ ...r, hidden: [...new Set([...(r.hidden ?? []), ...stone.sections])] }), false), btn('Yes', () => done())]
+      btns = [btn('Not for me', () => done({ ...r, hidden: [...new Set([...(r.hidden ?? []), ...stone.sections.filter((s) => s !== 'skills')])] }), false), btn('Yes', () => done())]
       break
     }
     case 'daily': {
       head = 'How did you sleep?'
-      const night = (quality: Quality) => done({ ...r, nights: [{ id: newId(), date: today(), quality }, ...(r.nights ?? []).filter((x) => x.date !== today())] })
+      const night = (quality: Quality) => done({ ...r, nights: [{ id: newId(), date: today(), quality }, ...(r.nights ?? [])] })
       btns = [btn('Well', () => night('well'), false), btn('OK', () => night('ok'), false), btn('Poorly', () => night('poorly'), false)]
       break
     }

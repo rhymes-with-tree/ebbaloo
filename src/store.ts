@@ -3,6 +3,8 @@ import { defaultData, isData, upgrade, type Data } from './model'
 import { isLocked, lockWith, makeKey, openWith, unlock, type Key, type Locked } from './lock'
 
 const KEY = 'symptom-tracker:data'
+/** Small things kept outside the saved data: people and words for the lock screen, and a timed run's place. */
+const OUTSIDE = ['ebbaloo-contact', 'ebbaloo-lock-words', 'ebbaloo-run']
 
 /** The key from the password typed this visit. Only in memory: closing the app forgets it. */
 let current: Key | null = null
@@ -160,7 +162,7 @@ export async function eraseAll() {
   current = null
   lockedOnDisk = false
   await del(KEY)
-  try { localStorage.removeItem('ebbaloo-contact') } catch { /* nothing kept there */ }
+  for (const k of OUTSIDE) try { localStorage.removeItem(k) } catch { /* nothing kept there */ }
 }
 
 /** A copy of whatever is saved on the device, exactly as it is, for data this version can't read. */

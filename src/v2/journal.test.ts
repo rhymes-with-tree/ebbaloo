@@ -38,7 +38,7 @@ describe('journal', () => {
     const e = entry({ text: 'Head pounding', tags: [{ kind: 'sym', id: sym.id }, { kind: 'feel', id: 'Scared:Worried' }, { kind: 'pat', id: 'p' }, { kind: 'body', id: 'Eyes' }] })
     r = saveEntry(r, e)
     const ev = eventFrom(r, e, { id: 'v', at: 'x', scan: [], triggers: [], symptoms: [], tools: [] })
-    expect(ev).toMatchObject({ pat: 'p', symptoms: [{ id: sym.id }], felt: ['Scared:Worried'], note: 'Head pounding', at: e.at })
+    expect(ev).toMatchObject({ pat: 'p', symptoms: [{ id: sym.id }], felt: ['Scared:Worried'], note: 'Head pounding\nIn my body: Eyes', at: e.at })
     expect(entriesWith(r, { kind: 'body', id: 'Eyes' })).toHaveLength(1)
   })
 

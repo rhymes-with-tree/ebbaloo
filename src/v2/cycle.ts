@@ -48,13 +48,14 @@ export function runs(bleed: Bleed[] = []): Run[] {
 }
 
 /** When bleeding will likely start next: the last start plus the usual gap (from up to the last 6 gaps that look like cycles). */
-export function next(rs: Run[]): { day: number; gap: number; length: number } | null {
+export function next(rs: Run[]): { day: number; gap: number; length: number; /** The earliest and latest it could be, from the shortest and longest of those gaps. */ from: number; to: number } | null {
   const gaps = rs.slice(1).map((x, i) => x.start - rs[i].start).filter((g) => g >= 15 && g <= 60).slice(-6)
   if (!gaps.length) return null
   const gap = Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length)
   const lens = rs.slice(-6).map((x) => x.end - x.start + 1)
   const length = Math.max(1, Math.round(lens.reduce((a, b) => a + b, 0) / lens.length))
-  return { day: rs[rs.length - 1].start + gap, gap, length }
+  const last = rs[rs.length - 1].start
+  return { day: last + gap, gap, length, from: last + Math.min(...gaps), to: last + Math.max(...gaps) }
 }
 
 /** Something logged that can line up with the cycle: s:symptom id, f:feeling key, p:pattern id. */

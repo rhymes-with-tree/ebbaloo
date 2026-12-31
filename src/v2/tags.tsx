@@ -88,7 +88,7 @@ export function TagPanel({ ctx, title, tags, onToggle, onClose, top }: {
         onToggle('pats', ids, true, r2)
         setName('')
       }}>
-        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="New pattern" aria-label="New pattern" />
+        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="New pattern; another" aria-label="New pattern" />
         <button class="btn-solid" disabled={!name.trim()}>Add</button>
       </form>
       <SymptomFold r={r} tags={tags} onToggle={(id, on) => onToggle('syms', [id], on)} />

@@ -8,8 +8,8 @@ import { useFocusInside, useOverlay } from './overlay'
 export const BigWord = createContext<(text: string) => void>(() => {})
 
 /** As big as fits: the longest word stays on one line, and all the lines fit the screen's height. */
-export function bigSize(text: string) {
-  const W = Math.min(innerWidth, 900) - 56, H = innerHeight - 56
+export function bigSize(text: string, less = 0) {
+  const W = Math.min(innerWidth, 900) - 56, H = innerHeight - 56 - less
   const words = text.split(/\s+/).filter(Boolean)
   const longest = Math.max(1, ...words.map((w) => w.length))
   let size = Math.min(140, W / (longest * 0.62))
@@ -30,10 +30,12 @@ export function bigSize(text: string) {
 }
 
 /** A tinted page in one section's color, with its title on top and a footer fixed at the bottom. */
-export function Page({ section, title, onBack, footer, children, sub, heading }: {
+export function Page({ section, title, onBack, footer, children, sub, heading, answers }: {
   section: SectionId; title?: string; onBack?: () => void; footer?: ComponentChildren; children?: ComponentChildren; sub?: ComponentChildren
   /** In place of the title (the Journal's title box). */
   heading?: ComponentChildren
+  /** Word Help, when it's switched on there: Yes and No under a big word, which then closes with a hold, not a tap. */
+  answers?: boolean
 }) {
   const [big, setBig] = useState<string | null>(null)
   useOverlay(big !== null, () => setBig(null))
@@ -58,9 +60,38 @@ export function Page({ section, title, onBack, footer, children, sub, heading }:
         {sub}
         {children}
         {footer && <footer class="pg-foot">{footer}</footer>}
-        {big !== null && <button class="big-word" style={`font-size:${bigSize(big)}px`} autoFocus onClick={() => setBig(null)}><span>{big}</span></button>}
+        {big !== null && answers && <BigAnswers text={big} show={setBig} />}
+        {big !== null && !answers && <button class="big-word" style={`font-size:${bigSize(big)}px`} autoFocus onClick={() => setBig(null)}><span>{big}</span></button>}
       </main>
     </BigWord.Provider>
+  )
+}
+
+/** How long to hold a big word to close it, when Yes and No are under it. */
+const CLOSE_MS = 800
+/**
+ * A big word with Yes and No under it, for quick answers with the phone turned to someone. A tap on the word does nothing,
+ * so whoever is looking at it can't land on the words behind; holding it closes it.
+ */
+function BigAnswers({ text, show }: { text: string; show: (t: string | null) => void }) {
+  const [holding, setHolding] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  const stop = () => { clearTimeout(timer.current); timer.current = undefined; setHolding(false) }
+  const start = () => { setHolding(true); clearTimeout(timer.current); timer.current = window.setTimeout(() => show(null), CLOSE_MS) }
+  useEffect(() => stop, [])
+  return (
+    <div class="big-word answers" role="dialog" aria-modal="true" aria-label={text}>
+      <button class={`big-hold${holding ? ' holding' : ''}`} autoFocus style={`font-size:${bigSize(text, 170)}px`} aria-label={`${text}. Hold to close`}
+        onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) start() } }} onKeyUp={stop}
+        // a screen reader's tap comes with no press before it
+        onClick={(e) => { if (e.detail === 0) show(null) }}><span>{text}</span></button>
+      <div class="big-foot">
+        <button onClick={() => show('Yes')}>Yes</button>
+        <span>Hold the words to close</span>
+        <button onClick={() => show('No')}>No</button>
+      </div>
+    </div>
   )
 }
 
@@ -74,7 +105,8 @@ export function Bar({ children, section, right, onClick }: { children: Component
 
 /**
  * Text you can press and hold to show big. A short tap runs onTap. While held, a line under the
- * word fills, and at half a second the word fills the screen.
+ * word fills, and at half a second the word fills the screen. On words that can be picked it takes a whole second, so a
+ * finger that rests while picking still picks.
  */
 export function Hold({ text, onTap, children, class: cls, style, pressed }: { text: string; onTap?: () => void; children?: ComponentChildren; class?: string; style?: string; /** For words that can be picked: whether this one is, for screen readers. */ pressed?: boolean }) {
   const show = useContext(BigWord)
@@ -85,7 +117,7 @@ export function Hold({ text, onTap, children, class: cls, style, pressed }: { te
   const stop = () => { clearTimeout(timer.current); setHolding(false) }
   return (
     <button
-      class={`hold${holding ? ' holding' : ''}${cls ? ` ${cls}` : ''}`}
+      class={`hold${holding ? ' holding' : ''}${pressed === undefined ? '' : ' slow'}${cls ? ` ${cls}` : ''}`}
       style={style}
       aria-pressed={pressed}
       onPointerDown={(e) => {
@@ -97,7 +129,7 @@ export function Hold({ text, onTap, children, class: cls, style, pressed }: { te
           setHolding(false)
           navigator.vibrate?.(30)
           show(text)
-        }, 500)
+        }, pressed === undefined ? 500 : 1000)
       }}
       onPointerMove={(e) => {
         if (start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) stop()
@@ -139,6 +171,9 @@ export function Panel({ title, onClose, children }: { title: string; onClose: ()
   )
 }
 
+/** The hint on every Add box that takes several at once. */
+export const MANY = 'Name; another; another'
+
 /** Name plus "Which group?" (and, where lists have them, a small Subgroup dropdown), then Add. */
 export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, extra, top, placeholder = 'Name', name: startName = '' }: {
   title: string; groups?: string[]; group?: string; placeholder?: string
@@ -153,13 +188,14 @@ export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, 
   onAdd: (name: string, group: string, subgroup?: string) => void; onClose: () => void
 }) {
   const [name, setName] = useState(startName)
-  const [group, setGroup] = useState(start ?? groups?.[0] ?? '')
+  const [group, setGroup] = useState(start ?? (groups?.length === 1 ? groups[0] : ''))
   const [newGroup, setNewGroup] = useState('')
   const [sub, setSub] = useState('')
   const [newSub, setNewSub] = useState('')
   const g = group === '+' ? newGroup.trim().toUpperCase() : group
   const subs = subsOf && group !== '+' ? subsOf(group) : []
   const sg = sub === '+' ? newSub.trim() : subs.includes(sub) ? sub : ''
+  // No group is picked for them: it asks, so a new thing can't quietly land in the wrong one.
   const ok = name.trim() && (!groups || g)
   return (
     <Panel title={title} onClose={onClose}>

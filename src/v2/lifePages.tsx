@@ -4,7 +4,7 @@ import { newId } from '../model'
 import { newEvent, splitList, type Ev } from './data'
 import { Honey, STRIPE_SHADES, Tabs, sentence, tint, type Circle } from './circles'
 import { SECTIONS } from './theme'
-import { AddPanel, Bar, FootBtn, Hold, Page, Panel, Stripes } from './ui'
+import { AddPanel, MANY, Bar, FootBtn, Hold, Page, Panel, Stripes } from './ui'
 import {
   LEVELS, SCALES, activitiesOf, addActivity, affected, affectedDays, costsOf, dayLevels, dayOf, groupsOfLife, harderWith, hows,
   monthsOf, removeActivity, updateActivity, type Activity, type Cost, type Level, type LifeEntry,
@@ -17,6 +17,10 @@ const monthName = (m: string) => new Date(`${m}-15T12:00`).toLocaleDateString(un
 /** A level's dot: Fine is white with a ring, then darker browns up to Couldn't. */
 export const levelClass = (l?: Level) => `lv lv-${l ?? 'none'}`
 
+/** A level's own mark under the day, so it can be told apart without the shade: one dot, two dots, a cross. Fine has a ring and no mark. */
+const MARK: Record<Level, string> = { fine: '', harder: '•', help: '••', couldnt: '✕' }
+const LevelMark = ({ l }: { l?: Level }) => <em aria-hidden="true">{l ? MARK[l] : '?'}</em>
+
 // ---------- Daily Life list ----------
 
 /** Every activity under its group, with the days this month it got in the way. Footer Edit, Add, Log. */
@@ -28,7 +32,7 @@ export function LifeList({ ctx }: { ctx: Ctx }) {
   const groups = groupsOfLife(r)
   const month = thisMonth()
   return (
-    <Page section="life" onBack={back}
+    <Page section="life" onBack={back} sub={<p class="pg-sub">What was harder, and how often</p>}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
         : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn>
           <FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent() })}>Log</FootBtn></>}>
@@ -54,7 +58,7 @@ export function LifeList({ ctx }: { ctx: Ctx }) {
                   <div class="row" key={a.id}>
                     <Hold text={a.name} onTap={() => go({ name: 'activity', id: a.id })} class="row-main">
                       <span class="row-name">{a.name}</span>
-                      {n > 0 && <span class="row-small">{n} {n === 1 ? 'day' : 'days'} this month</span>}
+                      {n > 0 && <span class="row-small">harder {n} {n === 1 ? 'day' : 'days'} this month</span>}
                       <span class="row-go" aria-hidden="true">›</span>
                     </Hold>
                   </div>,
@@ -63,7 +67,7 @@ export function LifeList({ ctx }: { ctx: Ctx }) {
           </Fragment>
         )
       })}
-      {adding && <AddPanel title="Add an activity" groups={groups} onClose={() => setAdding(false)}
+      {adding && <AddPanel placeholder={MANY} title="Add an activity" groups={groups} onClose={() => setAdding(false)}
         onAdd={(name, group) => { set(splitList(name).reduce((acc, n) => addActivity(acc, n, group)[0], r)); setAdding(false) }} />}
     </Page>
   )
@@ -108,11 +112,11 @@ export function ActivityPage({ ctx, id }: { ctx: Ctx; id: string }) {
           const v = levels.get(day)
           const label = `${i + 1}: ${v ? LEVELS.find((l) => l.value === v.level)?.label ?? 'logged' : day > today ? 'not yet' : 'nothing logged'}`
           return v
-            ? <button key={day} class={levelClass(v.level)} aria-label={label} onClick={() => go({ name: 'log', isNew: false, ev: structuredClone(v.ev) })} />
-            : <span key={day} class={`lv lv-empty${day === today ? ' today' : ''}`} aria-label={label} />
+            ? <button key={day} class={levelClass(v.level)} aria-label={label} onClick={() => go({ name: 'log', isNew: false, ev: structuredClone(v.ev) })}>{i + 1}<LevelMark l={v.level} /></button>
+            : <span key={day} class={`lv lv-empty${day === today ? ' today' : ''}`} aria-label={label}>{i + 1}</span>
         })}
       </div>
-      <div class="life-legend" aria-hidden="true">{LEVELS.map((l) => <span key={l.value}><i class={levelClass(l.value)} />{l.value === 'help' ? 'Help' : l.label}</span>)}</div>
+      <div class="life-legend" aria-hidden="true">{LEVELS.map((l) => <span key={l.value}><i class={levelClass(l.value)}><LevelMark l={l.value} /></i>{l.value === 'help' ? 'Help' : l.label}</span>)}</div>
 
       <Bar>HOW I GET IT DONE</Bar>
       {ways.length
@@ -162,7 +166,7 @@ function CostPanel({ onAdd, onClose }: { onAdd: (names: string[], scale: Cost['s
   return (
     <Panel title="Add a cost" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onAdd(splitList(name), scale) }}>
-        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="Name" autoFocus aria-label="Name" />
+        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={MANY} autoFocus aria-label="Name" />
         <label class="panel-label sub-pick">Measured in
           <select class="quiet-select inline" value={scale} onChange={(e) => setScale(e.currentTarget.value as Cost['scale'])}>
             <option value="amount">A little, Some, A lot</option>
@@ -249,7 +253,7 @@ function PickActivities({ ctx, chosen, onToggle, onClose }: {
         for (const id of ids) onToggle(id, true, r2)
         setName('')
       }}>
-        <input class="field" value={name} onInput={(ev) => setName(ev.currentTarget.value)} placeholder="New activity" aria-label="New activity" />
+        <input class="field" value={name} onInput={(ev) => setName(ev.currentTarget.value)} placeholder="New activity; another" aria-label="New activity" />
         <button class="btn-solid" disabled={!name.trim()}>Add</button>
       </form>
     </Panel>

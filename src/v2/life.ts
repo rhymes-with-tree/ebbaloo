@@ -15,8 +15,10 @@ export const LEVELS: { value: Level; label: string }[] = [
   { value: 'couldnt', label: "Couldn't" },
 ]
 const RANK: Record<Level, number> = { fine: 0, harder: 1, help: 2, couldnt: 3 }
-/** Anything but Fine: it got in the way. */
-export const affected = (l?: Level) => !!l && l !== 'fine'
+/** Added without saying how much sits between Fine and Harder. */
+const rank = (l?: Level) => (l ? RANK[l] : 0.5)
+/** Anything but Fine got in the way. Added with no level counts too: adding it says so (the level only says how much). */
+export const affected = (l?: Level) => l !== 'fine'
 
 /** One activity in one log. how is the way I managed it ("Sat on a stool · rested after"), or what I did instead. */
 export interface LifeEntry { id: string; level?: Level; how?: string }
@@ -73,7 +75,7 @@ export function dayLevels(evs: Ev[], id: string): Map<string, { level?: Level; e
   for (const { e, x } of entries(evs, id)) {
     const day = dayOf(e.at)
     const was = out.get(day)
-    if (!was || (x.level && (!was.level || RANK[x.level] > RANK[was.level]))) out.set(day, { level: x.level, ev: e })
+    if (!was || rank(x.level) > rank(was.level)) out.set(day, { level: x.level, ev: e })
   }
   return out
 }
@@ -116,11 +118,11 @@ export function lifeForPat(r: Redesign, patId: string): { a: Activity; days: num
     .filter((o) => o.days > 0).sort((a, b) => b.days - a.days)
 }
 
-/** "Cooking (couldn't), Showering (harder)" for an event row: only what got in the way. */
+/** "Cooking (couldn't), Showering (harder)" for an event row: what got in the way, and by name alone when it wasn't said how much. */
 export function lifeLine(r: Redesign, e: Ev): string {
   const names = new Map(activitiesOf(r).map((a) => [a.id, a.name]))
-  return (e.life ?? []).filter((x) => affected(x.level) && names.has(x.id))
-    .map((x) => `${names.get(x.id)} (${LEVELS.find((l) => l.value === x.level)!.label.toLowerCase()})`).join(', ')
+  return (e.life ?? []).filter((x) => x.level !== 'fine' && names.has(x.id))
+    .map((x) => (x.level ? `${names.get(x.id)} (${LEVELS.find((l) => l.value === x.level)!.label.toLowerCase()})` : names.get(x.id))).join(', ')
 }
 
 /** Months with logs for this activity, newest first, always including this one ("2026-12"). */

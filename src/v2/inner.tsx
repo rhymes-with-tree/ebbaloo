@@ -8,11 +8,11 @@ import {
 } from './extras'
 import { eventsFelt, feelColor, feelKey, feelOf, feelWord, feltLog, newEvent, setFeel, splitList, setValueFeel, type Item } from './data'
 import { FeelDot, FeelPanel, openFeel } from './feel'
-import { MEANING, newWord } from './meanings'
+import { CANT_TELL, MEANING, iFeel, newWord } from './meanings'
 import { CycleTag, EventRows, ForPats, PickItems, openItem, type Ctx } from './pages'
 import { causeLines, needLine, sayIt } from './say'
 import { SECTIONS } from './theme'
-import { AddPanel, Bar, BigWord, FootBtn, Hold, Page, Panel, Stripes, fmtTime, EmptyStart } from './ui'
+import { AddPanel, MANY, Bar, BigWord, FootBtn, Hold, Page, Panel, Stripes, fmtTime, EmptyStart } from './ui'
 
 const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
 
@@ -56,7 +56,7 @@ export function ValuesPage({ ctx }: { ctx: Ctx }) {
       {cur && <ValuePanel value={cur} onClose={() => setOpen(null)}
         onSave={(x) => { save({ ...v, mine: v.mine.map((y) => y.name === cur.name ? x : y) }); setOpen(null) }}
         onRemove={() => { save({ ...v, mine: v.mine.filter((y) => y.name !== cur.name), sort: { ...v.sort, [cur.name]: 'some' } }, `${cur.name} removed`); setOpen(null) }} />}
-      {adding && <AddPanel title="Add a value" onClose={() => setAdding(false)} onAdd={(typed) => {
+      {adding && <AddPanel placeholder={MANY} title="Add a value" onClose={() => setAdding(false)} onAdd={(typed) => {
         const fresh = splitList(typed).filter((name) => !v.mine.some((x) => x.name.toLowerCase() === name.toLowerCase()))
         if (fresh.length) save({ ...v, mine: [...v.mine, ...fresh.map((name) => ({ name }))], sort: { ...v.sort, ...Object.fromEntries(fresh.map((name) => [name, 'very' as const])) } })
         setAdding(false)
@@ -160,10 +160,13 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
     return kept.length ? kept : very.length <= 10 ? very : []
   })
   const tenNow = ten.filter((n) => very.includes(n))
-  const [five, setFive] = useState<string[]>(() => (v.five ?? []).filter((n) => tenNow.includes(n)))
+  const [five, setFiveNow] = useState<string[]>(() => (v.picking ?? v.five ?? []).filter((n) => tenNow.includes(n)))
   const [at, setAt] = useState(0)
   const [drafts, setDrafts] = useState<Record<string, Partial<MyValue>>>({})
   const save = (next: Partial<Values>, msg?: string) => set({ ...r, values: { ...v, ...next } }, msg)
+  // Each tick and move is saved as it's made, so stopping halfway loses nothing.
+  const pickTen = (next: string[]) => { setTen(next); save({ ten: next }) }
+  const setFive = (next: string[]) => { setFiveNow(next); save({ picking: next }) }
   const toStep = (s: SortStep) => { setStep(s); window.scrollTo(0, 0) }
 
   const card = left[0]
@@ -179,7 +182,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
     setUndo(undo.slice(0, -1))
   }
   const sub = (extra?: string) => <div class="pg-sub">Step {STEP_NO[step]} of 4<br />{extra ?? STEP_NAME[step]}</div>
-  const addPanel = adding && <AddPanel title="Add my own value" onClose={() => setAdding(false)} onAdd={(typed) => {
+  const addPanel = adding && <AddPanel placeholder={MANY} title="Add my own value" onClose={() => setAdding(false)} onAdd={(typed) => {
     const names = splitList(typed).map((name) => deck.find(([n]) => n.toLowerCase() === name.toLowerCase())?.[0] ?? name)
     save({ sort: { ...v.sort, ...Object.fromEntries(names.map((n) => [n, 'very' as const])) } })
     setAdding(false)
@@ -234,8 +237,8 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
         )
       })}
       <button class="plain-delete value-restart" onClick={() => {
-        save({ sort: {}, ten: undefined, five: undefined }, 'Sort started over')
-        setUndo([]); setTen([]); setFive([]); toStep('sort')
+        save({ sort: {}, ten: undefined, five: undefined, picking: undefined }, 'Sort started over')
+        setUndo([]); setTen([]); setFiveNow([]); toStep('sort')
       }}>Start over</button>
       {addPanel}
     </Page>
@@ -247,8 +250,9 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
       <Page section="values" title="My top ten" onBack={back} sub={sub(`${tenNow.length} of 10 picked`)}
         footer={<><FootBtn onClick={() => toStep('review')}>Back</FootBtn><FootBtn onClick={() => {
           if (!tenNow.length) return
-          save({ ten: tenNow })
-          setFive(five.filter((n) => tenNow.includes(n)).length ? five.filter((n) => tenNow.includes(n)) : tenNow.length <= 5 ? tenNow : [])
+          const next = five.filter((n) => tenNow.includes(n)).length ? five.filter((n) => tenNow.includes(n)) : tenNow.length <= 5 ? tenNow : []
+          setFiveNow(next)
+          save({ ten: tenNow, picking: next })
           toStep('five')
         }} solid disabled={!tenNow.length}>Next: top five</FootBtn></>}>
         {!very.length ? <div class="value-count">Nothing in Very important yet.</div> : (
@@ -256,7 +260,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
             {very.map((n) => {
               const on = tenNow.includes(n)
               return <label class={`row check${!on && full ? ' off' : ''}`} key={n}>
-                <input type="checkbox" checked={on} disabled={!on && full} onChange={() => setTen(on ? tenNow.filter((x) => x !== n) : [...tenNow, n])} />
+                <input type="checkbox" checked={on} disabled={!on && full} onChange={() => pickTen(on ? tenNow.filter((x) => x !== n) : [...tenNow, n])} />
                 <span>{n}</span>
               </label>
             })}
@@ -270,7 +274,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
     <Page section="values" title="My top five" onBack={back} sub={sub(five.length < 5 && tenNow.length > five.length ? `Pick ${Math.min(5, tenNow.length) - five.length} more` : 'Drag to order')}
       footer={<><FootBtn onClick={() => toStep('ten')}>Back</FootBtn><FootBtn onClick={() => {
         if (!five.length) return
-        save({ five, mine: mineAfterFive(v, five) }, 'My values updated')
+        save({ five, picking: undefined, mine: mineAfterFive(v, five) }, 'My values updated')
         setAt(0)
         toStep('why')
       }} solid disabled={!five.length}>Next: why</FootBtn></>}>
@@ -373,7 +377,8 @@ export function Bullseye({ ctx }: { ctx: Ctx }) {
         onPointerMove={(e) => { if (drag) setDrag({ name: drag.name, ...toXY(e) }) }}
         onPointerUp={() => {
           if (!drag) return
-          set({ ...r, values: { ...v, mine: v.mine.map((m) => m.name === drag.name ? { ...m, x: drag.x, y: drag.y } : m) } })
+          // a slip of the finger can be put back
+          set({ ...r, values: { ...v, mine: v.mine.map((m) => m.name === drag.name ? { ...m, x: drag.x, y: drag.y } : m) } }, `${drag.name} moved`)
           setDrag(null)
         }}>
         {[95, 68, 42, 16].map((rad, i) => <circle key={rad} r={rad} class={`be-ring be${i}`} />)}
@@ -396,15 +401,31 @@ export function Bullseye({ ctx }: { ctx: Ctx }) {
 
 // ---------- My Practice ----------
 
+/** The seven days of the week some weeks ago, Monday first. */
+const weekAgo = (ago: number, now = new Date()) => thisWeek(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7 * ago))
+const shortDay = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase()
+
+/** The bar with ‹ › for going back a week at a time, on My Practice and Feelings. */
+function WeekNav({ week, ago, setAgo, older }: { week: string[]; ago: number; setAgo: (n: number) => void; older: boolean }) {
+  return (
+    <Bar right={<span class="week-nav">
+      <button class="bar-link" disabled={!older} aria-label="Week before" onClick={() => setAgo(ago + 1)}>‹</button>
+      <button class="bar-link" disabled={!ago} aria-label="Week after" onClick={() => setAgo(ago - 1)}>›</button>
+    </span>}>{ago ? `${shortDay(week[0])} – ${shortDay(week[6])}` : 'THIS WEEK'}</Bar>
+  )
+}
+
 const practiceOf = (c: Ctx): Practice => c.r.practice ?? { exs: [], done: {} }
 
-function DayDots({ p, ex, save }: { p: Practice; ex: Exercise; save: (p: Practice) => void }) {
-  const week = thisWeek()
+/** A week's days to tap. Today has a ring; days that haven't come yet can't be marked done. */
+function DayDots({ p, ex, week, save }: { p: Practice; ex: Exercise; week: string[]; save: (p: Practice) => void }) {
+  const today = thisWeek()[weekday()]
   return (
     <span class="day-dots">
       {week.map((day, i) => {
         const on = (p.done[day] ?? []).includes(ex.id)
-        return <button key={day} class={`day-dot${on ? ' on' : ''}${ex.days.includes(i) ? '' : ' off'}`} aria-label={`${DAY_NAMES[i]}${on ? ', done' : ''}`} aria-pressed={on}
+        const later = day > today && !on
+        return <button key={day} class={`day-dot${on ? ' on' : ''}${ex.days.includes(i) ? '' : ' off'}${day === today ? ' today' : ''}`} disabled={later} aria-label={`${DAY_NAMES[i]}${day === today ? ', today' : ''}${on ? ', done' : later ? ', not yet' : ''}`} aria-pressed={on}
           onClick={() => save({ ...p, done: { ...p.done, [day]: on ? p.done[day].filter((x) => x !== ex.id) : [...(p.done[day] ?? []), ex.id] } })}>{DAY_LETTERS[i]}</button>
       })}
     </span>
@@ -418,10 +439,15 @@ export function PracticePage({ ctx }: { ctx: Ctx }) {
   const [adding, setAdding] = useState(false)
   const save = (next: Practice, undo?: string) => set({ ...r, practice: next }, undo)
   const groups = [...PRACTICE_GROUPS, ...new Set(p.exs.map((x) => x.group).filter((g) => !PRACTICE_GROUPS.includes(g)))]
+  const [ago, setAgo] = useState(0)
+  const week = weekAgo(ago)
+  // Last week can always be opened, to fix a missed mark; before that, as far back as anything was marked.
+  const older = ago < 1 || Object.entries(p.done).some(([d, ids]) => d < week[0] && ids.length > 0)
   return (
     <Page section="practice" onBack={back}
       footer={<><FootBtn onClick={() => go({ name: 'practiceToday' })}>Today</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn></>}>
       {!p.exs.length && <EmptyStart onClick={() => setAdding(true)}>Add an exercise</EmptyStart>}
+      {p.exs.length > 0 && <WeekNav week={week} ago={ago} setAgo={setAgo} older={older} />}
       {groups.map((g) => {
         const xs = p.exs.filter((x) => x.group === g)
         if (!xs.length) return null
@@ -434,13 +460,13 @@ export function PracticePage({ ctx }: { ctx: Ctx }) {
                   <span class="row-stack"><span class="row-name">{ex.name}</span>{ex.summary && <span class="row-small">{ex.summary}</span>}</span>
                   <span class="row-go" aria-hidden="true">›</span>
                 </Hold>
-                <DayDots p={p} ex={ex} save={save} />
+                <DayDots p={p} ex={ex} week={week} save={save} />
               </div>,
             ])} />
           </Fragment>
         )
       })}
-      {adding && <AddPanel title="Add an exercise" groups={groups} onClose={() => setAdding(false)} onAdd={(typed, group) => {
+      {adding && <AddPanel placeholder={MANY} title="Add an exercise" groups={groups} onClose={() => setAdding(false)} onAdd={(typed, group) => {
         const exs: Exercise[] = splitList(typed).map((name) => ({ id: newId(), name, group, how: [], days: [0, 1, 2, 3, 4, 5, 6] }))
         save({ ...p, exs: [...p.exs, ...exs] })
         setAdding(false)
@@ -570,9 +596,13 @@ function WheelCircle({ text, x, y, r, size, color, mix, main, tap, say }: Circle
  * onWord is what tapping a word at the end does. With onSpin, the middle spins the circles round to the word it
  * returns, and shows what that word means.
  */
-export function Wheel({ onWord, onSpin, say }: { onWord: (core: string, word: string) => void; onSpin?: () => string; /** What press and hold shows big for a word, when it's more than the word. */ say?: (word: string) => string }) {
-  const [sel, setSel] = useState(-1)
-  const [col, setCol] = useState(-1)
+/** Where the wheel is open to: which core feeling, and which of its columns. -1 for none. */
+export interface WheelPlace { sel?: number; col?: number }
+
+export function Wheel({ onWord, onSpin, say, place }: { /** Kept with the page, so Back from a word finds the wheel where it was. */ place?: WheelPlace; onWord: (core: string, word: string) => void; onSpin?: () => string; /** What press and hold shows big for a word, when it's more than the word. */ say?: (word: string) => string }) {
+  const [sel, setSel] = useState(place?.sel ?? -1)
+  const [col, setCol] = useState(place?.col ?? -1)
+  if (place) { place.sel = sel; place.col = col }
   const [turn, setTurn] = useState(0)
   const [spinning, setSpinning] = useState(false)
   const [learned, setLearned] = useState<string | null>(null)
@@ -634,47 +664,45 @@ export function Wheel({ onWord, onSpin, say }: { onWord: (core: string, word: st
           <span key={c.label} class="fw-label" style={`left:${((BOX / 2 + c.x) / BOX) * 100}%;top:${((BOX / 2 + c.y + c.r + 4) / BOX) * 100}%`}>{c.label}</span>
         ))}
       </div>
+      {/* Knowing "angry" can be as far as it gets, and that's enough. */}
+      {w && !learned && !spinning && <button class="just-core" onClick={() => onWord(w.core, w.core)}>Just {w.core}</button>}
     </div>
   )
 }
 
-export function FeelingsPage({ ctx }: { ctx: Ctx }) {
-  return <Page section="feelings" onBack={ctx.back}><Feelings ctx={ctx} /></Page>
+export function FeelingsPage({ ctx, place }: { ctx: Ctx; place?: WheelPlace }) {
+  return <Page section="feelings" onBack={ctx.back}><Feelings ctx={ctx} place={place} /></Page>
 }
 
 /** Inside the page, so Show big and press-and-hold reach the page's big-word screen. */
-function Feelings({ ctx }: { ctx: Ctx }) {
+function Feelings({ ctx, place }: { ctx: Ctx; place?: WheelPlace }) {
   const { r, set, go } = ctx
   // Feelings added on their own and feelings in events, together.
   const logs = feltLog(r)
   const today = dayOf(new Date().toISOString())
   const todays = logs.filter((x) => dayOf(x.at) === today)
   const [ago, setAgo] = useState(0)
-  const now = new Date()
-  const week = thisWeek(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7 * ago))
+  const week = weekAgo(ago)
   const older = logs.some((x) => dayOf(x.at) < week[0])
   const inWeek = logs.filter((x) => dayOf(x.at) >= week[0] && dayOf(x.at) <= week[6])
-  const short = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase()
   const row = (x: (typeof logs)[number], when: string) => {
     const ev = x.ev && r.events.find((e) => e.id === x.ev)
     return (
-      <div class="row" key={x.id}><Hold text={`I feel ${feelWord(x.key).toLowerCase()}`} class="row-main" onTap={ev ? () => go({ name: 'log', isNew: false, ev: structuredClone(ev) }) : undefined}>
-        <span class="fw-dot" style={`background:${feelColor(x.key)}`} /><span class="row-name">{feelWord(x.key)}</span><span class="row-small">{when}</span>{ev && <span class="row-go" aria-hidden="true">›</span>}</Hold>
-        {!ev && <button class="x" aria-label={`Remove ${feelWord(x.key)}`} onClick={() => set({ ...r, feelings: (r.feelings ?? []).filter((y) => y.id !== x.id) }, `${feelWord(x.key)} removed`)}>✕</button>}</div>
+      <div class="row" key={x.id}><Hold text={iFeel(x.key)} class="row-main" onTap={ev ? () => go({ name: 'log', isNew: false, ev: structuredClone(ev) }) : x.entry ? () => go({ name: 'entry', id: x.entry! }) : undefined}>
+        <span class="fw-dot" style={`background:${feelColor(x.key)}`} /><span class="row-name">{feelWord(x.key)}</span><span class="row-small">{x.entry ? `Journal, ${when}` : when}</span>{(ev || x.entry) && <span class="row-go" aria-hidden="true">›</span>}</Hold>
+        {!ev && !x.entry && <button class="x" aria-label={`Remove ${feelWord(x.key)}`} onClick={() => set({ ...r, feelings: (r.feelings ?? []).filter((y) => y.id !== x.id) }, `${feelWord(x.key)} removed`)}>✕</button>}</div>
     )
   }
   return (
     <>
-      <Wheel onWord={(core, word) => go({ name: 'feeling', core, word })} onSpin={() => { const { key, spun } = newWord(r); set({ ...r, spun }); return key }} />
+      <Wheel onWord={(core, word) => go({ name: 'feeling', core, word })} onSpin={() => { const { key, spun } = newWord(r); set({ ...r, spun }); return key }} place={place} />
+      <button class="plain-add wheel-unsure" onClick={() => set({ ...r, feelings: [{ id: newId(), at: new Date().toISOString(), word: feelWord(CANT_TELL), core: feelOf(CANT_TELL).core }, ...(r.feelings ?? [])] }, "Can't tell yet added to today")}>Can't tell yet</button>
       {todays.length > 0 && <>
         <Bar>TODAY</Bar>
         <Stripes cols={1} blocks={todays.map((x) => [row(x, fmtTime(x.at))])} />
       </>}
       {logs.length > 0 && <>
-        <Bar right={<span class="week-nav">
-          <button class="bar-link" disabled={!older} aria-label="Week before" onClick={() => setAgo(ago + 1)}>‹</button>
-          <button class="bar-link" disabled={!ago} aria-label="Week after" onClick={() => setAgo(ago - 1)}>›</button>
-        </span>}>{ago ? `${short(week[0])} – ${short(week[6])}` : 'THIS WEEK'}</Bar>
+        <WeekNav week={week} ago={ago} setAgo={setAgo} older={older} />
         <div class="fw-week">{week.map((d, i) => (
           <div key={d} class="fw-day"><b>{DAY_LETTERS[i]}</b>
             {inWeek.filter((x) => dayOf(x.at) === d).slice(0, 6).map((x) => <span key={x.id} class="fw-dot" style={`background:${feelColor(x.key)}`} title={feelWord(x.key)} />)}
@@ -733,7 +761,7 @@ function ValuePick({ ctx, k, onClose }: { ctx: Ctx; k: string; onClose: () => vo
   return (
     <Panel title={`${feelWord(k)} · values`} onClose={onClose}>
       <form class="inline-add" onSubmit={add}>
-        <input class="field" value={name} placeholder="New value" aria-label="New value" onInput={(e) => setName(e.currentTarget.value)} />
+        <input class="field" value={name} placeholder="New value; another" aria-label="New value" onInput={(e) => setName(e.currentTarget.value)} />
         <button class="btn-solid" disabled={!name.trim()}>Add</button>
       </form>
       <div class="panel-list"><div class="plain">
@@ -748,7 +776,7 @@ function ValuePick({ ctx, k, onClose }: { ctx: Ctx; k: string; onClose: () => vo
 
 /** One feeling word: show it big, log it, where it shows up in the body, the words close to it, and tools that help. */
 export function FeelingPage({ ctx, core, word }: { ctx: Ctx; core: string; word: string }) {
-  return <Page section="feelings" title={word} onBack={ctx.back} sub={<>{word !== core && <div class="pg-sub">part of {core}</div>}{MEANING[word] && <div class="pg-sub meaning">{MEANING[word]}</div>}<CycleTag ctx={ctx} thing={`f:${feelKey(core, word)}`} /></>}><FeelingWord ctx={ctx} core={core} word={word} /></Page>
+  return <Page section="feelings" title={word} onBack={ctx.back} sub={<>{word !== core && feelKey(core, word) !== CANT_TELL && <div class="pg-sub">part of {core}</div>}{MEANING[word] && <div class="pg-sub meaning">{MEANING[word]}</div>}<CycleTag ctx={ctx} thing={`f:${feelKey(core, word)}`} /></>}><FeelingWord ctx={ctx} core={core} word={word} /></Page>
 }
 
 function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string }) {
@@ -776,7 +804,7 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
   return (
     <>
       <div class={`fw-actions${canSay ? ' four' : ''}`}>
-        <button class="big-btn" onClick={() => show(`I feel ${word.toLowerCase()}`)}>Show big</button>
+        <button class="big-btn" onClick={() => show(iFeel(key))}>Show big</button>
         {canSay && <button class="big-btn" onClick={() => setSaying(true)}>Say more</button>}
         <button class="big-btn" onClick={() => go({ name: 'log', isNew: true, ev: newEvent({ felt: [key] }) })}>Log it</button>
         <button class="big-btn" onClick={() => set({ ...r, feelings: [{ id: newId(), at: new Date().toISOString(), word, core }, ...(r.feelings ?? [])] }, `${word} added to today`)}>Add to today</button>

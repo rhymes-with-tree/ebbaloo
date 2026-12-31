@@ -2,6 +2,7 @@ import { Fragment, type ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { feelColor, feelKey, feelOf, feelWord, feelsOf, setFeel, usedFeelings, type Item, type Redesign } from './data'
 import { WHEEL } from './extras'
+import { CANT_TELL, MEANING, iFeel, mightBe } from './meanings'
 import type { Ctx } from './pages'
 import { Bar, Hold, Panel } from './ui'
 
@@ -25,7 +26,7 @@ export function FeelRow({ ctx, k }: { ctx: Ctx; k: string }) {
 export type FeelFirst = { label: string; keys: string[] }[]
 
 /** Feelings to tick: the short lists first, then each core feeling, which opens to its words. */
-export function FeelList({ r, chosen, first = [], onToggle }: { r: Redesign; chosen: string[]; first?: FeelFirst; onToggle: (key: string, on: boolean) => void }) {
+export function FeelList({ r, chosen, first = [], unsure, onToggle }: { r: Redesign; chosen: string[]; first?: FeelFirst; /** Offers Can't tell yet, where what's picked is how someone felt. */ unsure?: boolean; onToggle: (key: string, on: boolean) => void }) {
   const [open, setOpen] = useState<string | null>(null)
   // What was used before is read once, so rows don't move while ticking.
   const [used] = useState(() => usedFeelings(r))
@@ -34,13 +35,14 @@ export function FeelList({ r, chosen, first = [], onToggle }: { r: Redesign; cho
       <input type="checkbox" checked={chosen.includes(k)} onChange={() => onToggle(k, !chosen.includes(k))} /><FeelDot k={k} /><span>{feelWord(k)}</span>
     </label>
   )
-  const seen = new Set<string>()
+  const seen = new Set<string>([CANT_TELL])
   const short = [...first, { label: 'USED BEFORE', keys: used }].map(({ label, keys }) => {
     const ks = keys.filter((k) => !seen.has(k))
     ks.forEach((k) => seen.add(k))
     return { label, ks }
   }).filter(({ ks }) => ks.length)
   return <>
+    {(unsure || chosen.includes(CANT_TELL)) && <div class="plain">{check(CANT_TELL)}</div>}
     {short.map(({ label, ks }) => <Fragment key={label}><Bar section="feelings">{label}</Bar><div class="plain">{ks.map(check)}</div></Fragment>)}
     {WHEEL.map((w) => {
       const keys = [w.core, ...w.cols.flat()].map((x) => feelKey(w.core, x))
@@ -74,11 +76,20 @@ export function MightFeel({ ctx, item }: { ctx: Ctx; item: Item }) {
   const { r, set } = ctx
   const [picking, setPicking] = useState(false)
   const keys = feelsOf(r, item)
+  // With nothing picked yet, a few words to start from, each with what it means. They stay up while picking from them.
+  const [offering] = useState(!keys.length)
+  const offers = offering ? mightBe(item.name).filter((k) => !keys.includes(k)) : []
   return <>
     <Bar section="feelings" right={<button class="bar-link" onClick={() => setPicking(true)}>Change</button>}>I MIGHT FEEL</Bar>
     <div class="plain">
       {keys.map((k) => <FeelRow key={k} ctx={ctx} k={k} />)}
-      {!keys.length && <button class="plain-add" onClick={() => setPicking(true)}>+ Feeling</button>}
+      {offers.length > 0 && <p class="might-be">Could it be one of these? Tap any that fit.</p>}
+      {offers.map((k) => (
+        <button class="row seen might-row" key={k} onClick={() => set(setFeel(r, k, item, true))}>
+          <FeelDot k={k} /><span class="row-stack"><span class="row-name">+ {feelWord(k)}</span><span class="row-small">{MEANING[feelWord(k)]}</span></span>
+        </button>
+      ))}
+      {!keys.length && <button class="plain-add" onClick={() => setPicking(true)}>+ {offers.length ? 'Another feeling' : 'Feeling'}</button>}
     </div>
     {picking && <FeelPanel title={`${item.name} · I might feel`} r={r} chosen={keys} onToggle={(k, on) => set(setFeel(r, k, item, on))} onClose={() => setPicking(false)} />}
   </>
@@ -91,7 +102,7 @@ export function FeltBar({ label, keys, right, onRemove }: { label: string; keys:
     <div class="plain">
       {keys.map((k) => (
         <div class="row log-row" key={k}>
-          <Hold text={`I feel ${feelWord(k).toLowerCase()}`} class="row-main"><FeelDot k={k} /><span class="row-name">{feelWord(k)}</span></Hold>
+          <Hold text={iFeel(k)} class="row-main"><FeelDot k={k} /><span class="row-name">{feelWord(k)}</span></Hold>
           <button class="x" aria-label={`Remove ${feelWord(k)}`} onClick={() => onRemove(k)}>✕</button>
         </div>
       ))}

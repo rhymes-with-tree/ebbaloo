@@ -66,12 +66,16 @@ describe('a pattern record', () => {
     expect(isMedicine({ ...pill!, group: 'MEDITATION' })).toBe(false)
     expect(helpedCount(r, pill!.id)).toEqual({ n: 2, of: 3 })
     const rec = record(r, 'p')
-    expect(rec.months).toEqual([{ month: '2026-12', days: 1, medDays: 1 }, { month: '2026-11', days: 0, medDays: 0 }, { month: '2026-10', days: 1, medDays: 1 }])
+    expect(rec.months).toEqual([
+      { month: '2026-12', days: 1, over: 0, severe: 1, meds: [{ name: 'Blue pill', days: 1 }] },
+      { month: '2026-11', days: 0, over: 0, severe: 0, meds: [] },
+      { month: '2026-10', days: 1, over: 0, severe: 1, meds: [{ name: 'Blue pill', days: 1 }] },
+    ])
     expect(rec.rows[0]).toMatchObject({ long: '4 to 12 hours', symptoms: 'Zing (severe)' })
     expect(rec.rows[0].tools).toMatch(/^Blue pill 50 mg \(/)
     expect(record(r, 'p', '2026-11-01').rows.length).toBe(1)
-    expect(recordText('T', rec, false)).not.toMatch(/secret/)
-    expect(recordText('T', rec, true)).toMatch(/Note: secret/)
+    expect(recordText('T', rec, { notes: false })).not.toMatch(/secret/)
+    expect(recordText('T', rec, { notes: true })).toMatch(/Note: secret/)
   })
 })
 

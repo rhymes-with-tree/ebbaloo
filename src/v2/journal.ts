@@ -17,7 +17,7 @@ export const KIND_WORD: Record<JKind, string> = { feel: 'feeling', body: 'body',
 
 /** Body parts to tag, by where they are: the named parts of an area (Eyes, Ears) or else the area itself. */
 export const BODY_PARTS: [label: string, parts: string[]][] = (['front', 'back', 'all'] as const).map((view) => {
-  const names = BODY.filter((a) => a.view === view).flatMap((a) => a.lines.some((l) => l.name) ? a.lines.map((l) => l.name!).filter(Boolean) : [a.name])
+  const names = BODY.filter((a) => a.view === view).flatMap((a) => !a.whole && a.lines.some((l) => l.name) ? a.lines.map((l) => l.name!).filter(Boolean) : [a.name])
   return [view === 'all' ? 'ALL OVER' : view.toUpperCase(), [...new Set(names)]]
 })
 export const ALL_PARTS = [...new Set(BODY_PARTS.flatMap(([, p]) => p))]
@@ -55,14 +55,49 @@ export const removeEntry = (r: Redesign, id: string): Redesign => ({ ...r, journ
 /** Something worth keeping: words, or at least a tag. */
 export const hasContent = (e: Entry) => !!(e.text.trim() || e.title?.trim() || e.tags.length)
 
+/** How many letters are wrong, missing, added or swapped between two words, up to max. */
+function off(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1
+  let two: number[] = [], one = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i]
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(one[j] + 1, row[j - 1] + 1, one[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], two[j - 2] + 1)
+    }
+    two = one; one = row
+  }
+  return one[b.length]
+}
+const wordsIn = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'\u2019]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+/** Whether a word is what was typed: it has it inside, or it's a letter out (two in a long word): "pannel" is panel. */
+function like(word: string, typed: string): boolean {
+  if (word.includes(typed)) return true
+  const max = typed.length >= 8 ? 2 : typed.length >= 4 ? 1 : 0
+  return max > 0 && (off(word, typed, max) <= max || (word.length > typed.length && off(word.slice(0, typed.length), typed, max) <= max))
+}
+
+/** The entries with every word typed, in the title, the writing or the tags, newest first. */
+export function findEntries(r: Redesign, es: Entry[], typed: string): Entry[] {
+  const qs = wordsIn(typed)
+  if (!qs.length) return es
+  return es.filter((e) => {
+    const ws = wordsIn([e.title ?? '', e.text, ...liveTags(r, e).map((t) => tagName(r, t)!)].join(' '))
+    return qs.every((q) => ws.some((w) => like(w, q)))
+  })
+}
+
 /** The entries with a tag, newest first. */
 export const entriesWith = (r: Redesign, t: Pick<JTag, 'kind' | 'id'>) => entriesOf(r).filter((e) => e.tags.some((x) => x.kind === t.kind && x.id === t.id))
+
+/** The first letters of a text, stopping at a space so no word is split (unless the first word is longer than that). */
+const cut = (t: string, max: number) => { const s = t.slice(0, max); const i = /\s/.test(t[max] ?? ' ') ? -1 : s.lastIndexOf(' '); return (i > 0 ? s.slice(0, i) : s).trimEnd() }
 
 /** The name a row shows: the title, or else the start of the writing. */
 export function entryName(e: Entry): string {
   if (e.title?.trim()) return e.title.trim()
   const first = e.text.trim().split('\n')[0] ?? ''
-  return first.length > 40 ? `${first.slice(0, 38).trimEnd()}…` : first || 'Untitled'
+  return first.length > 40 ? `${cut(first, 38)}…` : first || 'Untitled'
 }
 
 /** A line of the writing to show under the name: around the tagged word when there is one, else the start. */
@@ -70,10 +105,10 @@ export function snippet(e: Entry, word?: string, max = 60): string {
   const text = e.text.trim().replace(/\s+/g, ' ')
   if (!e.title?.trim() && !word) {
     const rest = text.slice(entryName(e).replace(/…$/, '').length).trim()
-    return rest.length > max ? `${rest.slice(0, max - 2).trimEnd()}…` : rest
+    return rest.length > max ? `${cut(rest, max - 2)}…` : rest
   }
   const at = word ? text.toLowerCase().indexOf(word.toLowerCase()) : -1
-  if (at < 0) return text.length > max ? `${text.slice(0, max - 2).trimEnd()}…` : text
+  if (at < 0) return text.length > max ? `${cut(text, max - 2)}…` : text
   // start at the beginning of the sentence the word is in, if that's close
   const before = text.slice(0, at)
   const stop = Math.max(before.lastIndexOf('. '), before.lastIndexOf('! '), before.lastIndexOf('? '))
@@ -109,11 +144,13 @@ export function partsFor(words: string): string[] {
   return ALL_PARTS.filter((p) => p.split(/\s+/).map(stem).some((x) => !SKIP.has(x) && ws.includes(x)))
 }
 
-/** An event made from an entry: its symptoms, feelings and (first) pattern, with the writing as its note. */
+/** An event made from an entry: its symptoms, feelings and (first) pattern, with the writing and any body parts as its note. */
 export function eventFrom(r: Redesign, e: Entry, base: Ev): Ev {
   const tags = liveTags(r, e)
   const pat = tags.find((t) => t.kind === 'pat')?.id
-  const note = [e.title?.trim(), e.text.trim()].filter(Boolean).join('\n')
+  // An event has nowhere for a body part on its own, so those go in its note.
+  const body = tags.filter((t) => t.kind === 'body').map((t) => t.id).join(', ')
+  const note = [e.title?.trim(), e.text.trim(), body && `In my body: ${body}`].filter(Boolean).join('\n')
   return {
     ...base,
     at: e.at,

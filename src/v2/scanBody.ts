@@ -9,7 +9,7 @@ export const PLACE_NAMES: Record<ScanPlace, string> = {
   arms: 'Arms and hands', legs: 'Legs and feet', all: 'All over',
 }
 
-const EVERY: ScanPlace[] = ['head', 'neck', 'chest', 'belly', 'pelvis', 'arms', 'legs', 'all']
+export const EVERY: ScanPlace[] = ['head', 'neck', 'chest', 'belly', 'pelvis', 'arms', 'legs', 'all']
 
 /**
  * The starter In my body items and where they show. Things that can be anywhere (Pain, Itchy...) show on every part
@@ -27,6 +27,12 @@ const PLACES: Record<string, ScanPlace[]> = {
 export function scanPlaces(name: string): ScanPlace[] {
   return PLACES[name.trim().toLowerCase()] ?? ['all']
 }
+
+/** Whether it can be in more than one place, so the log asks where. Something the person added could be anywhere. */
+export const canAskWhere = (name: string) => { const ps = PLACES[name.trim().toLowerCase()]; return !ps || ps.length > 1 }
+
+/** "Pain · Head", "Pain · Head (severe)", or just "Loud". */
+export const scanName = (name: string, m: { at?: ScanPlace; sev?: string }) => `${name}${m.at ? ` · ${PLACE_NAMES[m.at]}` : ''}${m.sev ? ` (${m.sev})` : ''}`
 
 /** Is this the In my body group (the one shown as the body)? */
 export const isBodyGroup = (group: string) => /\bbody\b/i.test(group)
