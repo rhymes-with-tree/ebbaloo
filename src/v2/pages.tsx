@@ -1,3 +1,4 @@
+import { hasPassword } from '../store'
 import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type FavoriteList, type Severity } from '../model'
@@ -266,7 +267,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
         {editing
           ? <>{coming.length > 0 && <button class="home-backup" onClick={() => set({ ...r, onboard: { ...r.onboard!, step: STONES.length - 1, done: true } })}>Show all now</button>}
             <button class="home-backup" onClick={() => setEditing(false)}>Done</button></>
-          : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class="home-backup" onClick={() => go({ name: 'backup' })}>Backup</button></>}
+          : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class="home-backup" onClick={() => go({ name: 'backup' })}>Backup</button>{hasPassword() && <button class="home-backup" onClick={() => location.reload()}>Lock</button>}</>}
       </div>
       <img class="home-name" src={`${import.meta.env.BASE_URL}wordmark-top.svg`} alt="ebbaloo" />
     </main>
