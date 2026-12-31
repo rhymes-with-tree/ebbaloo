@@ -2,6 +2,7 @@ import { createContext, type ComponentChildren } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { SECTIONS, themeOf, type SectionId } from './theme'
 import { SoundButton } from './sounds'
+import { useFocusInside, useOverlay } from './overlay'
 
 /** Shows a word filling the screen in the page's color (Word Help everywhere). */
 export const BigWord = createContext<(text: string) => void>(() => {})
@@ -35,19 +36,29 @@ export function Page({ section, title, onBack, footer, children, sub, heading }:
   heading?: ComponentChildren
 }) {
   const [big, setBig] = useState<string | null>(null)
-  useEffect(() => { window.scrollTo(0, 0) }, [section, title])
+  useOverlay(big !== null, () => setBig(null))
+  // The word that was tapped gets the focus back once the big one closes.
+  const from = useRef<HTMLElement | null>(null)
+  const showBig = (text: string) => { from.current = document.activeElement as HTMLElement | null; setBig(text) }
+  useEffect(() => { if (big === null && from.current?.isConnected) from.current.focus({ preventScroll: true }); if (big === null) from.current = null }, [big])
+  const head = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    // A new page: a screen reader reads its title, and Tab goes on from the top. A box that's ready for typing keeps the focus.
+    if (history.state?.moved && !head.current?.closest('main')?.contains(document.activeElement)) head.current?.focus({ preventScroll: true })
+  }, [section, title])
   return (
-    <BigWord.Provider value={setBig}>
+    <BigWord.Provider value={showBig}>
       <main class={`pg${footer ? ' has-foot' : ''}`} style={themeOf(section)}>
         <div class="pg-top">
           {onBack ? <button class="pg-back" onClick={onBack} aria-label="Back">‹</button> : <span />}
           <SoundButton />
         </div>
-        {heading ?? <h1 class="pg-title"><Hold text={title ?? SECTIONS[section].name} class="title-hold" /></h1>}
+        {heading ?? <h1 class="pg-title" ref={head} tabIndex={-1}><Hold text={title ?? SECTIONS[section].name} class="title-hold" /></h1>}
         {sub}
         {children}
         {footer && <footer class="pg-foot">{footer}</footer>}
-        {big !== null && <button class="big-word" style={`font-size:${bigSize(big)}px`} onClick={() => setBig(null)}><span>{big}</span></button>}
+        {big !== null && <button class="big-word" style={`font-size:${bigSize(big)}px`} autoFocus onClick={() => setBig(null)}><span>{big}</span></button>}
       </main>
     </BigWord.Provider>
   )
@@ -65,7 +76,7 @@ export function Bar({ children, section, right, onClick }: { children: Component
  * Text you can press and hold to show big. A short tap runs onTap. While held, a line under the
  * word fills, and at half a second the word fills the screen.
  */
-export function Hold({ text, onTap, children, class: cls, style }: { text: string; onTap?: () => void; children?: ComponentChildren; class?: string; style?: string }) {
+export function Hold({ text, onTap, children, class: cls, style, pressed }: { text: string; onTap?: () => void; children?: ComponentChildren; class?: string; style?: string; /** For words that can be picked: whether this one is, for screen readers. */ pressed?: boolean }) {
   const show = useContext(BigWord)
   const [holding, setHolding] = useState(false)
   const timer = useRef<number | undefined>(undefined)
@@ -76,6 +87,7 @@ export function Hold({ text, onTap, children, class: cls, style }: { text: strin
     <button
       class={`hold${holding ? ' holding' : ''}${cls ? ` ${cls}` : ''}`}
       style={style}
+      aria-pressed={pressed}
       onPointerDown={(e) => {
         fired.current = false
         start.current = { x: e.clientX, y: e.clientY }
@@ -115,9 +127,11 @@ export function Stripes({ blocks, cols = 2, labels }: { blocks: ComponentChildre
 
 /** A panel that slides up from the bottom. */
 export function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
+  useOverlay(true, onClose)
+  const box = useFocusInside()
   return (
     <div class="panel-wrap" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div class="panel" role="dialog" aria-label={title}>
+      <div class="panel" role="dialog" aria-modal="true" aria-label={title} ref={box} tabIndex={-1}>
         <div class="panel-head"><span>{title}</span><button class="link" onClick={onClose}>Close</button></div>
         {children}
       </div>
@@ -189,6 +203,11 @@ export const fmtDay = (iso: string, now = new Date()) => {
   if (diff === 0) return 'TODAY'
   if (diff === 1) return 'YESTERDAY'
   return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }).toUpperCase()
+}
+/** "Dec 22", with the year when it isn't this one. */
+export const fmtShort = (iso: string, now = new Date()) => {
+  const d = new Date(iso)
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })
 }
 export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 

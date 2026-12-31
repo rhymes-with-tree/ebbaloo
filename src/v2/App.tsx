@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { Backup } from '../app'
+import { Backup, inIPhoneSafari } from '../app'
 import { SENSE_NAMES } from './extras'
 import { FavList, FavShelf, SensoryPage, sensoryOf } from './senses'
 import { Bullseye, ExercisePage, FeelingPage, FeelingsPage, PracticePage, PracticeToday, ValueSort, ValuesPage } from './inner'
@@ -16,7 +16,8 @@ import { backedUp, type Data } from '../model'
 import { checkDevice, hasPassword, open, retry, save, saveState, watchSaves, type SaveState } from '../store'
 import type { Locked } from '../lock'
 import { LockScreen, PasswordSection, SaveProblem, Unreadable } from './lockPage'
-import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
+import { backupIsDue, newSinceBackup, removeEvent, saveEvent, whatsLogged, withRedesign, type Data2, type Redesign } from './data'
+import { RecordPage } from './recordPage'
 import { CycleCalendar, CycleChart } from './cyclePages'
 import { EventLog, ForPats, forNames, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
 import { FirstVisit } from './firstVisits'
@@ -24,6 +25,8 @@ import { SkillPage, SkillsPage } from './skills'
 import { ActivityPage, LifeList } from './lifePages'
 import { PackPage, Packing } from './packingPage'
 import { EntryPage, JournalPage } from './journalPages'
+import { closeTop } from './overlay'
+import { setLockContact } from './urgent'
 import { onFirstVisit, onVisit, restart } from './onboard'
 import './v2.css'
 
@@ -82,6 +85,9 @@ export function App() {
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
+  // Urgent help on the lock screen shows the same person as inside.
+  const contact = data?.redesign.contact
+  useEffect(() => { if (data) setLockContact(contact) }, [!data, contact])
   useEffect(() => {
     if (!undo) return
     const t = setTimeout(() => setUndo(null), 15000)
@@ -89,13 +95,19 @@ export function App() {
   }, [undo])
   // The phone's back gesture steps back through pages instead of leaving the app.
   useEffect(() => {
-    const onPop = () => setStack((s) => {
-      const keep = popTo ?? s.length - 1
-      popTo = null
-      return keep >= 1 ? s.slice(0, keep) : s
-    })
+    const onPop = () => {
+      // Back closes an open panel or a word filling the screen first; the page's own step in the history goes back in place.
+      if (popTo === null && closeTop()) { history.pushState({ moved: true }, ''); return }
+      setStack((s) => {
+        const keep = popTo ?? s.length - 1
+        popTo = null
+        return keep >= 1 ? s.slice(0, keep) : s
+      })
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && closeTop()) e.preventDefault() }
     addEventListener('popstate', onPop)
-    return () => removeEventListener('popstate', onPop)
+    addEventListener('keydown', onKey)
+    return () => { removeEventListener('popstate', onPop); removeEventListener('keydown', onKey) }
   }, [])
   if (unreadable) return <><Unreadable error={unreadable.error} />{opening}</>
   if (locked) return <><LockScreen onOpen={start} onUnreadable={() => { setLocked(null); setUnreadable({ error: false }) }} />{opening}</>
@@ -110,7 +122,7 @@ export function App() {
   }
   const update = (d: Data) => keep(withRedesign(d))
   const setR = (r: Redesign, text?: string) => keep({ ...data, redesign: r }, text)
-  const go = (s: Screen) => { history.pushState(null, ''); setStack([...stack, s]); setUndo(null) }
+  const go = (s: Screen) => { history.pushState({ moved: true }, ''); setStack([...stack, s]); setUndo(null) }
   const back = () => { setUndo(null); if (stack.length > 1) history.back() }
   /** Leaves the log and anything it was started from that no longer applies, landing on the Event Log. */
   const toEvents = () => {
@@ -121,7 +133,9 @@ export function App() {
   }
   // Birdsong's loop plays on any page, and the ♪ panel offers its saved melodies: keep both in step with its settings
   birdsongFrom(optsFor(data.redesign.stim, drops), (o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, drops: o } }))
-  const ctx: Ctx = { r: data.redesign, set: setR, go, back, app: { favs: data.favorites, sensory: sensoryOf(data.redesign, data) } }
+  const ctx: Ctx = { r: data.redesign, set: setR, go, back, app: { favs: data.favorites, sensory: sensoryOf(data.redesign, data),
+    unsaved: backupIsDue(data) ? newSinceBackup(data) : 0,
+    homeNote: !data.homeScreenNoteDone && inIPhoneSafari() ? { logged: whatsLogged(data).n > 0, done: () => update({ ...data, homeScreenNoteDone: true }) } : undefined } }
   const screen = stack[stack.length - 1]
   const undoable = (d: Data, text: string) => keep(withRedesign(d), text)
 
@@ -145,11 +159,12 @@ export function App() {
           onSave={(e) => { setR(saveEvent(data.redesign, e), screen.isNew ? 'Saved' : undefined); toEvents() }}
           onDelete={(e) => { setR(removeEvent(data.redesign, e.id), 'Event deleted'); toEvents() }} />
       case 'soon': return <Soon section={screen.section} back={back} />
-      case 'words': return <WordHelp data={data} update={update} undoable={undoable} back={back} go={go} />
+      case 'words': return <WordHelp data={data} update={update} undoable={undoable} back={back} />
       case 'stim': return <StimHome saved={data.redesign.stim} back={back} open={(id) => go({ name: 'stimFull', id })} openSound={(id) => go({ name: 'sound', id })} />
       case 'timer': return <TimerPage ctx={ctx} />
       case 'routines': return <Routines ctx={ctx} />
       case 'routine': return <RoutinePage key={screen.id} ctx={ctx} id={screen.id} />
+      case 'record': return <RecordPage key={screen.id} ctx={ctx} id={screen.id} />
       case 'packing': return <Packing ctx={ctx} />
       case 'cycleChart': return <CycleChart ctx={ctx} />
       case 'cycleCal': return <CycleCalendar key={screen.month ?? ''} ctx={ctx} month={screen.month} />
@@ -190,7 +205,7 @@ export function App() {
       case 'feelings': return <FeelingsPage ctx={ctx} />
       case 'body': return <BodyPage ctx={ctx} />
       case 'feeling': return <FeelingPage key={screen.core + screen.word} ctx={ctx} core={screen.core} word={screen.word} />
-      case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); back() }}>
+      case 'backup': return <div class="app"><Backup data={data} onBack={back} onSaved={() => update(backedUp(data))} onImport={(d) => { undoable(d, 'Backup restored'); back() }}>
         <PasswordSection data={data} />
         <section class="backup-steps" aria-labelledby="first-steps">
           <h2 id="first-steps">First-visit steps</h2>

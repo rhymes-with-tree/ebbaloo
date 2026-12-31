@@ -27,8 +27,11 @@ function StimCanvas({ stim, opts, tile, onLabel, runnerRef }: {
       // a resize starts the stim again (Birdsong's loop lives on its own, so nothing is lost)
       runner.current = stim.make(cv.getContext('2d')!, cv.width, cv.height, () => optsRef.current, !!tile)
     }
-    size()
-    const ro = new ResizeObserver(() => { if (Math.abs(cv.width - cv.clientWidth * dpr) > 2 || Math.abs(cv.height - cv.clientHeight * dpr) > 2) size() })
+    // With the phone's Reduce Motion on, a tile is a still picture; the stim moves once it's opened.
+    const still = tile && matchMedia('(prefers-reduced-motion: reduce)').matches
+    const picture = () => { if (still) for (let i = 0; i < 40; i++) runner.current!.frame(0.05) }
+    size(); picture()
+    const ro = new ResizeObserver(() => { if (Math.abs(cv.width - cv.clientWidth * dpr) > 2 || Math.abs(cv.height - cv.clientHeight * dpr) > 2) { size(); picture() } })
     ro.observe(cv)
     let shown = ''
     const loop = (now: number) => {
@@ -39,7 +42,7 @@ function StimCanvas({ stim, opts, tile, onLabel, runnerRef }: {
       if (onLabel && l !== undefined && l !== shown) { shown = l; onLabel(l) }
       raf = requestAnimationFrame(loop)
     }
-    raf = requestAnimationFrame(loop)
+    if (!still) raf = requestAnimationFrame(loop)
     return () => { cancelAnimationFrame(raf); ro.disconnect() }
   }, [stim, tile])
   const at = (e: PointerEvent) => {

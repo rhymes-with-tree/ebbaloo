@@ -50,6 +50,32 @@ describe('cycle', () => {
     const fewer = { ...r, events: r.events.filter((e) => !(e.symptoms[0]?.id === head && e.id !== 'h0')) }
     expect(around(fewer).some((a) => a.key === `s:${head}`)).toBe(false)
   })
+  it('never says often about something that comes just as much on other days', () => {
+    const starts = ['2026-06-01', '2026-06-29', '2026-07-27', '2026-08-24', '2026-09-21', '2026-10-19']
+    const r = cycles(starts)
+    const head = r.items.find((x) => x.name === 'Headache')!.id
+    const every = (n: number): Redesign => ({ ...r, events: Array.from({ length: Math.floor(170 / n) }, (_, i) => ev(`e${i}`, plus('2026-05-10', i * n), [head])) })
+    // every fifth day: it came up around bleeding each time, but no more than any other time
+    const a = around(every(5)).find((x) => x.key === `s:${head}`)!
+    expect(a).toMatchObject({ n: 6, of: 6, often: false })
+    expect(around(every(1)).find((x) => x.key === `s:${head}`)!.often).toBe(false)
+    // two times are never enough to say often
+    expect(around(cycles(starts.slice(0, 2))).every((x) => !x.often)).toBe(true)
+    expect(around(r).filter((x) => x.often).length).toBe(2)
+  })
+  it('stays quiet about headaches at random nearly every time', () => {
+    let s = 5
+    const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648 }
+    const starts = ['2026-06-01', '2026-06-29', '2026-07-27', '2026-08-24']
+    const base = cycles(starts)
+    const head = base.items.find((x) => x.name === 'Headache')!.id
+    let wrong = 0
+    for (let k = 0; k < 200; k++) {
+      const events = [ev('first', plus(starts[0], -20), []), ...Array.from({ length: 110 }, (_, d) => d).filter(() => rnd() < 1 / 7).map((d) => ev(`x${d}`, plus(starts[0], d - 15), [head]))]
+      if (around({ ...base, events }).some((x) => x.often)) wrong++
+    }
+    expect(wrong).toBeLessThan(16)
+  })
   it('says the days in words', () => {
     expect(when(-7, -5)).toBe('5-7 days before')
     expect(when(-1, -1)).toBe('1 day before')

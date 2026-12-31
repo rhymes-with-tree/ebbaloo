@@ -11,12 +11,12 @@ const norm = (s: string) => s.trim().toLowerCase()
 const BOX = 346
 
 /** One round word: dark on a light tint, or white on deep brick when it's the middle one or already picked. */
-function BodyCircle({ text, x, y, r, size, dark, onTap }: { text: string; x: number; y: number; r: number; size: number; dark?: boolean; onTap: () => void }) {
+function BodyCircle({ text, x, y, r, size, dark, pressed, onTap }: { text: string; x: number; y: number; r: number; size: number; dark?: boolean; pressed?: boolean; onTap: () => void }) {
   const longest = Math.max(...text.split(' ').map((w) => w.length))
   const fs = Math.min(size, (2 * r - 12) / (longest * 0.55))
   const pc = (v: number) => `${((v / BOX) * 100).toFixed(2)}%`
   return (
-    <Hold text={text} class={`fw-circle${dark ? ' on' : ''}`} onTap={onTap}
+    <Hold text={text} class={`fw-circle${dark ? ' on' : ''}`} pressed={pressed} onTap={onTap}
       style={`left:${pc(BOX / 2 + x - r)};top:${pc(BOX / 2 + y - r)};width:${pc(2 * r)};height:${pc(2 * r)};font-size:${((fs / BOX) * 100).toFixed(2)}cqw;`
         + `background:${dark ? 'color-mix(in srgb, var(--c) 74%, #000)' : 'color-mix(in srgb, var(--c) 38%, #fff)'};color:${dark ? '#fff' : '#2c211d'}`} />
   )
@@ -93,7 +93,7 @@ export function BodyPicker({ chosen = [], onWord }: { chosen?: string[]; onWord:
           <BodyCircle key={`mid:${line?.name ?? area.name}`} text={line?.name ?? area.name} x={0} y={0} r={52} size={24} dark
             onTap={() => (line ? setPart(-1) : setAt(null))} />
           {ring(shown).map((c, i) => (
-            <BodyCircle key={c.text} {...c} dark={!parts && on.includes(norm(c.text))}
+            <BodyCircle key={c.text} {...c} dark={!parts && on.includes(norm(c.text))} pressed={parts || !chosen.length ? undefined : on.includes(norm(c.text))}
               onTap={() => (parts ? setPart(i) : onWord(c.text))} />
           ))}
         </div>

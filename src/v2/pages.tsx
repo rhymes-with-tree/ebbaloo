@@ -1,12 +1,13 @@
 import { JournalRows } from './journalPages'
 import type { JTag } from './journal'
 import { hasPassword } from '../store'
+import { isDim, setDim } from './dim'
 import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type FavoriteList, type Severity } from '../model'
 import {
   EXAMPLE_PATS, addExample, norm, type Example,
-  addItem, addPat, byGroup, countThisMonth, didntHelp, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
+  addItem, addPat, byGroup, countThisMonth, didntHelp, dropDraft, editItem, eventsWith, keepDraft, removeEvent, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
   feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, blocks as itemBlocks, subgroupsOf, renameSubgroup, moveSubgroup, shiftSubgroup, shiftItem, symptomsFor, toolsForSymptom, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
   splitList,
 } from './data'
@@ -29,9 +30,10 @@ import { ToolTagPanel, tagNames, tagsOf } from './tags'
 import { SKILLS } from './skills'
 import { LifePart } from './lifePages'
 import { lifeForPat, lifeLine } from './life'
+import { LONGS, helpedCount, isMedicine, lastDose } from './record'
 import { around, cycleInfo, cyclePat, eventWhen, oftenLine } from './cycle'
 import { AroundRows, BleedRows, CycleFoot, CycleSub } from './cyclePages'
-import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtTime } from './ui'
+import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtShort, fmtTime } from './ui'
 
 export type Screen =
   | { name: 'home' }
@@ -51,6 +53,7 @@ export type Screen =
   | { name: 'skills' } | { name: 'skill'; id: string }
   | { name: 'life' } | { name: 'activity'; id: string }
   | { name: 'packing' } | { name: 'pack'; id: string }
+  | { name: 'record'; id: string }
   | { name: 'cycleChart' } | { name: 'cycleCal'; month?: string }
   | { name: 'journal' } | { name: 'entry'; id: string; pre?: JTag[] }
   | { name: 'soon'; section: SectionId }
@@ -62,7 +65,11 @@ export interface Ctx {
   go: (s: Screen) => void
   back: () => void
   /** Lists kept outside the redesign's data that other pages can link to. */
-  app: { favs: FavoriteList[]; sensory: Sensory }
+  app: { favs: FavoriteList[]; sensory: Sensory
+    /** How many things were logged since the last backup, once it's time for one (0 until then). */
+    unsaved?: number
+    /** On an iPhone in Safari, where data can be cleared: whether anything's logged yet, and closing the note. */
+    homeNote?: { logged: boolean; done: () => void } }
 }
 
 /** Opens an item: a tool from elsewhere in the app opens that page, anything else (Sensory's included) its own page. */
@@ -213,6 +220,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
   const { go, r, set } = ctx
   const [editing, setEditing] = useState(false)
   const [reopen, setReopen] = useState<string | null>(null)
+  const [dim, setDimmed] = useState(isDim())
   const own = r.hidden ?? []
   // Parts a new person hasn't reached yet stay off Home (faded while editing) until their stone comes up.
   const coming = notYet(r.onboard)
@@ -227,6 +235,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
         aria-label={editing ? `${SECTIONS[id].name}: ${later ? 'coming on a later visit' : off ? 'hidden, tap to show' : 'shown, tap to hide'}` : undefined}
         onClick={() => (editing ? (later ? undefined : flip(id)) : go(to))}>
         {two ? twoLines(SECTIONS[id].name).map((w, i) => <span key={i}>{w}</span>) : SECTIONS[id].name}
+        {id === 'events' && !editing && !!r.drafts?.length && <small class="tile-note">{r.drafts.length} to finish</small>}
         {editing && !later && <span class="tile-mark" aria-hidden="true">{off ? '+' : '✕'}</span>}
       </button>
     )
@@ -250,6 +259,10 @@ export function Home({ ctx }: { ctx: Ctx }) {
       </div>
       {r.onboard && !r.onboard.done && !editing && <Stones ctx={ctx} onOpen={(s) => (s === STONES[r.onboard!.step] ? setReopen(s.id) : go(STONE_PAGE[s.id]))} />}
       {stone && !editing && <StepCard key={stone.id} ctx={{ ...ctx, set: (r2, u) => { setReopen(null); set(r2, u) } }} stone={stone} />}
+      {ctx.app.homeNote && !stone && !editing && <section class="ob-card" style="--c:#5E5D62">
+        <div class="ob-head"><span>Add Ebbaloo to your Home Screen</span><button class="ob-x" aria-label="Not now" onClick={ctx.app.homeNote.done}>✕</button></div>
+        <p class="home-note">Safari can clear what you log after 7 days without a visit. The Home Screen app keeps it. Tap Share, then Add to Home Screen.{ctx.app.homeNote.logged && ' It starts empty there, so save a backup here first and restore it there.'}</p>
+      </section>}
       {group('RIGHT NOW', [
         row([[{ id: 'tools', go: { name: 'tools' } }, 'mid'], [{ id: 'skills', go: { name: 'skills' } }, 'mid']]),
         row([[{ id: 'words', go: { name: 'words' }, two: true }, 'mid'], [{ id: 'stim', go: { name: 'stim' }, two: true }, 'mid'], [{ id: 'timer', go: { name: 'timer' }, two: true }, 'mid']]),
@@ -270,7 +283,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
         {editing
           ? <>{coming.length > 0 && <button class="home-backup" onClick={() => set({ ...r, onboard: { ...r.onboard!, step: STONES.length - 1, done: true } })}>Show all now</button>}
             <button class="home-backup" onClick={() => setEditing(false)}>Done</button></>
-          : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class="home-backup" onClick={() => go({ name: 'backup' })}>Backup</button>{hasPassword() && <button class="home-backup" onClick={() => location.reload()}>Lock</button>}</>}
+          : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class={`home-backup${ctx.app.unsaved ? ' due' : ''}`} onClick={() => go({ name: 'backup' })}>{ctx.app.unsaved ? `Back up · ${ctx.app.unsaved} new` : 'Backup'}</button><button class="home-backup" aria-pressed={dim} onClick={() => { setDim(!dim); setDimmed(!dim) }}>Dim</button>{hasPassword() && <button class="home-backup" onClick={() => location.reload()}>Lock</button>}</>}
       </div>
       <img class="home-name" src={`${import.meta.env.BASE_URL}wordmark-top.svg`} alt="ebbaloo" />
     </main>
@@ -512,6 +525,7 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const same = item.kind === 'symptom' && !item.sense ? feelNamed(item.name) : undefined
   const play = item.sub === 'sensory' && item.sense ? playable(item.name, item.sense) : null
   const evs = eventsWith(r, item.id)
+  const did = item.kind === 'tool' ? helpedCount(r, item.id) : { n: 0, of: 0 }
   const cyc = item.kind === 'symptom' ? <CycleTag ctx={ctx} thing={`s:${item.id}`} /> : null
   const log = () => {
     const pre: Partial<Ev> = item.kind === 'scan' ? { scan: [item.id] } : item.kind === 'trigger' ? { triggers: [item.id] }
@@ -556,8 +570,8 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
       </>}
       {item.kind === 'scan' && <MightFeel ctx={ctx} item={item} />}
       {evs.length > 0 && <>
-        <Bar section="events">EVENTS</Bar>
-        <EventRows ctx={ctx} evs={evs.slice(0, 8)} />
+        <Bar section="events" right={did.of > 0 && <span class="bar-small">Helped {did.n} of {did.of} {did.of === 1 ? 'time' : 'times'}</span>}>EVENTS</Bar>
+        <EventRows ctx={ctx} evs={evs.slice(0, 8)} dated />
       </>}
       {item.kind === 'symptom' && <JournalRows ctx={ctx} tag={{ kind: 'sym', id: item.id }} />}
       {item.sense || sensing
@@ -741,8 +755,8 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
       onToggle={(items, on, r2) => set(items.reduce((acc, it) => setLink(acc, p.id, it, on), r2 ?? r))} onClose={() => setPicking(null)} />}
   </>
   const end = <>
-    <Bar section="events">EVENTS</Bar>
-    {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} /> : <div class="plain" />}
+    <Bar section="events" right={evs.length > 0 && <button class="bar-link" onClick={() => go({ name: 'record', id: p.id })}>Print or share ›</button>}>EVENTS</Bar>
+    {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} dated /> : <div class="plain" />}
     {unsure.length > 0 && <button class="plain-add" onClick={() => setMoving(true)}>+ Move in from Not sure yet</button>}
     <JournalRows ctx={ctx} tag={{ kind: 'pat', id: p.id }} />
     <div class="item-end">
@@ -801,7 +815,7 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
 /** "Often 5-7 days before bleeding · 4 of 5 times" on a symptom's, feeling's or pattern's page, when it keeps coming around bleeding. Tap for Period. */
 export function CycleTag({ ctx, thing }: { ctx: Ctx; thing: string }) {
   const p = cyclePat(ctx.r)
-  const a = p && around(ctx.r).find((x) => x.key === thing)
+  const a = p && around(ctx.r).find((x) => x.often && x.key === thing)
   if (!p || !a) return null
   return <div class="cy-tag-wrap"><button class="cy-tag" onClick={() => ctx.go({ name: 'pat', id: p.id })}>{oftenLine(a)}</button></div>
 }
@@ -998,36 +1012,41 @@ export function ToolsFor({ ctx, pat, feel, edit }: { ctx: Ctx; pat?: string; fee
 
 // ---------- Event Log ----------
 
-const nameOf = (r: Redesign, id: string) => r.items.find((x) => x.id === id)?.name
+const nameOf = (r: Redesign, id: string) => r.items.find((x) => x.id === id)?.name ?? r.gone?.[id]
 const joinNames = (r: Redesign, ids: string[]) => ids.map((i) => nameOf(r, i)).filter(Boolean).join(', ')
 
 /** "Overwhelmed, then Relaxed" */
 const feltLine = (e: Ev) => [feelNames(e.felt), e.then?.length ? `then ${feelNames(e.then)}` : ''].filter(Boolean).join(', ')
 
-export function EventRows({ ctx, evs, editing }: { ctx: Ctx; evs: Ev[]; editing?: boolean }) {
+export function EventRows({ ctx, evs, editing, dated, draft }: { ctx: Ctx; evs: Ev[]; editing?: boolean; /** Shows the day too, where the rows aren't under a day bar. */ dated?: boolean; /** Logs not saved yet. */ draft?: boolean }) {
   const { r, set, go } = ctx
   const cycle = cycleInfo(r)
   return (
     <Stripes cols={1} blocks={evs.map((e) => {
       const pat = e.pat ? r.pats.find((p) => p.id === e.pat)?.name : undefined
       const after = joinNames(r, e.triggers)
-      const help = joinNames(r, e.tools.filter((t) => helped(t.eff)).map((t) => t.id))
+      const tools = (ok: (f?: Effect) => boolean) => e.tools.filter((t) => ok(t.eff) && nameOf(r, t.id)).map((t) => `${nameOf(r, t.id)}${t.dose ? ` ${t.dose}` : ''}`).join(', ')
+      const help = tools((f) => helped(f)), nothing = tools((f) => f === 'none'), worse = tools((f) => f === 'worse'), tried = tools((f) => !f)
       const scanned = joinNames(r, e.scan)
-      const symptoms = joinNames(r, e.symptoms.map((s) => s.id))
+      const symptoms = e.symptoms.map((s) => ({ n: nameOf(r, s.id), sev: s.sev })).filter((s) => s.n).map((s) => (s.sev ? `${s.n} (${s.sev})` : s.n)).join(', ')
       const title = `${pat ?? 'Not sure yet'}`
       return [
         <div class="row ev" key={e.id}>
-          <Hold text={title} class="ev-main" onTap={() => go({ name: 'log', isNew: false, ev: structuredClone(e) })}>
-            <span class="ev-top"><span class="row-name">{title}</span><span class="row-small">{fmtTime(e.at)}</span>{!editing && <span class="row-go" aria-hidden="true">›</span>}</span>
+          <Hold text={title} class="ev-main" onTap={() => go({ name: 'log', isNew: !r.events.some((x) => x.id === e.id), ev: structuredClone(e) })}>
+            <span class="ev-top"><span class="row-name">{title}</span><span class="row-small">{dated ? `${fmtShort(e.at)}, ` : ''}{fmtTime(e.at)}</span>{!editing && <span class="row-go" aria-hidden="true">›</span>}</span>
+            {e.long && <span class="ev-line">Lasted: {e.long.charAt(0).toLowerCase() + e.long.slice(1)}</span>}
             {feltLine(e) && <span class="ev-line">Felt: {feltLine(e)}</span>}
             {symptoms && <span class="ev-line">Symptoms: {symptoms}</span>}
             {scanned && <span class="ev-line">Scan: {scanned}</span>}
             {after && <span class="ev-line">After: {after}</span>}
             {help && <span class="ev-line">Helped: {help}</span>}
+            {nothing && <span class="ev-line">No effect: {nothing}</span>}
+            {worse && <span class="ev-line">Made it worse: {worse}</span>}
+            {tried && <span class="ev-line">Tried: {tried}</span>}
             {lifeLine(r, e) && <span class="ev-line">Daily life: {lifeLine(r, e)}</span>}
             {eventWhen(cycle, e) && <span class="ev-line cy-line">{eventWhen(cycle, e)}</span>}
           </Hold>
-          {editing && <button class="x" aria-label="Delete event" onClick={() => set({ ...r, events: r.events.filter((x) => x.id !== e.id) }, 'Event deleted')}>✕</button>}
+          {editing && <button class="x" aria-label="Delete event" onClick={() => set(draft ? dropDraft(r, e.id) : removeEvent(r, e.id), draft ? 'Not saved' : 'Event deleted')}>✕</button>}
         </div>,
       ]
     })} />
@@ -1055,6 +1074,7 @@ export function EventLog({ ctx }: { ctx: Ctx }) {
       </select>}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
         : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent(filter && filter !== '-' ? { pat: filter } : {}) })}>Log</FootBtn></>}>
+      {!!r.drafts?.length && <><Bar>TO FINISH</Bar><EventRows ctx={ctx} evs={r.drafts} editing={editing} dated draft /></>}
       {days.map(([d, es]) => <Fragment key={d}><Bar>{d}</Bar><EventRows ctx={ctx} evs={es} editing={editing} /></Fragment>)}
     </Page>
   )
@@ -1085,7 +1105,15 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   ctx: Ctx; start: Ev; isNew: boolean; onSave: (e: Ev) => void; onDelete: (e: Ev) => void
 }) {
   const { r, set, back } = ctx
-  const [e, setE] = useState(() => isNew ? withSleep(r, start) : start)
+  // Opening an unfinished log goes on with it; anything changed here is kept as unfinished until Save or Cancel.
+  const [base] = useState(() => { const kept = r.drafts?.find((x) => x.id === start.id); return kept ? { ev: kept, json: '' } : ((ev) => ({ ev, json: JSON.stringify(ev) }))(isNew ? withSleep(r, start) : start) })
+  const [e, setE] = useState(base.ev)
+  const changed = JSON.stringify(e) !== base.json
+  useEffect(() => {
+    const kept = r.drafts?.find((x) => x.id === e.id)
+    if (changed ? JSON.stringify(kept) !== JSON.stringify(e) : kept) set(changed ? keepDraft(r, e) : dropDraft(r, e.id))
+  }, [e])
+  const cancel = () => { if (changed) set(dropDraft(r, e.id), 'Not saved'); back() }
   const [picking, setPicking] = useState<Kind | null>(null)
   const [saving, setSaving] = useState(false)
   const [feeling, setFeeling] = useState<'felt' | 'then' | null>(null)
@@ -1101,16 +1129,17 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
     if (k === 'scan') return { ...cur, scan: on ? [...cur.scan, id] : cur.scan.filter((x) => x !== id) }
     if (k === 'trigger') return { ...cur, triggers: on ? [...cur.triggers, id] : cur.triggers.filter((x) => x !== id) }
     if (k === 'symptom') return { ...cur, symptoms: on ? [...cur.symptoms, { id }] : cur.symptoms.filter((x) => x.id !== id) }
-    return { ...cur, tools: on ? [...cur.tools, { id }] : cur.tools.filter((x) => x.id !== id) }
+    return { ...cur, tools: on ? [...cur.tools, { id, ...(isMedicine(r.items.find((x) => x.id === id)) && lastDose(r, id) ? { dose: lastDose(r, id) } : {}) }] : cur.tools.filter((x) => x.id !== id) }
   })
   const setSev = (id: string, sev?: Severity) => setE((cur) => ({ ...cur, symptoms: cur.symptoms.map((s) => s.id !== id ? s : sev ? { id, sev } : { id }) }))
-  const setEff = (id: string, eff?: Effect) => setE((cur) => ({ ...cur, tools: cur.tools.map((t) => t.id !== id ? t : eff ? { id, eff } : { id }) }))
+  const setEff = (id: string, eff?: Effect) => setE((cur) => ({ ...cur, tools: cur.tools.map((t) => { if (t.id !== id) return t; const { eff: _, ...rest } = t; return eff ? { ...rest, eff } : rest }) }))
+  const setDose = (id: string, dose: string) => setE((cur) => ({ ...cur, tools: cur.tools.map((t) => { if (t.id !== id) return t; const { dose: _, ...rest } = t; return dose.trim() ? { ...rest, dose } : rest }) }))
   const add = (k: Kind) => <button class="bar-link" onClick={() => setPicking(k)}>+ Add</button>
   const x = (k: Kind, id: string) => <button class="x" aria-label={`Remove ${name(id)}`} onClick={() => toggle(k, id, false)}>✕</button>
 
   return (
     <Page section="events" title={pat ? `Log ${pat.name}` : 'Log'} onBack={back}
-      footer={<><FootBtn quiet onClick={back}>Cancel</FootBtn><FootBtn log onClick={() => onSave({ ...e, ...(e.note?.trim() ? { note: e.note.trim() } : { note: undefined }) })}>Save</FootBtn></>}>
+      footer={<><FootBtn quiet onClick={cancel}>Cancel</FootBtn><FootBtn log onClick={() => onSave({ ...e, ...(e.note?.trim() ? { note: e.note.trim() } : { note: undefined }) })}>Save</FootBtn></>}>
       <div class="log-top">
         <span class="log-pat"><select class="quiet-select" value={e.pat ?? ''} aria-label="Which pattern?" onChange={(ev) => {
           const v = ev.currentTarget.value
@@ -1121,6 +1150,13 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
         </select></span>
         <input class="quiet-select" type="datetime-local" value={localInput(e.at)} aria-label="When"
           onChange={(ev) => { const v = ev.currentTarget.value; if (v) setE({ ...e, at: new Date(v).toISOString() }) }} />
+        <span class="log-pat"><select class={`quiet-select${e.long ? '' : ' unset'}`} value={e.long ?? ''} aria-label="How long it lasted" onChange={(ev) => {
+          const v = ev.currentTarget.value
+          setE(({ long: _, ...rest }) => (v ? { ...rest, long: v } : rest) as Ev)
+        }}>
+          <option value="">How long?</option>
+          {LONGS.map((v) => <option key={v} value={v}>{v}</option>)}
+        </select></span>
       </div>
 
       {(e.scan.length > 0) && <>
@@ -1154,6 +1190,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
         {e.tools.map((t) => (
           <div class="row log-row" key={t.id}>
             <Hold text={name(t.id)} class="row-main"><span class="row-name">{name(t.id)}</span></Hold>
+            {isMedicine(r.items.find((y) => y.id === t.id)) && <input class="dose" value={t.dose ?? ''} placeholder="Dose" aria-label={`Dose of ${name(t.id)}`} onInput={(ev) => setDose(t.id, ev.currentTarget.value)} />}
             <span class="row-pick">
               <select class={`quiet-select${t.eff ? '' : ' unset'}`} value={t.eff ?? ''} aria-label={`How much did ${name(t.id)} help?`} onChange={(ev) => setEff(t.id, (ev.currentTarget.value || undefined) as Effect | undefined)}>
                 <option value="">Did it help?</option>

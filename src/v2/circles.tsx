@@ -15,7 +15,9 @@ export const STRIPE_SHADES = [30, 50, 68]
 
 export interface Round { text: string; x: number; y: number; r: number; size: number; bg: string; dark?: boolean; on?: boolean; tap: () => void; h?: number
   /** How many words are inside this one: shown as small dots under the word (up to six). */
-  dots?: number }
+  dots?: number
+  /** What fills the screen on press and hold, when it's more than the word on the circle. */
+  say?: string }
 /** A circle before it has a place. */
 export type Circle = Omit<Round, 'x' | 'y' | 'r' | 'size'>
 
@@ -23,15 +25,14 @@ export type Circle = Omit<Round, 'x' | 'y' | 'r' | 'size'>
  * One round word, level and easy to read; long words get smaller letters so they stay inside. Tap does tap, hold shows it big.
  * on: chosen, so it goes dark with a ring round it.
  */
-export function RoundWord({ text, x, y, r, size, bg, dark, on, tap, h = BOX, dots }: Round) {
+export function RoundWord({ text, x, y, r, size, bg, dark, on, tap, h = BOX, dots, say }: Round) {
   // Fit the longest word, and keep a phrase to about two lines.
-  const longest = Math.max(...text.split(/\s+/).map((w) => w.length), Math.ceil(text.length / 2))
-  const fs = Math.min(size, (2 * r * 0.84) / (longest * 0.56))
+  const fs = Math.min(size, (2 * r * 0.84) / (run(text) * 0.56))
   const pc = (v: number) => `${((v / BOX) * 100).toFixed(2)}%`
   return (
-    <Hold text={text} class={`fw-circle round-word${on ? ' picked' : ''}`} onTap={tap}
+    <Hold text={say ?? text} class={`fw-circle round-word${on ? ' picked' : ''}`} pressed={on} onTap={tap}
       style={`left:${pc(x - r)};top:${((y - r) / h * 100).toFixed(2)}%;width:${pc(2 * r)};height:${((2 * r) / h * 100).toFixed(2)}%;font-size:${((fs / BOX) * 100).toFixed(2)}cqw;background:${on ? deep('var(--c)') : bg};color:${dark || on ? '#fff' : '#2c211d'}`}>
-      {dots ? <>{text}<span class="rw-dots" aria-label={`${dots} inside`}>{Array.from({ length: Math.min(dots, 6) }, (_, i) => <i key={i} />)}</span></> : undefined}
+      {text}{!!dots && <span class="rw-dots" aria-label={`${dots} inside`}>{Array.from({ length: Math.min(dots, 6) }, (_, i) => <i key={i} />)}</span>}
     </Hold>
   )
 }
@@ -46,17 +47,29 @@ export function honeySlots(n: number): { x: number; y: number }[] {
   return out
 }
 
+/** The longest run of letters a circle has to fit on one line: its longest word, or about half of a phrase. */
+const run = (text: string) => Math.max(...text.split(/\s+/).map((w) => w.length), Math.ceil(text.length / 2))
+/** Whether a phrase's letters would be under about 14 px in a honeycomb circle on a phone. */
+export const tooLong = (text: string) => run(text) > 11
+
 /** Circles packed together, in a box as tall as they need. */
-export function Honey({ circles, label }: { circles: Circle[]; label: string }) {
+export function Honey({ circles: all, label, pills }: { circles: Circle[]; label: string; /** Puts phrases too long to read in a circle on wide buttons under the circles. */ pills?: boolean }) {
+  const long = pills ? all.filter((c) => !c.dark && tooLong(c.text)) : []
+  const circles = all.filter((c) => !long.includes(c))
   const at = honeySlots(circles.length)
   const h = at.length ? at[at.length - 1].y + 58 : 0
-  return (
-    <div class="wheel honey" role="group" aria-label={label}>
+  return <>
+    {circles.length > 0 && <div class="wheel honey" role="group" aria-label={label}>
       <div class="fw-box" style={`aspect-ratio:${BOX}/${h}`}>
         {circles.map((c, i) => <RoundWord key={c.text + i} {...c} x={at[i].x} y={at[i].y} h={h} r={54} size={c.dark ? 21 : 19} />)}
       </div>
-    </div>
-  )
+    </div>}
+    {long.length > 0 && <div class="word-pills" role="group" aria-label={label}>
+      {long.map((c, i) => <Hold key={c.text + i} text={c.say ?? c.text} class="word-pill" onTap={c.tap} style={`background:${c.bg}`}>
+        {c.text}{!!c.dots && <span class="rw-dots" aria-label={`${c.dots} inside`}>{Array.from({ length: Math.min(c.dots, 6) }, (_, j) => <i key={j} />)}</span>}
+      </Hold>)}
+    </div>}
+  </>
 }
 
 /** The most circles that go round a middle one; more than this and they pack as a honeycomb instead. */

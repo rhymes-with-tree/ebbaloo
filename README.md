@@ -20,7 +20,13 @@ When it started earlier, tap **Started earlier** for 1 hr ago, this morning or y
 
 ## Privacy
 
-There is no server and no account. Everything is stored on the device in the browser's IndexedDB. Use **Backup and restore** on the home screen to save or load a JSON backup file. The glyphs on My Word Support use the Material Symbols font from Google Fonts, so that page asks Google for the font file (nothing you enter is sent); after the first load it's kept for offline use.
+There is no server and no account. What you log is stored on the device in the browser's IndexedDB, and the app never sends it anywhere. The app's files, its font included, all come from GitHub Pages, so GitHub can see that a device opened the app, but not what's in it.
+
+**Backup** on the home screen saves or loads a JSON backup file. Without a password, anyone with that file can read it. With a password (also on the Backup page), the data on the device and new backup files are locked with it, and nobody can open them if it's forgotten.
+
+These stay outside the lock, on the device only: the person added to Urgent help (so it shows on the lock screen), Dim, sound settings, and which tab was last open.
+
+The font is [Baloo 2](https://github.com/EkType/Baloo2), under the SIL Open Font License (`public/baloo-2-license.txt`).
 
 ## Development
 

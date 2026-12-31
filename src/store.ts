@@ -160,6 +160,7 @@ export async function eraseAll() {
   current = null
   lockedOnDisk = false
   await del(KEY)
+  try { localStorage.removeItem('ebbaloo-contact') } catch { /* nothing kept there */ }
 }
 
 /** A copy of whatever is saved on the device, exactly as it is, for data this version can't read. */

@@ -273,7 +273,9 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
   const lists = r.sleep ?? defaultSleep()
   const nights = r.nights ?? []
   const [editing, setEditing] = useState(false)
-  const [logging, setLogging] = useState(false)
+  /** The night being logged or changed: a new one, or one from the list. */
+  const [logging, setLogging] = useState<Partial<Night> | null>(null)
+  const [allNights, setAllNights] = useState(false)
   const saveLists = (next: SleepLists) => set({ ...r, sleep: next })
   const wind = routinesOf(r).find((x) => norm(x.name) === 'wind down')
   const deep = isPlaying('noise')
@@ -292,11 +294,10 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
     </>
   )
   const seek = ctx.app.sensory.items.filter((x) => x.side === 'seek')
-  const last = nights[0]
   return (
     <Page section="sleep" onBack={back}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
-        : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn log onClick={() => setLogging(true)}>Log sleep</FootBtn></>}>
+        : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn log onClick={() => setLogging({ date: today() })}>Log sleep</FootBtn></>}>
       <Bar section="tools">READY</Bar>
       <div class="ready-tiles">
         <button class="ready-tile" style={`--c:${SECTIONS.routines.color}`} onClick={() => wind ? go({ name: 'routine', id: wind.id }) : go({ name: 'routines' })}>Wind down routine</button>
@@ -333,13 +334,20 @@ export function Sleep({ ctx }: { ctx: Ctx }) {
           <ListEdit items={lists.needs[g] ?? []} editing={editing} seek={seek} onOpen={(sense) => go({ name: 'sense', id: sense })} onChange={(xs) => saveLists({ ...lists, needs: { ...lists.needs, [g]: xs } })} />
         </div>
       ))}
-      <Bar section="events">LAST NIGHT</Bar>
-      <div class="plain">
-        {last ? <div class="row"><span class="row-name">{[last.bed && last.wake ? `${last.bed} to ${last.wake}` : last.bed ?? last.wake, QUALITY.find((q) => q.value === last.quality)?.label].filter(Boolean).join(' · ')}</span></div>
-          : null}
-        {last?.note && <div class="row sleep-note">{last.note}</div>}
-      </div>
-      {logging && <LogSleep onClose={() => setLogging(false)} onSave={(n) => { set({ ...r, nights: [n, ...nights.filter((x) => x.date !== n.date)] }, 'Saved'); setLogging(false) }} />}
+      {nights.length > 0 && <>
+        <Bar section="events">NIGHTS</Bar>
+        <Stripes cols={1} blocks={(allNights ? nights : nights.slice(0, 7)).map((n) => [
+          <div class="row ev" key={n.id}><button class="ev-main" onClick={() => setLogging(n)}>
+            <span class="ev-top"><span class="row-name">{nightName(n.date)}</span><span class="row-small">{QUALITY.find((q) => q.value === n.quality)?.label}</span></span>
+            {(n.bed || n.wake) && <span class="ev-line">{n.bed && n.wake ? `${n.bed} to ${n.wake}` : n.bed ? `To bed ${n.bed}` : `Woke up ${n.wake}`}</span>}
+            {n.note && <span class="ev-line sleep-note">{n.note}</span>}
+          </button></div>,
+        ])} />
+        {nights.length > 7 && !allNights && <button class="plain-add" onClick={() => setAllNights(true)}>All {nights.length} nights</button>}
+      </>}
+      {logging && <LogSleep night={logging} onClose={() => setLogging(null)}
+        onSave={(n) => { set({ ...r, nights: saveNight(nights, n) }, 'Saved'); setLogging(null) }}
+        onDelete={logging.id ? () => { set({ ...r, nights: nights.filter((x) => x.id !== logging.id) }, `${nightName(logging.date!)} deleted`); setLogging(null) } : undefined} />}
     </Page>
   )
 }
@@ -399,15 +407,44 @@ function ListEdit({ items, editing, onChange, seek = [], onOpen }: { items: stri
   )
 }
 
-function LogSleep({ onClose, onSave }: { onClose: () => void; onSave: (n: Night) => void }) {
-  const [bed, setBed] = useState('23:00')
-  const [wake, setWake] = useState('07:00')
-  const [quality, setQuality] = useState<Quality | ''>('')
-  const [note, setNote] = useState('')
+/** "Last night", or the two days a night sits between: "Dec 29 to 30". A night is kept under the day of waking up. */
+export function nightName(date: string, now = today()): string {
+  if (date === now) return 'Last night'
+  const to = new Date(`${date}T12:00`), from = new Date(to.getTime() - 864e5)
+  const f = (d: Date, month: boolean) => d.toLocaleDateString(undefined, { ...(month ? { month: 'short' } : {}), day: 'numeric' })
+  const year = date.slice(0, 4) === now.slice(0, 4) ? '' : `, ${date.slice(0, 4)}`
+  return `${f(from, true)} to ${f(to, from.getMonth() !== to.getMonth())}${year}`
+}
+
+/** One night a day, newest first. Changing a night's day replaces whatever was on that day. */
+export const saveNight = (nights: Night[], n: Night): Night[] =>
+  [n, ...nights.filter((x) => x.date !== n.date && x.id !== n.id)].sort((a, b) => b.date.localeCompare(a.date))
+
+/** A saved time ("11:00 PM", or "23:00" where clocks run to 24) as a time box needs it. */
+export function timeBox(t?: string): string {
+  const m = t?.match(/^(\d{1,2}):(\d{2})(?:\s*([ap])\.?\s?m)?/i)
+  if (!m) return ''
+  const h = m[3] ? (Number(m[1]) % 12) + (m[3].toLowerCase() === 'p' ? 12 : 0) : Number(m[1])
+  return `${String(h).padStart(2, '0')}:${m[2]}`
+}
+
+/** One night. The times start blank, so nothing is saved that wasn't put in. */
+function LogSleep({ night, onClose, onSave, onDelete }: { night: Partial<Night>; onClose: () => void; onSave: (n: Night) => void; onDelete?: () => void }) {
+  const [date, setDate] = useState(night.date ?? today())
+  const [bed, setBed] = useState(timeBox(night.bed))
+  const [wake, setWake] = useState(timeBox(night.wake))
+  const [quality, setQuality] = useState<Quality | ''>(night.quality ?? '')
+  const [note, setNote] = useState(night.note ?? '')
   const show = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const some = bed || wake || quality || note.trim()
   return (
-    <Panel title="Last night" onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); onSave({ id: newId(), date: today(), bed: show(bed), wake: show(wake), ...(quality ? { quality } : {}), ...(note.trim() ? { note: note.trim() } : {}) }) }}>
+    <Panel title={nightName(date)} onClose={onClose}>
+      <form onSubmit={(e) => {
+        e.preventDefault()
+        if (!some || !date) return
+        onSave({ id: night.id ?? newId(), date, ...(bed ? { bed: show(bed) } : {}), ...(wake ? { wake: show(wake) } : {}), ...(quality ? { quality } : {}), ...(note.trim() ? { note: note.trim() } : {}) })
+      }}>
+        <label class="sleep-field"><span>Woke up on</span><input class="field" type="date" value={date} max={today()} onInput={(e) => { if (e.currentTarget.value) setDate(e.currentTarget.value) }} /></label>
         <label class="sleep-field"><span>Went to bed</span><input class="field" type="time" value={bed} onInput={(e) => setBed(e.currentTarget.value)} /></label>
         <label class="sleep-field"><span>Woke up</span><input class="field" type="time" value={wake} onInput={(e) => setWake(e.currentTarget.value)} /></label>
         <select class="field" value={quality} aria-label="How did I sleep?" onChange={(e) => setQuality(e.currentTarget.value as Quality | '')}>
@@ -415,7 +452,8 @@ function LogSleep({ onClose, onSave }: { onClose: () => void; onSave: (n: Night)
           {QUALITY.map((q) => <option key={q.value} value={q.value}>{q.label}</option>)}
         </select>
         <textarea class="field note" rows={3} value={note} placeholder="Note" aria-label="Note" onInput={(e) => setNote(e.currentTarget.value)} />
-        <button class="btn-solid wide" style="--c:#58938C">Save</button>
+        <button class="btn-solid wide" style="--c:#58938C" disabled={!some}>Save</button>
+        {onDelete && <button type="button" class="plain-delete" onClick={onDelete}>Delete</button>}
       </form>
     </Panel>
   )

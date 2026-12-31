@@ -11,7 +11,8 @@ import {
   eventCount, unfinishedCount, helpNowOptions, suggestSupports, keepSupport, dismissSupport, backedUp, backupDue,
   listOf, addToList, editListItem, filterList, sortList, listIdeas, keepIdea, dismissIdea, noteOnEvent, unnoteOnEvent, inCat, groupIn, groupsIn, leaveCat, onEvent, openEvent, inList, type ListItem, type ListKind,
 } from './model'
-import { exportFile, importFile, load, NeedsPassword, save } from './store'
+import { whatsLogged } from './v2/data'
+import { exportFile, hasPassword, importFile, load, NeedsPassword, save } from './store'
 import { ICON_NAMES, Icon, Plus } from './icons'
 
 type Screen =
@@ -217,7 +218,7 @@ function Header({ title, onBack, right }: { title: string; onBack?: () => void; 
 }
 
 /** iPhone Safari can clear a site's data after 7 days without a visit; an app on the Home Screen keeps it. */
-const inIPhoneSafari = () => {
+export const inIPhoneSafari = () => {
   const nav = navigator as Navigator & { standalone?: boolean }
   return /iPhone|iPad|iPod/.test(nav.userAgent) && !nav.standalone && !matchMedia('(display-mode: standalone)').matches
 }
@@ -1526,30 +1527,38 @@ export function Backup({ data, onImport, onBack, onSaved, children }: { data: Da
   const [err, setErr] = useState('')
   const [ask, setAsk] = useState<File | null>(null)
   const [pw, setPw] = useState('')
+  /** The backup that was picked, waiting for Restore. */
+  const [ready, setReady] = useState<Data | null>(null)
+  const inside = ready && whatsLogged(ready)
   return (
     <main class="app">
       <Header title="Backup and restore" onBack={onBack} />
       <p class="muted">{data.lastBackup ? `Last backup: ${fmtDate(data.lastBackup)}` : 'Last backup: never'}</p>
-      <button class="primary" onClick={() => { exportFile(data); onSaved() }}>Save a backup file</button>
+      <button class="primary" onClick={() => { exportFile(backedUp(data)); onSaved() }}>Save a backup file</button>
       <label class="secondary filebtn">
         Restore from a backup file
         <input type="file" accept="application/json,.json" onChange={async (ev) => {
           const f = ev.currentTarget.files?.[0]
           ev.currentTarget.value = ''
           if (!f) return
-          setErr(''); setAsk(null)
-          try { onImport(await importFile(f)) } catch (e) { if (e instanceof NeedsPassword) setAsk(f); setErr((e as Error).message) }
+          setErr(''); setAsk(null); setReady(null)
+          try { setReady(await importFile(f)) } catch (e) { if (e instanceof NeedsPassword) setAsk(f); setErr((e as Error).message) }
         }} />
       </label>
       {ask && <form class="lock-form" onSubmit={async (ev) => {
         ev.preventDefault()
         setErr('')
-        try { onImport(await importFile(ask, pw)) } catch (e) { setErr((e as Error).message) }
+        try { setReady(await importFile(ask, pw)); setAsk(null) } catch (e) { setErr((e as Error).message) }
       }}>
         <label class="lock-label">Backup's password<input type="password" class="field" value={pw} autoFocus onInput={(e) => setPw(e.currentTarget.value)} /></label>
         <button class="primary">Open backup</button>
       </form>}
+      {ready && inside && <div class="intro">
+        <p>{inside.n ? `This backup has ${inside.n} ${inside.n === 1 ? 'thing' : 'things'} logged. The newest is from ${fmtDate(new Date(inside.newest!.length > 10 ? inside.newest! : `${inside.newest}T12:00`).toISOString())}.` : 'This backup has nothing logged in it.'}</p>
+        <div class="row"><button class="primary" onClick={() => onImport(ready)}>Restore it</button><button class="secondary plain" onClick={() => setReady(null)}>Cancel</button></div>
+      </div>}
       <p class="muted">Restoring replaces what's on this device.</p>
+      <p class="muted">What you log stays on this device and is never sent anywhere. {hasPassword() ? 'Backup files need your password to open.' : 'Anyone who has a backup file can read it, unless you add a password first.'}</p>
       {err && <p role="alert">{err}</p>}
       {children}
     </main>

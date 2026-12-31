@@ -1,7 +1,9 @@
 import { render } from 'preact'
 import './index.css'
 import { App } from './v2/App'
+import { startDim } from './v2/dim'
 
+startDim()
 render(<App />, document.getElementById('app')!)
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

@@ -553,14 +553,14 @@ const BOX = 346
 interface Circle { text: string; x: number; y: number; r: number; size: number; color: string; mix?: number; main?: boolean; tap: () => void; label?: string }
 
 /** One round word, dark on a light tint of its color; the core feeling once opened (main) is white on a deep one. Long words get smaller letters so they stay inside; a tap opens it, a hold shows it big. */
-function WheelCircle({ text, x, y, r, size, color, mix, main, tap }: Circle) {
+function WheelCircle({ text, x, y, r, size, color, mix, main, tap, say }: Circle & { say?: (word: string) => string }) {
   const longest = Math.max(...text.split(' ').map((w) => w.length))
   const fs = Math.min(size, (2 * r - 12) / (longest * 0.59))
   const pc = (v: number) => `${((v / BOX) * 100).toFixed(2)}%`
   return (
-    <Hold text={text} class="fw-circle" onTap={tap}
+    <Hold text={say ? say(text) : text} class="fw-circle" onTap={tap}
       style={`left:${pc(BOX / 2 + x - r)};top:${pc(BOX / 2 + y - r)};width:${pc(2 * r)};height:${pc(2 * r)};font-size:${((fs / BOX) * 100).toFixed(2)}cqw;`
-        + `background:color-mix(in srgb, ${color} ${main ? 74 : mix}%, ${main ? '#000' : '#fff'});color:${main ? '#fff' : '#2c211d'}`} />
+        + `background:color-mix(in srgb, ${color} ${main ? 74 : mix}%, ${main ? '#000' : '#fff'});color:${main ? '#fff' : '#2c211d'}`}>{text}</Hold>
   )
 }
 
@@ -570,7 +570,7 @@ function WheelCircle({ text, x, y, r, size, color, mix, main, tap }: Circle) {
  * onWord is what tapping a word at the end does. With onSpin, the middle spins the circles round to the word it
  * returns, and shows what that word means.
  */
-export function Wheel({ onWord, onSpin }: { onWord: (core: string, word: string) => void; onSpin?: () => string }) {
+export function Wheel({ onWord, onSpin, say }: { onWord: (core: string, word: string) => void; onSpin?: () => string; /** What press and hold shows big for a word, when it's more than the word. */ say?: (word: string) => string }) {
   const [sel, setSel] = useState(-1)
   const [col, setCol] = useState(-1)
   const [turn, setTurn] = useState(0)
@@ -629,7 +629,7 @@ export function Wheel({ onWord, onSpin }: { onWord: (core: string, word: string)
           </Hold>
           <button class="fw-again" onClick={spin}>Spin again</button>
         </>}
-        {circles.map((c) => <WheelCircle key={c.text} {...c} />)}
+        {circles.map((c) => <WheelCircle key={c.text} {...c} say={say} />)}
         {circles.map((c) => c.label && (
           <span key={c.label} class="fw-label" style={`left:${((BOX / 2 + c.x) / BOX) * 100}%;top:${((BOX / 2 + c.y + c.r + 4) / BOX) * 100}%`}>{c.label}</span>
         ))}
@@ -815,7 +815,7 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
       </div>
       {evs.length > 0 && <>
         <Bar section="events">EVENTS</Bar>
-        <EventRows ctx={ctx} evs={evs.slice(0, 8)} />
+        <EventRows ctx={ctx} evs={evs.slice(0, 8)} dated />
       </>}
       <JournalRows ctx={ctx} tag={{ kind: 'feel', id: key }} />
       {valuing && <ValuePick ctx={ctx} k={key} onClose={() => setValuing(false)} />}
