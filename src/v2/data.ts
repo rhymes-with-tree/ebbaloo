@@ -1,6 +1,6 @@
 import type { Entry } from './journal'
 import type { Data, Effect, Severity, WordCategory } from '../model'
-import { newId } from '../model'
+import { QUICK_PHRASES, newId } from '../model'
 import type { PackList } from './packing'
 import type { Opts } from './stims'
 import type { Activity, LifeEntry } from './life'
@@ -583,6 +583,14 @@ export function countThisMonth(r: Redesign, patId: string, now = new Date()) {
 export const eventsWith = (r: Redesign, id: string) =>
   r.events.filter((e) => e.scan.includes(id) || e.triggers.includes(id) || e.symptoms.some((s) => s.id === id) || e.tools.some((t) => t.id === id))
 
+/** The Slept poorly trigger to offer on a log: the night before that day was logged as poor, and it isn't on the log yet. */
+export function poorSleepOffer(r: Redesign, e: Ev): Item | undefined {
+  const day = new Date(e.at).toLocaleDateString('en-CA')
+  if (!r.nights?.some((n) => n.date === day && n.quality === 'poorly')) return undefined
+  const poor = r.items.find((x) => x.kind === 'trigger' && norm(x.name) === 'slept poorly')
+  return poor && !e.triggers.includes(poor.id) ? poor : undefined
+}
+
 const HELPED: Effect[] = ['little', 'some', 'lot']
 export const helped = (e?: Effect) => !!e && HELPED.includes(e)
 
@@ -921,10 +929,20 @@ function wheelInWords(d: Data2): Data2 {
   return { ...d, words: d.words!.map((c) => (c === g ? { ...c, words: c.words.filter((w) => !WHEEL_WORDS.includes(norm(w.text))) } : c)) }
 }
 
+/** Adds the four phrases to the end of Quick, once. Ones that are there already aren't added again, and a deleted Quick stays deleted. */
+function phrasesInQuick(d: Data2): Data2 {
+  const plain = (t: string) => norm(t).replace(/[^a-z0-9 ]/g, '')
+  const g = d.words?.find((c) => c.id === 'quick') ?? d.words?.find((c) => norm(c.name) === 'quick')
+  if (!g) return d
+  const add = QUICK_PHRASES.filter((t) => !g.words.some((w) => plain(w.text) === plain(t))).map((text) => ({ id: newId(), text, glyph: '' }))
+  return add.length ? { ...d, words: d.words!.map((c) => (c === g ? { ...c, words: [...c.words, ...add] } : c)) } : d
+}
+
 export function withRedesign(d: Data2): Data2 & { redesign: Redesign } {
   // Data moved in just now already has its didn't-help tools sorted out.
   let r = d.redesign ?? { ...migrate(d), fixes: ['nohelp'] }
   for (const [id, fix] of FIXES) if (!r.fixes?.includes(id)) r = { ...fix(d, r), fixes: [...(r.fixes ?? []), id] }
   if (!r.fixes?.includes('wheel')) { d = wheelInWords(d); r = { ...r, fixes: [...(r.fixes ?? []), 'wheel'] } }
+  if (!r.fixes?.includes('phrases')) { d = phrasesInQuick(d); r = { ...r, fixes: [...(r.fixes ?? []), 'phrases'] } }
   return r === d.redesign ? d as Data2 & { redesign: Redesign } : { ...d, redesign: r }
 }
