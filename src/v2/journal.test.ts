@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyRedesign } from './data'
+import { defaultData } from '../model'
+import { lockWith, makeKey, unlock } from '../lock'
 import { addTag, entriesWith, entryName, eventFrom, hasContent, marks, partsFor, saveEntry, snippet, type Entry } from './journal'
 
 const entry = (p: Partial<Entry> = {}): Entry => ({ id: 'e1', at: '2026-12-30T21:40:00.000Z', text: '', tags: [], ...p })
@@ -38,5 +40,13 @@ describe('journal', () => {
     const ev = eventFrom(r, e, { id: 'v', at: 'x', scan: [], triggers: [], symptoms: [], tools: [] })
     expect(ev).toMatchObject({ pat: 'p', symptoms: [{ id: sym.id }], felt: ['Scared:Worried'], note: 'Head pounding', at: e.at })
     expect(entriesWith(r, { kind: 'body', id: 'Eyes' })).toHaveLength(1)
+  })
+
+  it('is scrambled by the password lock along with everything else (saves and backups use the same lock)', async () => {
+    const d = { ...defaultData(), redesign: saveEntry(emptyRedesign(), entry({ text: 'Secret jaw pain', tags: [{ kind: 'body', id: 'Face and jaw', word: 'jaw' }] })) }
+    const k = await makeKey('pw', undefined, 1000)
+    const l = await lockWith(k, d)
+    expect(JSON.stringify(l)).not.toContain('Secret')
+    expect(((await unlock(l, 'pw'))?.value as typeof d).redesign.journal?.[0].text).toBe('Secret jaw pain')
   })
 })

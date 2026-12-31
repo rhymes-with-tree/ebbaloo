@@ -11,7 +11,7 @@ import {
   eventCount, unfinishedCount, helpNowOptions, suggestSupports, keepSupport, dismissSupport, backedUp, backupDue,
   listOf, addToList, editListItem, filterList, sortList, listIdeas, keepIdea, dismissIdea, noteOnEvent, unnoteOnEvent, inCat, groupIn, groupsIn, leaveCat, onEvent, openEvent, inList, type ListItem, type ListKind,
 } from './model'
-import { exportFile, importFile, load, save } from './store'
+import { exportFile, importFile, load, NeedsPassword, save } from './store'
 import { ICON_NAMES, Icon, Plus } from './icons'
 
 type Screen =
@@ -1524,6 +1524,8 @@ function AddTracker({ onSave, onBack }: { onSave: (t: Tracker) => void; onBack: 
 
 export function Backup({ data, onImport, onBack, onSaved, children }: { data: Data; onImport: (d: Data) => void; onBack: () => void; onSaved: () => void; children?: preact.ComponentChildren }) {
   const [err, setErr] = useState('')
+  const [ask, setAsk] = useState<File | null>(null)
+  const [pw, setPw] = useState('')
   return (
     <main class="app">
       <Header title="Backup and restore" onBack={onBack} />
@@ -1533,10 +1535,20 @@ export function Backup({ data, onImport, onBack, onSaved, children }: { data: Da
         Restore from a backup file
         <input type="file" accept="application/json,.json" onChange={async (ev) => {
           const f = ev.currentTarget.files?.[0]
+          ev.currentTarget.value = ''
           if (!f) return
-          try { onImport(await importFile(f)) } catch (e) { setErr((e as Error).message) }
+          setErr(''); setAsk(null)
+          try { onImport(await importFile(f)) } catch (e) { if (e instanceof NeedsPassword) setAsk(f); setErr((e as Error).message) }
         }} />
       </label>
+      {ask && <form class="lock-form" onSubmit={async (ev) => {
+        ev.preventDefault()
+        setErr('')
+        try { onImport(await importFile(ask, pw)) } catch (e) { setErr((e as Error).message) }
+      }}>
+        <label class="lock-label">Backup's password<input type="password" class="field" value={pw} autoFocus onInput={(e) => setPw(e.currentTarget.value)} /></label>
+        <button class="primary">Open backup</button>
+      </form>}
       <p class="muted">Restoring replaces what's on this device.</p>
       {err && <p role="alert">{err}</p>}
       {children}

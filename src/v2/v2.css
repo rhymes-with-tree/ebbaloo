@@ -770,3 +770,19 @@ button.lv { cursor: pointer; }
 .jr-ask { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .jr-ask-w { font-size: 14px; font-weight: 700; color: var(--c); margin-right: 2px; max-width: 100%; overflow-wrap: anywhere; }
 .jr-ask .ddo { border: 2px solid var(--c); color: var(--c); background: #fff; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 700; padding: 3px 7px; min-height: 36px; cursor: pointer; }
+/* Password lock: the opening page asks for it; Backup has the settings. */
+.lock-page { min-height: 100dvh; background: #F4F1EA; display: flex; flex-direction: column; align-items: center; padding: 18vh 24px 24px; box-sizing: border-box; gap: 18px; }
+.lock-word { width: min(62vw, 280px); height: auto; }
+.lock-page .lock-form { width: 100%; max-width: 340px; }
+.lock-form { display: flex; flex-direction: column; gap: 12px; }
+.lock-label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 17px; }
+.lock-go { min-height: 52px; border: 0; border-radius: 14px; background: #58938C; color: #fff; font: inherit; font-weight: 700; font-size: 19px; cursor: pointer; }
+.lock-go:disabled { opacity: .6; }
+.lock-err { margin: 0; color: #9a3b3b; font-weight: 600; text-align: center; }
+.lock-link { background: none; border: 0; color: #6b6b70; font: inherit; font-weight: 600; font-size: 15px; min-height: 44px; cursor: pointer; }
+.lock-forgot { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 8px; }
+.lock-forgot p { margin: 0; line-height: 1.4; }
+.lock-danger { min-height: 48px; border: 2px solid #9a3b3b; border-radius: 14px; background: #fff; color: #9a3b3b; font: inherit; font-weight: 700; font-size: 17px; cursor: pointer; margin-top: 6px; }
+.lock-warn { margin: 0; font-weight: 600; color: #9a3b3b; }
+.lock-row { display: flex; gap: 10px; }
+.backup-steps .lock-row button { flex: 1; }
