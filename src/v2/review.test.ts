@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addItem, backupIsDue, dropDraft, emptyRedesign, keepDraft, newEvent, removeItem, saveEvent, whatsLogged, type Data2 } from './data'
 import { nightName, saveNight, timeBox } from './daily'
+import { helpedCount, isMedicine, record, recordText } from './record'
 import { backedUp, defaultData } from '../model'
 
 describe('unfinished logs', () => {
@@ -50,5 +51,26 @@ describe('sleep nights', () => {
     expect(timeBox('12:30 AM')).toBe('00:30')
     expect(timeBox('07:15')).toBe('07:15')
     expect(timeBox()).toBe('')
+  })
+})
+
+describe('a pattern record', () => {
+  it('counts days a month, keeps doses and how much each thing helped, and leaves notes out unless asked', () => {
+    let r = emptyRedesign(), head, pill
+    ;[r, head] = addItem(r, 'symptom', 'Zing', 'HEAD')
+    ;[r, pill] = addItem(r, 'tool', 'Blue pill', 'MEDICINE')
+    r = { ...r, pats: [{ id: 'p', name: 'Migraine', triggers: [], symptoms: [], tools: [] }] }
+    const ev = (at: string, eff: 'lot' | 'none') => newEvent({ at, pat: 'p', long: '4 to 12 hours', symptoms: [{ id: head!.id, sev: 'severe' }], tools: [{ id: pill!.id, dose: '50 mg', eff }], note: 'secret' })
+    for (const e of [ev('2026-10-05T15:00:00', 'lot'), ev('2026-10-05T20:00:00', 'none'), ev('2026-12-02T15:00:00', 'lot')]) r = saveEvent(r, e)
+    expect(isMedicine(pill)).toBe(true)
+    expect(isMedicine({ ...pill!, group: 'MEDITATION' })).toBe(false)
+    expect(helpedCount(r, pill!.id)).toEqual({ n: 2, of: 3 })
+    const rec = record(r, 'p')
+    expect(rec.months).toEqual([{ month: '2026-12', days: 1, medDays: 1 }, { month: '2026-11', days: 0, medDays: 0 }, { month: '2026-10', days: 1, medDays: 1 }])
+    expect(rec.rows[0]).toMatchObject({ long: '4 to 12 hours', symptoms: 'Zing (severe)' })
+    expect(rec.rows[0].tools).toMatch(/^Blue pill 50 mg \(/)
+    expect(record(r, 'p', '2026-11-01').rows.length).toBe(1)
+    expect(recordText('T', rec, false)).not.toMatch(/secret/)
+    expect(recordText('T', rec, true)).toMatch(/Note: secret/)
   })
 })

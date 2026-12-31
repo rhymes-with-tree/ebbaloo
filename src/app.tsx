@@ -12,7 +12,7 @@ import {
   listOf, addToList, editListItem, filterList, sortList, listIdeas, keepIdea, dismissIdea, noteOnEvent, unnoteOnEvent, inCat, groupIn, groupsIn, leaveCat, onEvent, openEvent, inList, type ListItem, type ListKind,
 } from './model'
 import { whatsLogged } from './v2/data'
-import { exportFile, importFile, load, NeedsPassword, save } from './store'
+import { exportFile, hasPassword, importFile, load, NeedsPassword, save } from './store'
 import { ICON_NAMES, Icon, Plus } from './icons'
 
 type Screen =
@@ -1558,6 +1558,7 @@ export function Backup({ data, onImport, onBack, onSaved, children }: { data: Da
         <div class="row"><button class="primary" onClick={() => onImport(ready)}>Restore it</button><button class="secondary plain" onClick={() => setReady(null)}>Cancel</button></div>
       </div>}
       <p class="muted">Restoring replaces what's on this device.</p>
+      <p class="muted">What you log stays on this device and is never sent anywhere. {hasPassword() ? 'Backup files need your password to open.' : 'Anyone who has a backup file can read it, unless you add a password first.'}</p>
       {err && <p role="alert">{err}</p>}
       {children}
     </main>

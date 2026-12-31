@@ -311,7 +311,7 @@ function Tipp({ note, put, go }: NoteProps & { go: Go }) {
     </Fragment>
   }
   return <>
-    <div class="sk-safety">Heart condition, eating disorder or pregnant? Check with your doctor before cold water or hard exercise.</div>
+    <div class="sk-safety">Check with your doctor before cold water or hard exercise if you have a heart condition, an eating disorder, asthma, a cold allergy or another medical condition, are pregnant, or take a beta-blocker or other medicine that slows your heart. Keep the water above 50°F.</div>
     {row(TIPP[0])}{row(TIPP[1])}
     <Bar>SLOW BREATHING</Bar>
     <Stripes cols={1} blocks={[[<div class="row" key="b"><Hold text="Breathe out longer than in" class="row-main" onTap={() => go({ name: 'stimFull', id: 'breathe' })}>
@@ -388,7 +388,7 @@ function Facts({ note, put }: NoteProps) {
 
 /** The opposite of each feeling's usual urge, a little at a time. */
 const OPPOSITE: Record<string, string> = {
-  Scared: 'Go toward it, a little at a time',
+  Scared: "Go toward it, a little at a time, if it's safe",
   Angry: 'Step away gently and be kind',
   Sad: 'Get moving, or reach out to someone',
   Ashamed: "Show up, if you didn't do anything wrong",

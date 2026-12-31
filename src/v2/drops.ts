@@ -363,8 +363,7 @@ export const drops: Stim = {
       pv.out.gain.value = (num(o(), 'Volume') / 10) ** 1.5
       return pv
     }
-    // the loop was stopped from ♪: opening Birdsong plays it again
-    if (!tile && loop.notes.length && !isPlaying('birdsong')) playing()
+    // a loop stopped from ♪ stays quiet when Birdsong opens: ♪, or a new note, starts it again
     const letGo = () => {
       if (!hold) return
       const now = audioCtx().currentTime, L = num(o(), 'Loop') || 6

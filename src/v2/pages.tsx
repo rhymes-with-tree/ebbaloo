@@ -30,6 +30,7 @@ import { ToolTagPanel, tagNames, tagsOf } from './tags'
 import { SKILLS } from './skills'
 import { LifePart } from './lifePages'
 import { lifeForPat, lifeLine } from './life'
+import { LONGS, helpedCount, isMedicine, lastDose } from './record'
 import { around, cycleInfo, cyclePat, eventWhen, oftenLine } from './cycle'
 import { AroundRows, BleedRows, CycleFoot, CycleSub } from './cyclePages'
 import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtShort, fmtTime } from './ui'
@@ -52,6 +53,7 @@ export type Screen =
   | { name: 'skills' } | { name: 'skill'; id: string }
   | { name: 'life' } | { name: 'activity'; id: string }
   | { name: 'packing' } | { name: 'pack'; id: string }
+  | { name: 'record'; id: string }
   | { name: 'cycleChart' } | { name: 'cycleCal'; month?: string }
   | { name: 'journal' } | { name: 'entry'; id: string; pre?: JTag[] }
   | { name: 'soon'; section: SectionId }
@@ -523,6 +525,7 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const same = item.kind === 'symptom' && !item.sense ? feelNamed(item.name) : undefined
   const play = item.sub === 'sensory' && item.sense ? playable(item.name, item.sense) : null
   const evs = eventsWith(r, item.id)
+  const did = item.kind === 'tool' ? helpedCount(r, item.id) : { n: 0, of: 0 }
   const cyc = item.kind === 'symptom' ? <CycleTag ctx={ctx} thing={`s:${item.id}`} /> : null
   const log = () => {
     const pre: Partial<Ev> = item.kind === 'scan' ? { scan: [item.id] } : item.kind === 'trigger' ? { triggers: [item.id] }
@@ -567,7 +570,7 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
       </>}
       {item.kind === 'scan' && <MightFeel ctx={ctx} item={item} />}
       {evs.length > 0 && <>
-        <Bar section="events">EVENTS</Bar>
+        <Bar section="events" right={did.of > 0 && <span class="bar-small">Helped {did.n} of {did.of} {did.of === 1 ? 'time' : 'times'}</span>}>EVENTS</Bar>
         <EventRows ctx={ctx} evs={evs.slice(0, 8)} dated />
       </>}
       {item.kind === 'symptom' && <JournalRows ctx={ctx} tag={{ kind: 'sym', id: item.id }} />}
@@ -752,7 +755,7 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
       onToggle={(items, on, r2) => set(items.reduce((acc, it) => setLink(acc, p.id, it, on), r2 ?? r))} onClose={() => setPicking(null)} />}
   </>
   const end = <>
-    <Bar section="events">EVENTS</Bar>
+    <Bar section="events" right={evs.length > 0 && <button class="bar-link" onClick={() => go({ name: 'record', id: p.id })}>Print or share ›</button>}>EVENTS</Bar>
     {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} dated /> : <div class="plain" />}
     {unsure.length > 0 && <button class="plain-add" onClick={() => setMoving(true)}>+ Move in from Not sure yet</button>}
     <JournalRows ctx={ctx} tag={{ kind: 'pat', id: p.id }} />
@@ -1022,7 +1025,7 @@ export function EventRows({ ctx, evs, editing, dated, draft }: { ctx: Ctx; evs: 
     <Stripes cols={1} blocks={evs.map((e) => {
       const pat = e.pat ? r.pats.find((p) => p.id === e.pat)?.name : undefined
       const after = joinNames(r, e.triggers)
-      const tools = (ok: (f?: Effect) => boolean) => joinNames(r, e.tools.filter((t) => ok(t.eff)).map((t) => t.id))
+      const tools = (ok: (f?: Effect) => boolean) => e.tools.filter((t) => ok(t.eff) && nameOf(r, t.id)).map((t) => `${nameOf(r, t.id)}${t.dose ? ` ${t.dose}` : ''}`).join(', ')
       const help = tools((f) => helped(f)), nothing = tools((f) => f === 'none'), worse = tools((f) => f === 'worse'), tried = tools((f) => !f)
       const scanned = joinNames(r, e.scan)
       const symptoms = e.symptoms.map((s) => ({ n: nameOf(r, s.id), sev: s.sev })).filter((s) => s.n).map((s) => (s.sev ? `${s.n} (${s.sev})` : s.n)).join(', ')
@@ -1031,6 +1034,7 @@ export function EventRows({ ctx, evs, editing, dated, draft }: { ctx: Ctx; evs: 
         <div class="row ev" key={e.id}>
           <Hold text={title} class="ev-main" onTap={() => go({ name: 'log', isNew: !r.events.some((x) => x.id === e.id), ev: structuredClone(e) })}>
             <span class="ev-top"><span class="row-name">{title}</span><span class="row-small">{dated ? `${fmtShort(e.at)}, ` : ''}{fmtTime(e.at)}</span>{!editing && <span class="row-go" aria-hidden="true">›</span>}</span>
+            {e.long && <span class="ev-line">Lasted: {e.long.charAt(0).toLowerCase() + e.long.slice(1)}</span>}
             {feltLine(e) && <span class="ev-line">Felt: {feltLine(e)}</span>}
             {symptoms && <span class="ev-line">Symptoms: {symptoms}</span>}
             {scanned && <span class="ev-line">Scan: {scanned}</span>}
@@ -1125,10 +1129,11 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
     if (k === 'scan') return { ...cur, scan: on ? [...cur.scan, id] : cur.scan.filter((x) => x !== id) }
     if (k === 'trigger') return { ...cur, triggers: on ? [...cur.triggers, id] : cur.triggers.filter((x) => x !== id) }
     if (k === 'symptom') return { ...cur, symptoms: on ? [...cur.symptoms, { id }] : cur.symptoms.filter((x) => x.id !== id) }
-    return { ...cur, tools: on ? [...cur.tools, { id }] : cur.tools.filter((x) => x.id !== id) }
+    return { ...cur, tools: on ? [...cur.tools, { id, ...(isMedicine(r.items.find((x) => x.id === id)) && lastDose(r, id) ? { dose: lastDose(r, id) } : {}) }] : cur.tools.filter((x) => x.id !== id) }
   })
   const setSev = (id: string, sev?: Severity) => setE((cur) => ({ ...cur, symptoms: cur.symptoms.map((s) => s.id !== id ? s : sev ? { id, sev } : { id }) }))
-  const setEff = (id: string, eff?: Effect) => setE((cur) => ({ ...cur, tools: cur.tools.map((t) => t.id !== id ? t : eff ? { id, eff } : { id }) }))
+  const setEff = (id: string, eff?: Effect) => setE((cur) => ({ ...cur, tools: cur.tools.map((t) => { if (t.id !== id) return t; const { eff: _, ...rest } = t; return eff ? { ...rest, eff } : rest }) }))
+  const setDose = (id: string, dose: string) => setE((cur) => ({ ...cur, tools: cur.tools.map((t) => { if (t.id !== id) return t; const { dose: _, ...rest } = t; return dose.trim() ? { ...rest, dose } : rest }) }))
   const add = (k: Kind) => <button class="bar-link" onClick={() => setPicking(k)}>+ Add</button>
   const x = (k: Kind, id: string) => <button class="x" aria-label={`Remove ${name(id)}`} onClick={() => toggle(k, id, false)}>✕</button>
 
@@ -1145,6 +1150,13 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
         </select></span>
         <input class="quiet-select" type="datetime-local" value={localInput(e.at)} aria-label="When"
           onChange={(ev) => { const v = ev.currentTarget.value; if (v) setE({ ...e, at: new Date(v).toISOString() }) }} />
+        <span class="log-pat"><select class={`quiet-select${e.long ? '' : ' unset'}`} value={e.long ?? ''} aria-label="How long it lasted" onChange={(ev) => {
+          const v = ev.currentTarget.value
+          setE(({ long: _, ...rest }) => (v ? { ...rest, long: v } : rest) as Ev)
+        }}>
+          <option value="">How long?</option>
+          {LONGS.map((v) => <option key={v} value={v}>{v}</option>)}
+        </select></span>
       </div>
 
       {(e.scan.length > 0) && <>
@@ -1178,6 +1190,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
         {e.tools.map((t) => (
           <div class="row log-row" key={t.id}>
             <Hold text={name(t.id)} class="row-main"><span class="row-name">{name(t.id)}</span></Hold>
+            {isMedicine(r.items.find((y) => y.id === t.id)) && <input class="dose" value={t.dose ?? ''} placeholder="Dose" aria-label={`Dose of ${name(t.id)}`} onInput={(ev) => setDose(t.id, ev.currentTarget.value)} />}
             <span class="row-pick">
               <select class={`quiet-select${t.eff ? '' : ' unset'}`} value={t.eff ?? ''} aria-label={`How much did ${name(t.id)} help?`} onChange={(ev) => setEff(t.id, (ev.currentTarget.value || undefined) as Effect | undefined)}>
                 <option value="">Did it help?</option>

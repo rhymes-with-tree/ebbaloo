@@ -50,7 +50,9 @@ export interface Ev {
   scan: string[]
   triggers: string[]
   symptoms: { id: string; sev?: Severity }[]
-  tools: { id: string; eff?: Effect }[]
+  tools: { id: string; eff?: Effect; /** For medicine: how much. */ dose?: string }[]
+  /** How long it lasted, one of LONGS in record.ts. */
+  long?: string
   /** Feelings during it, and after, by feeling key. */
   felt?: string[]
   then?: string[]
@@ -59,9 +61,10 @@ export interface Ev {
   life?: LifeEntry[]
 }
 
-/** The redesigned app keeps its lists here, alongside the older fields (which stay in place, untouched). */
+/** Someone to call or text from Urgent help. */
 export interface Contact { name: string; phone: string }
 
+/** The redesigned app keeps its lists here, alongside the older fields (which stay in place, untouched). */
 export interface Redesign {
   items: Item[]; pats: Pat[]; events: Ev[]
   /** Daily Life's activities (Showering, Cooking...). Left out until changed: the defaults in life.ts. */

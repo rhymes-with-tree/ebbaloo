@@ -17,6 +17,7 @@ import { checkDevice, hasPassword, open, retry, save, saveState, watchSaves, typ
 import type { Locked } from '../lock'
 import { LockScreen, PasswordSection, SaveProblem, Unreadable } from './lockPage'
 import { backupIsDue, newSinceBackup, removeEvent, saveEvent, whatsLogged, withRedesign, type Data2, type Redesign } from './data'
+import { RecordPage } from './recordPage'
 import { CycleCalendar, CycleChart } from './cyclePages'
 import { EventLog, ForPats, forNames, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
 import { FirstVisit } from './firstVisits'
@@ -163,6 +164,7 @@ export function App() {
       case 'timer': return <TimerPage ctx={ctx} />
       case 'routines': return <Routines ctx={ctx} />
       case 'routine': return <RoutinePage key={screen.id} ctx={ctx} id={screen.id} />
+      case 'record': return <RecordPage key={screen.id} ctx={ctx} id={screen.id} />
       case 'packing': return <Packing ctx={ctx} />
       case 'cycleChart': return <CycleChart ctx={ctx} />
       case 'cycleCal': return <CycleCalendar key={screen.month ?? ''} ctx={ctx} month={screen.month} />
