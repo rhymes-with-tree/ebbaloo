@@ -95,6 +95,10 @@ export interface Redesign {
   packing?: PackList[]
   /** Days marked as bleeding (see cycle.ts). */
   bleed?: Bleed[]
+  /** Logs that were started and not saved yet, newest first, so leaving or closing the app doesn't lose them. */
+  drafts?: Ev[]
+  /** Names of deleted items that past logs still use, by item id. */
+  gone?: Record<string, string>
   /** Journal entries, newest first (see journal.ts). */
   journal?: Entry[]
   /** A new person's first visits, a step at a time. Left out for anyone who started before it existed. */
@@ -305,6 +309,7 @@ export function removeItem(r: Redesign, id: string): Redesign {
   if (!gone) return r
   return {
     ...r,
+    ...(eventsWith(r, id).length || eventsWith({ ...r, events: r.drafts ?? [] }, id).length ? { gone: { ...r.gone, [id]: gone.name } } : {}),
     items: r.items.filter((x) => x.id !== id).map((x) => (x.forSymptoms?.includes(id) ? { ...x, forSymptoms: x.forSymptoms.filter((y) => y !== id) } : x)),
     pats: r.pats.map((p) => ({ ...p, triggers: p.triggers.filter((x) => x !== id), symptoms: p.symptoms.filter((x) => x !== id), tools: p.tools.filter((x) => x !== id) })),
     events: r.events,
@@ -530,8 +535,29 @@ export const removePat = (r: Redesign, id: string): Redesign => ({
 
 export const sortEvents = (es: Ev[]) => [...es].sort((a, b) => b.at.localeCompare(a.at))
 
-export const saveEvent = (r: Redesign, e: Ev): Redesign => ({ ...r, events: sortEvents([...r.events.filter((x) => x.id !== e.id), e]) })
-export const removeEvent = (r: Redesign, id: string): Redesign => ({ ...r, events: r.events.filter((x) => x.id !== id) })
+/** Lets go of an unfinished log. */
+export function dropDraft(r: Redesign, id: string): Redesign {
+  if (!r.drafts?.some((x) => x.id === id)) return r
+  const { drafts, ...rest } = r
+  const left = drafts!.filter((x) => x.id !== id)
+  return left.length ? { ...rest, drafts: left } : rest
+}
+/** Keeps an unfinished log as it is now. */
+export const keepDraft = (r: Redesign, e: Ev): Redesign => ({ ...r, drafts: [e, ...(r.drafts ?? []).filter((x) => x.id !== e.id)] })
+
+export const saveEvent = (r: Redesign, e: Ev): Redesign => dropDraft({ ...r, events: sortEvents([...r.events.filter((x) => x.id !== e.id), e]) }, e.id)
+export const removeEvent = (r: Redesign, id: string): Redesign => dropDraft({ ...r, events: r.events.filter((x) => x.id !== id) }, id)
+
+/** How much has been logged (events, journal entries, nights and bleeding days) and the day of the newest one. */
+export function whatsLogged(d: Data2): { n: number; newest?: string } {
+  const r = d.redesign
+  const at = r ? [...r.events.map((e) => e.at), ...(r.journal ?? []).map((e) => e.at), ...(r.nights ?? []).map((n) => n.date), ...(r.bleed ?? []).map((b) => b.day)]
+    : d.entries.map((e) => e.at)
+  return { n: at.length, newest: at.reduce<string | undefined>((a, b) => (!a || b > a ? b : a), undefined) }
+}
+/** Time for a backup: 20 or more new things logged since the last one (or ever, with none yet). */
+export const newSinceBackup = (d: Data2) => whatsLogged(d).n - (d.backupEvents ?? 0)
+export const backupIsDue = (d: Data2) => newSinceBackup(d) >= 20
 
 export const newEvent = (pre: Partial<Ev> = {}): Ev => ({ id: newId(), at: new Date().toISOString(), scan: [], triggers: [], symptoms: [], tools: [], ...pre })
 

@@ -11,6 +11,7 @@ import {
   eventCount, unfinishedCount, helpNowOptions, suggestSupports, keepSupport, dismissSupport, backedUp, backupDue,
   listOf, addToList, editListItem, filterList, sortList, listIdeas, keepIdea, dismissIdea, noteOnEvent, unnoteOnEvent, inCat, groupIn, groupsIn, leaveCat, onEvent, openEvent, inList, type ListItem, type ListKind,
 } from './model'
+import { whatsLogged } from './v2/data'
 import { exportFile, importFile, load, NeedsPassword, save } from './store'
 import { ICON_NAMES, Icon, Plus } from './icons'
 
@@ -1526,6 +1527,9 @@ export function Backup({ data, onImport, onBack, onSaved, children }: { data: Da
   const [err, setErr] = useState('')
   const [ask, setAsk] = useState<File | null>(null)
   const [pw, setPw] = useState('')
+  /** The backup that was picked, waiting for Restore. */
+  const [ready, setReady] = useState<Data | null>(null)
+  const inside = ready && whatsLogged(ready)
   return (
     <main class="app">
       <Header title="Backup and restore" onBack={onBack} />
@@ -1537,18 +1541,22 @@ export function Backup({ data, onImport, onBack, onSaved, children }: { data: Da
           const f = ev.currentTarget.files?.[0]
           ev.currentTarget.value = ''
           if (!f) return
-          setErr(''); setAsk(null)
-          try { onImport(await importFile(f)) } catch (e) { if (e instanceof NeedsPassword) setAsk(f); setErr((e as Error).message) }
+          setErr(''); setAsk(null); setReady(null)
+          try { setReady(await importFile(f)) } catch (e) { if (e instanceof NeedsPassword) setAsk(f); setErr((e as Error).message) }
         }} />
       </label>
       {ask && <form class="lock-form" onSubmit={async (ev) => {
         ev.preventDefault()
         setErr('')
-        try { onImport(await importFile(ask, pw)) } catch (e) { setErr((e as Error).message) }
+        try { setReady(await importFile(ask, pw)); setAsk(null) } catch (e) { setErr((e as Error).message) }
       }}>
         <label class="lock-label">Backup's password<input type="password" class="field" value={pw} autoFocus onInput={(e) => setPw(e.currentTarget.value)} /></label>
         <button class="primary">Open backup</button>
       </form>}
+      {ready && inside && <div class="intro">
+        <p>{inside.n ? `This backup has ${inside.n} ${inside.n === 1 ? 'thing' : 'things'} logged. The newest is from ${fmtDate(new Date(inside.newest!.length > 10 ? inside.newest! : `${inside.newest}T12:00`).toISOString())}.` : 'This backup has nothing logged in it.'}</p>
+        <div class="row"><button class="primary" onClick={() => onImport(ready)}>Restore it</button><button class="secondary plain" onClick={() => setReady(null)}>Cancel</button></div>
+      </div>}
       <p class="muted">Restoring replaces what's on this device.</p>
       {err && <p role="alert">{err}</p>}
       {children}

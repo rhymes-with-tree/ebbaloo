@@ -815,7 +815,7 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
       </div>
       {evs.length > 0 && <>
         <Bar section="events">EVENTS</Bar>
-        <EventRows ctx={ctx} evs={evs.slice(0, 8)} />
+        <EventRows ctx={ctx} evs={evs.slice(0, 8)} dated />
       </>}
       <JournalRows ctx={ctx} tag={{ kind: 'feel', id: key }} />
       {valuing && <ValuePick ctx={ctx} k={key} onClose={() => setValuing(false)} />}

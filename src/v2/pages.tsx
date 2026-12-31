@@ -6,7 +6,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type FavoriteList, type Severity } from '../model'
 import {
   EXAMPLE_PATS, addExample, norm, type Example,
-  addItem, addPat, byGroup, countThisMonth, didntHelp, editItem, eventsWith, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
+  addItem, addPat, byGroup, countThisMonth, didntHelp, dropDraft, editItem, eventsWith, keepDraft, removeEvent, groupsOf, helped, newEvent, patField, patsOf, removeItem, removePat,
   feelNamed, feelNames, feelWord, feelsOf, likelyFeelings, linkNames, mergeItems, mergePats, mergeable, linkTool, senseItem, setFeel, setSense, renamePat, sameLink, setLink, blocks as itemBlocks, subgroupsOf, renameSubgroup, moveSubgroup, shiftSubgroup, shiftItem, symptomsFor, toolsForSymptom, type AppLink, type Ev, type Item, type Kind, type LinkKind, type Pat, type Redesign,
   splitList,
 } from './data'
@@ -31,7 +31,7 @@ import { LifePart } from './lifePages'
 import { lifeForPat, lifeLine } from './life'
 import { around, cycleInfo, cyclePat, eventWhen, oftenLine } from './cycle'
 import { AroundRows, BleedRows, CycleFoot, CycleSub } from './cyclePages'
-import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtTime } from './ui'
+import { AddPanel, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtShort, fmtTime } from './ui'
 
 export type Screen =
   | { name: 'home' }
@@ -227,6 +227,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
         aria-label={editing ? `${SECTIONS[id].name}: ${later ? 'coming on a later visit' : off ? 'hidden, tap to show' : 'shown, tap to hide'}` : undefined}
         onClick={() => (editing ? (later ? undefined : flip(id)) : go(to))}>
         {two ? twoLines(SECTIONS[id].name).map((w, i) => <span key={i}>{w}</span>) : SECTIONS[id].name}
+        {id === 'events' && !editing && !!r.drafts?.length && <small class="tile-note">{r.drafts.length} to finish</small>}
         {editing && !later && <span class="tile-mark" aria-hidden="true">{off ? '+' : '✕'}</span>}
       </button>
     )
@@ -557,7 +558,7 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
       {item.kind === 'scan' && <MightFeel ctx={ctx} item={item} />}
       {evs.length > 0 && <>
         <Bar section="events">EVENTS</Bar>
-        <EventRows ctx={ctx} evs={evs.slice(0, 8)} />
+        <EventRows ctx={ctx} evs={evs.slice(0, 8)} dated />
       </>}
       {item.kind === 'symptom' && <JournalRows ctx={ctx} tag={{ kind: 'sym', id: item.id }} />}
       {item.sense || sensing
@@ -742,7 +743,7 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
   </>
   const end = <>
     <Bar section="events">EVENTS</Bar>
-    {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} /> : <div class="plain" />}
+    {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} dated /> : <div class="plain" />}
     {unsure.length > 0 && <button class="plain-add" onClick={() => setMoving(true)}>+ Move in from Not sure yet</button>}
     <JournalRows ctx={ctx} tag={{ kind: 'pat', id: p.id }} />
     <div class="item-end">
@@ -998,36 +999,40 @@ export function ToolsFor({ ctx, pat, feel, edit }: { ctx: Ctx; pat?: string; fee
 
 // ---------- Event Log ----------
 
-const nameOf = (r: Redesign, id: string) => r.items.find((x) => x.id === id)?.name
+const nameOf = (r: Redesign, id: string) => r.items.find((x) => x.id === id)?.name ?? r.gone?.[id]
 const joinNames = (r: Redesign, ids: string[]) => ids.map((i) => nameOf(r, i)).filter(Boolean).join(', ')
 
 /** "Overwhelmed, then Relaxed" */
 const feltLine = (e: Ev) => [feelNames(e.felt), e.then?.length ? `then ${feelNames(e.then)}` : ''].filter(Boolean).join(', ')
 
-export function EventRows({ ctx, evs, editing }: { ctx: Ctx; evs: Ev[]; editing?: boolean }) {
+export function EventRows({ ctx, evs, editing, dated, draft }: { ctx: Ctx; evs: Ev[]; editing?: boolean; /** Shows the day too, where the rows aren't under a day bar. */ dated?: boolean; /** Logs not saved yet. */ draft?: boolean }) {
   const { r, set, go } = ctx
   const cycle = cycleInfo(r)
   return (
     <Stripes cols={1} blocks={evs.map((e) => {
       const pat = e.pat ? r.pats.find((p) => p.id === e.pat)?.name : undefined
       const after = joinNames(r, e.triggers)
-      const help = joinNames(r, e.tools.filter((t) => helped(t.eff)).map((t) => t.id))
+      const tools = (ok: (f?: Effect) => boolean) => joinNames(r, e.tools.filter((t) => ok(t.eff)).map((t) => t.id))
+      const help = tools((f) => helped(f)), nothing = tools((f) => f === 'none'), worse = tools((f) => f === 'worse'), tried = tools((f) => !f)
       const scanned = joinNames(r, e.scan)
-      const symptoms = joinNames(r, e.symptoms.map((s) => s.id))
+      const symptoms = e.symptoms.map((s) => ({ n: nameOf(r, s.id), sev: s.sev })).filter((s) => s.n).map((s) => (s.sev ? `${s.n} (${s.sev})` : s.n)).join(', ')
       const title = `${pat ?? 'Not sure yet'}`
       return [
         <div class="row ev" key={e.id}>
-          <Hold text={title} class="ev-main" onTap={() => go({ name: 'log', isNew: false, ev: structuredClone(e) })}>
-            <span class="ev-top"><span class="row-name">{title}</span><span class="row-small">{fmtTime(e.at)}</span>{!editing && <span class="row-go" aria-hidden="true">›</span>}</span>
+          <Hold text={title} class="ev-main" onTap={() => go({ name: 'log', isNew: !r.events.some((x) => x.id === e.id), ev: structuredClone(e) })}>
+            <span class="ev-top"><span class="row-name">{title}</span><span class="row-small">{dated ? `${fmtShort(e.at)}, ` : ''}{fmtTime(e.at)}</span>{!editing && <span class="row-go" aria-hidden="true">›</span>}</span>
             {feltLine(e) && <span class="ev-line">Felt: {feltLine(e)}</span>}
             {symptoms && <span class="ev-line">Symptoms: {symptoms}</span>}
             {scanned && <span class="ev-line">Scan: {scanned}</span>}
             {after && <span class="ev-line">After: {after}</span>}
             {help && <span class="ev-line">Helped: {help}</span>}
+            {nothing && <span class="ev-line">No effect: {nothing}</span>}
+            {worse && <span class="ev-line">Made it worse: {worse}</span>}
+            {tried && <span class="ev-line">Tried: {tried}</span>}
             {lifeLine(r, e) && <span class="ev-line">Daily life: {lifeLine(r, e)}</span>}
             {eventWhen(cycle, e) && <span class="ev-line cy-line">{eventWhen(cycle, e)}</span>}
           </Hold>
-          {editing && <button class="x" aria-label="Delete event" onClick={() => set({ ...r, events: r.events.filter((x) => x.id !== e.id) }, 'Event deleted')}>✕</button>}
+          {editing && <button class="x" aria-label="Delete event" onClick={() => set(draft ? dropDraft(r, e.id) : removeEvent(r, e.id), draft ? 'Not saved' : 'Event deleted')}>✕</button>}
         </div>,
       ]
     })} />
@@ -1055,6 +1060,7 @@ export function EventLog({ ctx }: { ctx: Ctx }) {
       </select>}
       footer={editing ? <FootBtn onClick={() => setEditing(false)}>Done</FootBtn>
         : <><FootBtn onClick={() => setEditing(true)}>Edit</FootBtn><FootBtn log onClick={() => go({ name: 'log', isNew: true, ev: newEvent(filter && filter !== '-' ? { pat: filter } : {}) })}>Log</FootBtn></>}>
+      {!!r.drafts?.length && <><Bar>TO FINISH</Bar><EventRows ctx={ctx} evs={r.drafts} editing={editing} dated draft /></>}
       {days.map(([d, es]) => <Fragment key={d}><Bar>{d}</Bar><EventRows ctx={ctx} evs={es} editing={editing} /></Fragment>)}
     </Page>
   )
@@ -1085,7 +1091,15 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   ctx: Ctx; start: Ev; isNew: boolean; onSave: (e: Ev) => void; onDelete: (e: Ev) => void
 }) {
   const { r, set, back } = ctx
-  const [e, setE] = useState(() => isNew ? withSleep(r, start) : start)
+  // Opening an unfinished log goes on with it; anything changed here is kept as unfinished until Save or Cancel.
+  const [base] = useState(() => { const kept = r.drafts?.find((x) => x.id === start.id); return kept ? { ev: kept, json: '' } : ((ev) => ({ ev, json: JSON.stringify(ev) }))(isNew ? withSleep(r, start) : start) })
+  const [e, setE] = useState(base.ev)
+  const changed = JSON.stringify(e) !== base.json
+  useEffect(() => {
+    const kept = r.drafts?.find((x) => x.id === e.id)
+    if (changed ? JSON.stringify(kept) !== JSON.stringify(e) : kept) set(changed ? keepDraft(r, e) : dropDraft(r, e.id))
+  }, [e])
+  const cancel = () => { if (changed) set(dropDraft(r, e.id), 'Not saved'); back() }
   const [picking, setPicking] = useState<Kind | null>(null)
   const [saving, setSaving] = useState(false)
   const [feeling, setFeeling] = useState<'felt' | 'then' | null>(null)
@@ -1110,7 +1124,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
 
   return (
     <Page section="events" title={pat ? `Log ${pat.name}` : 'Log'} onBack={back}
-      footer={<><FootBtn quiet onClick={back}>Cancel</FootBtn><FootBtn log onClick={() => onSave({ ...e, ...(e.note?.trim() ? { note: e.note.trim() } : { note: undefined }) })}>Save</FootBtn></>}>
+      footer={<><FootBtn quiet onClick={cancel}>Cancel</FootBtn><FootBtn log onClick={() => onSave({ ...e, ...(e.note?.trim() ? { note: e.note.trim() } : { note: undefined }) })}>Save</FootBtn></>}>
       <div class="log-top">
         <span class="log-pat"><select class="quiet-select" value={e.pat ?? ''} aria-label="Which pattern?" onChange={(ev) => {
           const v = ev.currentTarget.value
