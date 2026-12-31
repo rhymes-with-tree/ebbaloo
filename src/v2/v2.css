@@ -11,9 +11,9 @@
  * --ct small text in a section's color, darker than --c so it's easy to read; --cl big text and icons in it;
  * --paper boxes and buttons that are white; --home the plain pages' color; --gray quiet words; --red warnings.
  */
-:root { --paper: #fff; --home: #F4F1EA; --gray: #5f5e64; --head: #5E5D62; --red: #9a3b3b; --sp: #365f65; --sp-ink: #1C3336; --sp-bg: #F4F8F8; --snd-row: #E0ECEE; }
+:root { --paper: #fff; --home: #F4F1EA; --gray: #5f5e64; --head: #5E5D62; --red: #9a3b3b; --warn: #6b4120; --rose: #673f4c; --stripe: #C9C6BE; --sp: #365f65; --sp-ink: #1C3336; --sp-bg: #F4F8F8; --snd-row: #E0ECEE; }
 * { --ct: color-mix(in srgb, var(--c) 54%, #1f1f22); --cl: var(--c); }
-:root[data-dim] { --paper: #2b2b30; --home: #17171a; --gray: #b9b8bf; --head: #d9d8de; --red: #f0a49c; --sp: #a9cdd1; --sp-ink: #e6eeef; --sp-bg: #1d2527; --snd-row: #17171a; color-scheme: dark; }
+:root[data-dim] { --paper: #2b2b30; --home: #17171a; --gray: #b9b8bf; --head: #d9d8de; --red: #f0a49c; --warn: #f0c9a6; --rose: #e3b9c4; --stripe: #55555c; --sp: #a9cdd1; --sp-ink: #e6eeef; --sp-bg: #1d2527; --snd-row: #17171a; color-scheme: dark; }
 :root[data-dim] * { --ct: color-mix(in srgb, var(--c) 45%, #fff); --cl: color-mix(in srgb, var(--c) 60%, #fff); }
 :root[data-dim] :is(.pg, .panel, .ob-card, .body, .scan-body) { --t: color-mix(in srgb, var(--c, #5E5D62) 14%, #17171a) !important; }
 .pg, .home, .panel, .undo-bar, .big-word {
@@ -168,7 +168,7 @@
 .stim-close { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; width: 48px; height: 48px; border-radius: 50%; border: 0;
   background: rgba(255,255,255,.18); color: #fff; font-size: 20px; cursor: pointer; }
 .stim-nav { z-index: 2; position: absolute; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 12px; }
-.stim-pill { min-height: 44px; min-width: 48px; padding: 0 18px; border-radius: 22px; border: 0; background: rgba(255,255,255,.85); color: #4E7A80; font: inherit; font-size: 18px; cursor: pointer; }
+.stim-pill { min-height: 44px; min-width: 48px; padding: 0 18px; border-radius: 22px; border: 0; background: rgba(255,255,255,.85); color: #365f65; font: inherit; font-size: 18px; cursor: pointer; }
 .stim-panel { z-index: 1; position: absolute; left: 0; right: 0; bottom: 0; max-height: 70dvh; overflow: auto; background: var(--sp-bg); color: var(--sp-ink); border-radius: 22px 22px 0 0;
   padding: 14px 18px calc(84px + env(safe-area-inset-bottom)); box-shadow: 0 -3px 10px rgba(0,0,0,.25); touch-action: auto; }
 .stim-panel-name { color: var(--sp); font-size: 20px; margin-bottom: 4px; }
@@ -292,7 +292,7 @@
 .radar { display: block; width: calc(100% - 8px); max-width: 390px; margin: 0 auto; }
 .radar-ring { fill: none; stroke: color-mix(in srgb, var(--c) 25%, var(--t)); stroke-width: 1.2; }
 .radar-shape { fill: color-mix(in srgb, var(--c) 35%, transparent); stroke: var(--c); stroke-width: 2.5; stroke-linejoin: round; }
-.radar-label { fill: var(--c); font-size: 17px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.radar-label { fill: var(--ct); font-size: 17px; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .radar-real { font-size: 13px; font-weight: 600; }
 .row-real { font-weight: 500; font-size: .8em; opacity: .75; }
 .sense-sec { scroll-margin-top: 8px; }
@@ -611,7 +611,7 @@
 .stripes .row > .row-name { padding-left: 2px; }
 .stripes .row:has(> .sk-dd) { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 8px 0 10px; }
 .sk-in { font-size: 13px; }
-.sk-safety { margin: 6px 16px 4px; background: var(--paper); border: 2px solid #A66A3A; border-radius: 12px; padding: 6px 12px; font-size: 15px; font-weight: 600; color: #7a4a25; line-height: 1.25; }
+.sk-safety { margin: 6px 16px 4px; background: var(--paper); border: 2px solid #A66A3A; border-radius: 12px; padding: 6px 12px; font-size: 15px; font-weight: 600; color: var(--warn); line-height: 1.25; }
 .sk-form { display: flex; flex-direction: column; gap: 4px; }
 .sk-form .stripes { margin: 0; }
 .sk-label { display: block; font-size: 15px; font-weight: 700; color: var(--ct); margin-top: 6px; }
@@ -729,8 +729,8 @@ button.lv { cursor: pointer; }
 
 /* Menstrual cycle (2026-12-25) */
 .cy-tag-wrap { text-align: center; margin: 6px 0 4px; }
-.cy-tag { background: var(--paper); border: 2px solid #A35D6E; color: #A35D6E !important; border-radius: 10px; font-size: 14px; font-weight: 700; padding: 3px 10px; cursor: pointer; line-height: 1.2; }
-.ev-line.cy-line { color: #A35D6E; font-weight: 700; }
+.cy-tag { background: var(--paper); border: 2px solid #A35D6E; color: var(--rose) !important; border-radius: 10px; font-size: 14px; font-weight: 700; padding: 3px 10px; cursor: pointer; line-height: 1.2; }
+.ev-line.cy-line { color: var(--rose); font-weight: 700; }
 .cy-wait { color: var(--ct); font-size: 15px; font-weight: 600; margin: 6px 18px; }
 .foot-flow { min-height: 48px; border-radius: 12px; border: 2px solid var(--c); background: var(--paper); color: var(--ct); font-weight: 700; font-size: 15px; padding: 0 6px; max-width: 120px; }
 .cy-after { font-size: 15px; }
