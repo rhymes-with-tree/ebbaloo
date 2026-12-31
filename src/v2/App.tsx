@@ -13,9 +13,9 @@ import { SOUNDS } from './sound'
 import { TimerPage } from './timerPage'
 import { Meals, RoutinePage, Routines, Sleep } from './daily'
 import { backedUp, type Data } from '../model'
-import { hasPassword, open, save } from '../store'
+import { checkDevice, hasPassword, open, retry, save, saveState, watchSaves, type SaveState } from '../store'
 import type { Locked } from '../lock'
-import { LockScreen, PasswordSection } from './lockPage'
+import { LockScreen, PasswordSection, SaveProblem, Unreadable } from './lockPage'
 import { removeEvent, saveEvent, withRedesign, type Data2, type Redesign } from './data'
 import { CycleCalendar, CycleChart } from './cyclePages'
 import { EventLog, ForPats, forNames, Home, ItemList, ItemPage, LogScreen, PatPage, Patterns, Soon, Tools, ToolsFor, type Ctx, type Screen } from './pages'
@@ -53,6 +53,9 @@ export function App() {
   )
 
   const [locked, setLocked] = useState<Locked | null>(null)
+  const [unreadable, setUnreadable] = useState<{ error: boolean } | null>(null)
+  const [saving, setSaving] = useState<SaveState>(saveState())
+  useEffect(() => watchSaves(setSaving), [])
   const start = (d: Data) => {
     let full = withRedesign(d)
     // A new day brings a new person's next stepping stone.
@@ -63,14 +66,18 @@ export function App() {
     setData(full)
   }
   useEffect(() => {
-    open().then((o) => 'locked' in o ? setLocked(o.locked) : start(o.data))
+    open().then((o) => 'locked' in o ? setLocked(o.locked)
+      : 'unreadable' in o ? setUnreadable({ error: o.unreadable instanceof Error || o.unreadable instanceof DOMException })
+      : start(o.data))
   }, [])
   // With a password on, being away 5 minutes or more locks the app again (it opens fresh, asking for the password).
   useEffect(() => {
     let away = 0
     const on = () => {
-      if (document.hidden) away = Date.now()
-      else if (away && hasPassword() && Date.now() - away >= 5 * 60_000) location.reload()
+      if (document.hidden) { away = Date.now(); return }
+      if (away && hasPassword() && Date.now() - away >= 5 * 60_000) location.reload()
+      // another tab may have saved while this one was out of sight
+      else checkDevice()
     }
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
@@ -90,16 +97,19 @@ export function App() {
     addEventListener('popstate', onPop)
     return () => removeEventListener('popstate', onPop)
   }, [])
-  if (locked) return <><LockScreen locked={locked} onOpen={start} />{opening}</>
+  if (unreadable) return <><Unreadable error={unreadable.error} />{opening}</>
+  if (locked) return <><LockScreen onOpen={start} onUnreadable={() => { setLocked(null); setUnreadable({ error: false }) }} />{opening}</>
   if (!data) return <><main class="pg" aria-busy="true" />{opening}</>
 
-  const update = (d: Data) => { const full = withRedesign(d); setData(full); save(full); setUndo(null) }
-  const setR = (r: Redesign, text?: string) => {
-    const next = { ...data, redesign: r }
+  /** Saves, and shows the Undo bar (with "Saved", "Event deleted" and so on) only once the change is really on the device. */
+  const keep = (next: Full, text?: string) => {
     setData(next)
-    save(next)
-    setUndo(text ? { text, before: data, at: Date.now() } : null)
+    setUndo(null)
+    const before = data
+    save(next).then((ok) => { if (ok && text) setUndo({ text, before, at: Date.now() }) })
   }
+  const update = (d: Data) => keep(withRedesign(d))
+  const setR = (r: Redesign, text?: string) => keep({ ...data, redesign: r }, text)
   const go = (s: Screen) => { history.pushState(null, ''); setStack([...stack, s]); setUndo(null) }
   const back = () => { setUndo(null); if (stack.length > 1) history.back() }
   /** Leaves the log and anything it was started from that no longer applies, landing on the Event Log. */
@@ -113,7 +123,7 @@ export function App() {
   birdsongFrom(optsFor(data.redesign.stim, drops), (o) => setR({ ...data.redesign, stim: { ...data.redesign.stim, drops: o } }))
   const ctx: Ctx = { r: data.redesign, set: setR, go, back, app: { favs: data.favorites, sensory: sensoryOf(data.redesign, data) } }
   const screen = stack[stack.length - 1]
-  const undoable = (d: Data, text: string) => { update(d); setUndo({ text, before: data, at: Date.now() }) }
+  const undoable = (d: Data, text: string) => keep(withRedesign(d), text)
 
   const view = (() => {
     switch (screen.name) {
@@ -195,7 +205,7 @@ export function App() {
     <>
       {view}
       {opening}
-      {undo && (
+      {saving === 'failed' || saving === 'stale' ? <SaveProblem state={saving} onRetry={retry} /> : undo && (
         <div class="undo-bar" role="status" key={undo.at}>
           <span>{undo.text}</span>
           <button onClick={() => { setData(undo.before); save(undo.before); setUndo(null) }}>Undo</button>

@@ -1,12 +1,11 @@
 import { useState } from 'preact/hooks'
 import type { Data } from '../model'
-import type { Locked } from '../lock'
-import { eraseAll, hasPassword, isPassword, removePassword, setPassword, tryPassword } from '../store'
+import { eraseAll, exportRaw, hasPassword, isPassword, removePassword, saveState, setPassword, tryPassword, type SaveState } from '../store'
 
 const MIN = 4
 
 /** The screen shown instead of the app while it's locked. */
-export function LockScreen({ locked, onOpen }: { locked: Locked; onOpen: (d: Data) => void }) {
+export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void; onUnreadable: () => void }) {
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -18,10 +17,13 @@ export function LockScreen({ locked, onOpen }: { locked: Locked; onOpen: (d: Dat
         ev.preventDefault()
         if (!pw || busy) return
         setBusy(true); setErr('')
-        const d = await tryPassword(locked, pw)
+        let d: Awaited<ReturnType<typeof tryPassword>>
+        try { d = await tryPassword(pw) } catch { d = 'unreadable' }
         setBusy(false)
-        if (d) onOpen(d)
-        else { setErr("That's not the password."); setPw('') }
+        if (d === 'reload') location.reload()
+        else if (d === 'unreadable') onUnreadable()
+        else if (d === 'wrong') { setErr("That's not the password."); setPw('') }
+        else onOpen(d)
       }}>
         <label class="lock-label">Password
           <input type="password" class="field" autoFocus autoComplete="current-password" value={pw} onInput={(e) => setPw(e.currentTarget.value)} />
@@ -65,9 +67,11 @@ export function PasswordSection({ data }: { data: Data }) {
     }
     setBusy(true)
     if (mode !== 'add' && !(await isPassword(now))) { setBusy(false); return setErr("That's not the password.") }
-    if (mode === 'off') await removePassword(data)
-    else await setPassword(data, a)
+    const ok = mode === 'off' ? await removePassword(data) : await setPassword(data, a)
     setBusy(false)
+    if (!ok) return setErr(saveState() === 'stale'
+      ? 'Ebbaloo was changed in another tab or window, so nothing changed here. Reload this page, then try again.'
+      : "Couldn't save on this device, so nothing changed. Try again.")
     setOn(mode !== 'off')
     const text = mode === 'change' ? 'Password changed.' : ''
     reset('view')
@@ -101,5 +105,41 @@ export function PasswordSection({ data }: { data: Data }) {
         </div>
       </form>}
     </section>
+  )
+}
+
+/** Shown in place of the Undo bar when the last change couldn't be saved. */
+export function SaveProblem({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
+  return (
+    <div class="undo-bar save-problem" role="alert">
+      {state === 'stale'
+        ? <><span>Ebbaloo was changed in another tab or window. Changes here aren't saved until you reload.</span>
+          <button onClick={() => location.reload()}>Reload</button></>
+        : <><span>Couldn't save your last change on this device.</span>
+          <button onClick={onRetry}>Try again</button></>}
+    </div>
+  )
+}
+
+/** Shown instead of the app when what's saved can't be read: it's never saved over, unless the person erases it. */
+export function Unreadable({ error }: { error: boolean }) {
+  const [erase, setErase] = useState<0 | 1>(0)
+  const [copied, setCopied] = useState(false)
+  return (
+    <main class="lock-page">
+      <img class="lock-word" src={`${import.meta.env.BASE_URL}wordmark.svg`} alt="ebbaloo" />
+      <div class="lock-forgot">
+        {error
+          ? <p>Ebbaloo couldn't read what's saved on this device. Nothing has been changed or removed.</p>
+          : <p>What's saved on this device can't be opened by this version of Ebbaloo. It may be from a newer version, or damaged. Nothing has been changed or removed.</p>}
+        <button class="lock-go" onClick={() => location.reload()}>Try again</button>
+        {!error && <button class="secondary" onClick={() => exportRaw().then(() => setCopied(true))}>{copied ? 'Copy saved' : 'Save a copy to a file'}</button>}
+        {erase === 0
+          ? <button class="lock-link" onClick={() => setErase(1)}>Erase it and start fresh</button>
+          : <><p>This removes everything saved here for good. Then, if you have a backup file, restore it from Backup.</p>
+            <button class="lock-danger" onClick={async () => { await eraseAll(); location.reload() }}>Yes, erase everything for good</button>
+            <button class="lock-link" onClick={() => setErase(0)}>Cancel</button></>}
+      </div>
+    </main>
   )
 }
