@@ -1,3 +1,4 @@
+import { JournalRows } from './journalPages'
 import { useContext, useState } from 'preact/hooks'
 import { addItem, newEvent, type Ev, type Redesign } from './data'
 import { BODY, RING, SHAPES, areaOn, bodyGroup, type BodyView } from './body'
@@ -140,6 +141,7 @@ export function BodyPage({ ctx }: { ctx: Ctx }) {
   return (
     <Page section="symptoms" title="Body" onBack={ctx.back} footer={footer}>
       <BodyWords logging={logging} picked={picked} setPicked={setPicked} />
+      {!logging && <JournalRows ctx={ctx} match={(t) => t.kind === 'body'} />}
     </Page>
   )
 }

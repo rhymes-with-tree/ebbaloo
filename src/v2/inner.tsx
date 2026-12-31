@@ -1,3 +1,4 @@
+import { JournalRows } from './journalPages'
 import { Fragment } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { newId } from '../model'
@@ -816,6 +817,7 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
         <Bar section="events">EVENTS</Bar>
         <EventRows ctx={ctx} evs={evs.slice(0, 8)} />
       </>}
+      <JournalRows ctx={ctx} tag={{ kind: 'feel', id: key }} />
       {valuing && <ValuePick ctx={ctx} k={key} onClose={() => setValuing(false)} />}
       {saying && <SayPanel word={word} from={from} tools={tools} onClose={() => setSaying(false)} />}
       {picking && <PickItems ctx={ctx} kind={picking === 'bodyItems' ? 'scan' : picking === 'from' ? 'trigger' : 'tool'}

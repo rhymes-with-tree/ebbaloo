@@ -1,3 +1,5 @@
+import { JournalRows } from './journalPages'
+import type { JTag } from './journal'
 import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { EFFECTS, SEVERITIES, type Effect, type FavoriteList, type Severity } from '../model'
@@ -49,6 +51,7 @@ export type Screen =
   | { name: 'life' } | { name: 'activity'; id: string }
   | { name: 'packing' } | { name: 'pack'; id: string }
   | { name: 'cycleChart' } | { name: 'cycleCal'; month?: string }
+  | { name: 'journal' } | { name: 'entry'; id: string; pre?: JTag[] }
   | { name: 'soon'; section: SectionId }
 
 export interface Ctx {
@@ -256,7 +259,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
       ])}
       {group('KEEP TRACK', [
         row([[{ id: 'triggers', go: { name: 'list', kind: 'trigger' } }, 'small'], [{ id: 'symptoms', go: { name: 'list', kind: 'symptom' } }, 'small'], [{ id: 'life', go: { name: 'life' }, two: true }, 'small']]),
-        row([[{ id: 'events', go: { name: 'events' } }, 'small log-tile']]),
+        row([[{ id: 'events', go: { name: 'events' } }, 'small log-tile'], [{ id: 'journal', go: { name: 'journal' } }, 'small']]),
       ])}
       {group('ABOUT ME', [
         row([[{ id: 'patterns', go: { name: 'patterns' }, two: true }, 'small'], [{ id: 'sensory', go: { name: 'senses' } }, 'small']]),
@@ -555,6 +558,7 @@ export function ItemPage({ ctx, id }: { ctx: Ctx; id: string }) {
         <Bar section="events">EVENTS</Bar>
         <EventRows ctx={ctx} evs={evs.slice(0, 8)} />
       </>}
+      {item.kind === 'symptom' && <JournalRows ctx={ctx} tag={{ kind: 'sym', id: item.id }} />}
       {item.sense || sensing
         ? <label class="item-sense">Sense
           <select class="quiet-select" value={item.sense ?? ''} autoFocus={sensing && !item.sense}
@@ -739,6 +743,7 @@ export function PatPage({ ctx, id, fresh }: { ctx: Ctx; id: string; fresh?: bool
     <Bar section="events">EVENTS</Bar>
     {evs.length ? <EventRows ctx={ctx} evs={evs.slice(0, 10)} /> : <div class="plain" />}
     {unsure.length > 0 && <button class="plain-add" onClick={() => setMoving(true)}>+ Move in from Not sure yet</button>}
+    <JournalRows ctx={ctx} tag={{ kind: 'pat', id: p.id }} />
     <div class="item-end">
       {r.pats.length > 1 && <button class="plain-delete" onClick={() => setMerging(true)}>Merge with…</button>}
       <button class="plain-delete" onClick={() => { set(removePat(r, p.id), `${p.name} deleted`); back() }}>Delete</button>

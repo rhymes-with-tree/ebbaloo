@@ -12,7 +12,7 @@ export const STONES: Stone[] = [
   { id: 'tools', label: 'Tools', sections: [], color: 'tools' },
   { id: 'calm', label: 'Calm', sections: ['words', 'stim', 'timer', 'skills'], color: 'stim' },
   { id: 'daily', label: 'Daily', sections: ['routines', 'meals', 'sleep', 'life'], color: 'sleep' },
-  { id: 'senses', label: 'Senses', sections: ['sensory', 'feelings'], color: 'sensory' },
+  { id: 'senses', label: 'Senses', sections: ['sensory', 'feelings', 'journal'], color: 'sensory' },
   { id: 'me', label: 'Me', sections: ['values', 'favorites', 'practice', 'skills'], color: 'favorites' },
 ]
 

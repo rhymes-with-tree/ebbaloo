@@ -1,3 +1,4 @@
+import type { Entry } from './journal'
 import type { Data, Effect, Severity, WordCategory } from '../model'
 import { newId } from '../model'
 import type { PackList } from './packing'
@@ -94,6 +95,8 @@ export interface Redesign {
   packing?: PackList[]
   /** Days marked as bleeding (see cycle.ts). */
   bleed?: Bleed[]
+  /** Journal entries, newest first (see journal.ts). */
+  journal?: Entry[]
   /** A new person's first visits, a step at a time. Left out for anyone who started before it existed. */
   onboard?: Onboard
 }
