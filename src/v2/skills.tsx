@@ -6,7 +6,8 @@ import { WHEEL, SENSE_LABEL, SENSE_NAMES, type Exercise, type SenseEntry } from 
 import { routinesOf } from './daily'
 import { ForPats, type Ctx, type Screen } from './pages'
 import { playable } from './playable'
-import { chime, setNoise, toggle, useSound } from './sound'
+import { chime, toggleNamed, unlockAudio, useSound } from './sound'
+import { ChimeRow } from './timerPage'
 import { UrgentPanel, peopleOf, setPeople } from './urgent'
 import { Bar, BigWord, EmptyStart, FootBtn, Hold, Page, Stripes } from './ui'
 
@@ -89,7 +90,7 @@ function Countdown({ secs, on, done, label }: { secs: number; on: boolean; done?
     const t = setInterval(() => {
       const l = Math.max(0, Math.ceil((end - Date.now()) / 1000))
       setLeft(l)
-      if (l === 0) { clearInterval(t); chime([523, 784], 0.35); done?.() }
+      if (l === 0) { clearInterval(t); chime([523, 784], 0.7); done?.() }
     }, 200)
     return () => clearInterval(t)
   }, [on])
@@ -286,6 +287,7 @@ function Stop({ step, go }: { step: number; go: Go }) {
     <div class="sk-big">{st.title}</div>
     <Say>{st.text}</Say>
     {st.secs > 0 && <div class="sk-center"><Countdown key={step} secs={st.secs} on label={step === 1 ? '3 slow breaths' : undefined} /></div>}
+    {st.secs > 0 && <ChimeRow />}
     {step === 2 && <div class="plain"><button class="link" onClick={() => go({ name: 'list', kind: 'scan' })}>Scan ›</button></div>}
     {step === 3 && <Stripes cols={1} blocks={[
       ['Nothing for now, and that\'s fine', 'Take a break'].map((t) => <div class="row" key={t}><Hold text={t} class="row-main"><span class="row-name">{t}</span></Hold></div>),
@@ -312,7 +314,7 @@ function Tipp({ note, put, go }: NoteProps & { go: Go }) {
       <Bar>{t.bar}</Bar>
       <Stripes cols={1} blocks={[[
         <div class="row sk-pick" key="r">
-          <Hold text={text} class="row-main" onTap={() => setRunning(running === t.key ? null : t.key)}><span class="row-name">{text}</span><span class="row-small">{secs >= 60 ? `${secs / 60} min` : `${secs} sec`}</span></Hold>
+          <Hold text={text} class="row-main" onTap={() => { unlockAudio(); setRunning(running === t.key ? null : t.key) }}><span class="row-name">{text}</span><span class="row-small">{secs >= 60 ? `${secs / 60} min` : `${secs} sec`}</span></Hold>
           {t.strong && <select class="sk-dd" value={strong ? 'strong' : 'gentle'} aria-label={`${t.bar} how strong`} onChange={(e) => put(t.key, e.currentTarget.value)}>
             <option value="gentle">Gentle</option><option value="strong">Strong</option>
           </select>}
@@ -323,6 +325,7 @@ function Tipp({ note, put, go }: NoteProps & { go: Go }) {
   }
   return <>
     <div class="sk-safety">Check with your doctor before cold water or hard exercise if you have a heart condition, an eating disorder, asthma, a cold allergy or another medical condition, are pregnant, or take a beta-blocker or other medicine that slows your heart. Keep the water above 50°F.</div>
+    <ChimeRow />
     {row(TIPP[0])}{row(TIPP[1])}
     <Bar>SLOW BREATHING</Bar>
     <Stripes cols={1} blocks={[[<div class="row" key="b"><Hold text="Breathe out longer than in" class="row-main" onTap={() => go({ name: 'stimFull', id: 'breathe' })}>
@@ -344,7 +347,7 @@ function Soothe({ ctx }: { ctx: Ctx }) {
     return <div class="row" key={x.id}>
       <Hold text={x.name} class={`row-main${on ? ' on' : ''}`} onTap={p ? () => {
         if ('stim' in p) go({ name: 'stimFull', id: p.stim })
-        else { if (p.color !== undefined && !on) setNoise({ color: p.color }); toggle(p.sound) }
+        else toggleNamed(p)
       } : undefined}>
         <span class="row-name">{p && 'sound' in p ? '♪ ' : ''}{x.name}</span>
         {p && <span class="row-small">{'sound' in p ? (on ? 'playing' : 'plays here') : 'opens ›'}</span>}
@@ -370,7 +373,8 @@ function Anchor({ note, put, go }: NoteProps & { go: Go }) {
       <span class="row-name">Feelings Wheel</span><span class="row-small">optional</span><span class="row-go" aria-hidden="true">›</span></Hold></div>]]} />
     <Bar>2 · COME BACK TO MY BODY</Bar>
     <Say>Press your feet into the floor and your palms together. Hold 5 seconds.</Say>
-    <div class="sk-center">{press ? <Countdown secs={5} on /> : <button class="foot-btn" onClick={() => setPress(true)}>Start 5 sec</button>}</div>
+    <div class="sk-center">{press ? <Countdown secs={5} on /> : <button class="foot-btn" onClick={() => { unlockAudio(); setPress(true) }}>Start 5 sec</button>}</div>
+    <ChimeRow />
     <Bar>3 · LOOK AROUND</Bar>
     <Stripes cols={1} blocks={[[<Pick key="p" label="Name 3 things I can" value={note('sense') || 'see'} options={SENSE_PICKS} onPick={(v) => put('sense', v)} aria="Which sense" />]]} />
     <Say>Then notice what you're doing, and carry on.</Say>

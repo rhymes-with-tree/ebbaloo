@@ -8,11 +8,11 @@ import {
   addTrackerWord, moveTrackerWord, removeTrackerWord, rememberWords, renameTrackerWord, trackerWords, type WordSection,
   activeTrackers, removeTracker, suggestPatterns, keepSuggestion, dismissSuggestion, knownSupport, setKnownSupport, helpedCounts,
   addPlanStep, removePlanStep, movePlanStep, helpNowEntry, toggleStep, addPlan, removePlan, editPlan, planFor, type Plan,
-  eventCount, unfinishedCount, helpNowOptions, suggestSupports, keepSupport, dismissSupport, backedUp, backupDue,
+  eventCount, unfinishedCount, helpNowOptions, suggestSupports, keepSupport, dismissSupport, backupDue,
   listOf, addToList, editListItem, filterList, sortList, listIdeas, keepIdea, dismissIdea, noteOnEvent, unnoteOnEvent, inCat, groupIn, groupsIn, leaveCat, onEvent, openEvent, inList, type ListItem, type ListKind,
 } from './model'
-import { whatsLogged } from './v2/data'
-import { exportFile, hasPassword, importFile, load, NeedsPassword, save } from './store'
+import { lovedCount, whatsLogged, withBackup, withRedesign } from './v2/data'
+import { exportFile, hasPassword, importFile, keepCopy, load, NeedsPassword, NOT_ONE, save } from './store'
 import { ICON_NAMES, Icon, Plus } from './icons'
 
 type Screen =
@@ -188,7 +188,7 @@ export function App() {
           <AddTracker onBack={events} onSave={(t) => { update({ ...data, trackers: [...data.trackers, t] }); events() }} />
         )
       case 'backup':
-        return <Backup data={data} onBack={home} onSaved={() => update(backedUp(data))} onImport={(d) => { update(d); home() }} />
+        return <Backup data={data} onBack={home} onSaved={() => update(withBackup(data))} onNotSaved={() => {}} onImport={async (d, without) => { if (!without && !(await keepCopy('restore'))) return false; update(d); home(); return true }} />
     }
   })()
 
@@ -1525,18 +1525,45 @@ function AddTracker({ onSave, onBack }: { onSave: (t: Tracker) => void; onBack: 
   )
 }
 
-export function Backup({ data, onImport, onBack, onSaved, children }: { data: Data; onImport: (d: Data) => void; onBack: () => void; onSaved: () => void; children?: preact.ComponentChildren }) {
+/** "Dec 30, 2026" for the day of the newest thing logged (a full time, or only a day). */
+const newestDay = (at: string) => fmtDate(new Date(at.length > 10 ? at : `${at}T12:00`).toISOString())
+/** "45 things logged, the newest from Dec 30, 2026, and 12 in Things I Love" */
+function holds(d: Data) {
+  const { n, newest } = whatsLogged(d), loved = lovedCount(d)
+  return [n ? `${n} ${n === 1 ? 'thing' : 'things'} logged, the newest from ${newestDay(newest!)}` : 'nothing logged', loved ? `${loved} in Things I Love` : ''].filter(Boolean).join(', and ')
+}
+
+export function Backup({ data, onImport, onBack, onSaved, onNotSaved, restored, children }: { data: Data
+  /** Puts a backup in place of what's here, keeping that as a copy first. Gives false if the copy couldn't be kept (without says to go on anyway). */
+  onImport: (d: Data, without?: boolean) => Promise<boolean>; onBack: () => void; onSaved: () => void
+  /** The file didn't turn up: the last backup is the one before again. */
+  onNotSaved: () => void
+  /** Shown once a backup has been restored. */
+  restored?: preact.ComponentChildren; children?: preact.ComponentChildren }) {
   const [err, setErr] = useState('')
+  /** The name of the file just saved. */
+  const [file, setFile] = useState('')
+  const [noCopy, setNoCopy] = useState(false)
   const [ask, setAsk] = useState<File | null>(null)
   const [pw, setPw] = useState('')
   /** The backup that was picked, waiting for Restore. */
   const [ready, setReady] = useState<Data | null>(null)
-  const inside = ready && whatsLogged(ready)
+  const here = whatsLogged(data).newest ?? '', there = (ready && whatsLogged(ready).newest) ?? ''
+  // tried out first: one this version trips over is turned down before it takes anything's place
+  const pick = (d: Data) => { try { withRedesign(d) } catch { throw new Error(NOT_ONE) } setNoCopy(false); setReady(d) }
+  const saveFile = async () => {
+    setErr(''); setFile('')
+    try { setFile(await exportFile(withBackup(data))); onSaved() } catch { setErr("The backup file couldn't be made, so nothing was saved. Try again.") }
+  }
   return (
     <main class="app">
       <Header title="Backup and restore" onBack={onBack} />
       <p class="muted">{data.lastBackup ? `Last backup: ${fmtDate(data.lastBackup)}` : 'Last backup: never'}</p>
-      <button class="primary" onClick={() => { exportFile(backedUp(data)); onSaved() }}>Save a backup file</button>
+      <button class="primary" onClick={saveFile}>Save a backup file</button>
+      {file && <div class="intro" role="status">
+        <p>Your backup file is called {file}. Look for it in Downloads (on an iPhone or iPad, that's in the Files app).</p>
+        <button class="secondary plain" onClick={() => { setFile(''); onNotSaved() }}>It isn't there</button>
+      </div>}
       <label class="secondary filebtn">
         Restore from a backup file
         <input type="file" accept="application/json,.json" onChange={async (ev) => {
@@ -1544,22 +1571,25 @@ export function Backup({ data, onImport, onBack, onSaved, children }: { data: Da
           ev.currentTarget.value = ''
           if (!f) return
           setErr(''); setAsk(null); setReady(null)
-          try { setReady(await importFile(f)) } catch (e) { if (e instanceof NeedsPassword) setAsk(f); setErr((e as Error).message) }
+          try { pick(await importFile(f)) } catch (e) { if (e instanceof NeedsPassword) setAsk(f); setErr((e as Error).message) }
         }} />
       </label>
       {ask && <form class="lock-form" onSubmit={async (ev) => {
         ev.preventDefault()
         setErr('')
-        try { setReady(await importFile(ask, pw)); setAsk(null) } catch (e) { setErr((e as Error).message) }
+        try { pick(await importFile(ask, pw)); setAsk(null); setPw('') } catch (e) { setErr((e as Error).message) }
       }}>
         <label class="lock-label">Backup's password<input type="password" class="field" value={pw} autoFocus onInput={(e) => setPw(e.currentTarget.value)} /></label>
         <button class="primary">Open backup</button>
       </form>}
-      {ready && inside && <div class="intro">
-        <p>{inside.n ? `This backup has ${inside.n} ${inside.n === 1 ? 'thing' : 'things'} logged. The newest is from ${fmtDate(new Date(inside.newest!.length > 10 ? inside.newest! : `${inside.newest}T12:00`).toISOString())}.` : 'This backup has nothing logged in it.'}</p>
-        <div class="row"><button class="primary" onClick={() => onImport(ready)}>Restore it</button><button class="secondary plain" onClick={() => setReady(null)}>Cancel</button></div>
+      {ready && <div class="intro">
+        <p>On this device: {holds(data)}.</p>
+        <p>In the backup: {holds(ready)}.</p>
+        {here.slice(0, 10) > there.slice(0, 10) && <p><b>The backup is older than what's here.</b></p>}
+        <p>{noCopy ? "This device couldn't keep a copy of what's here now. Save a backup file of it first, or restore without a copy." : "Restoring replaces what's here. What's here is kept as a copy on this device first."}</p>
+        <div class="row"><button class="primary" onClick={async () => { if (await onImport(ready, noCopy)) { setReady(null); setFile('') } else setNoCopy(true) }}>{noCopy ? 'Restore without a copy' : 'Restore it'}</button><button class="secondary plain" onClick={() => setReady(null)}>Cancel</button></div>
       </div>}
-      <p class="muted">Restoring replaces what's on this device.</p>
+      {!ready && restored}
       <p class="muted">What you log stays on this device and is never sent anywhere. {hasPassword() ? 'Backup files need your password to open.' : 'Anyone who has a backup file can read it, unless you add a password first.'}</p>
       {err && <p role="alert">{err}</p>}
       {children}

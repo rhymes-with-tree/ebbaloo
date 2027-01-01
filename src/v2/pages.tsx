@@ -1,6 +1,10 @@
 import { JournalRows } from './journalPages'
 import type { JTag } from './journal'
 import { hasPassword } from '../store'
+import { lockTheApp } from './lockApp'
+import { runPage } from './runPie'
+import { closeEnded, ended } from './timer'
+import { EndedNote } from './timerPage'
 import { setDim, useDim } from './dim'
 import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
@@ -35,7 +39,7 @@ import { lifeForPat, lifeLine } from './life'
 import { LONGS, helpedCount, isMedicine, lastDose } from './record'
 import { around, cycleInfo, cyclePat, eventWhen, oftenLine } from './cycle'
 import { AroundRows, BleedRows, CycleFoot, CycleSub } from './cyclePages'
-import { AddPanel, MANY, Bar, EmptyStart, FootBtn, Hold, Page, Panel, Stripes, fmtDay, fmtShort, fmtTime } from './ui'
+import { AddPanel, MANY, Bar, EmptyStart, FootBtn, Hold, LateSelect, Page, Panel, Stripes, fmtDay, fmtShort, fmtTime } from './ui'
 
 export type Screen =
   | { name: 'home' }
@@ -49,13 +53,13 @@ export type Screen =
   | { name: 'log'; ev: Ev; isNew: boolean }
   | { name: 'stim' } | { name: 'stimFull'; id: string } | { name: 'sound'; id: SoundId }
   | { name: 'timer' } | { name: 'routines' } | { name: 'routine'; id: string } | { name: 'meals' } | { name: 'sleep' }
-  | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string } | { name: 'backup' }
+  | { name: 'words' } | { name: 'senses' } | { name: 'sense'; id: string } | { name: 'favorites' } | { name: 'favorite'; id: string; item?: string } | { name: 'backup' }
   | { name: 'values' } | { name: 'valueSort' } | { name: 'bullseye' }
   | { name: 'practice' } | { name: 'practiceToday' } | { name: 'exercise'; id: string } | { name: 'feelings'; sel?: number; col?: number } | { name: 'feeling'; core: string; word: string } | { name: 'body' }
   | { name: 'skills' } | { name: 'skill'; id: string }
   | { name: 'life' } | { name: 'activity'; id: string }
   | { name: 'packing' } | { name: 'pack'; id: string }
-  | { name: 'record'; id: string } | { name: 'profile' }
+  | { name: 'record'; id: string } | { name: 'profile' } | { name: 'nights' }
   | { name: 'cycleChart' } | { name: 'cycleCal'; month?: string }
   | { name: 'journal' } | { name: 'entry'; id: string; pre?: JTag[] }
   | { name: 'soon'; section: SectionId }
@@ -66,6 +70,8 @@ export interface Ctx {
   set: (r: Redesign, undo?: string) => void
   go: (s: Screen) => void
   back: () => void
+  /** Shows the Undo bar for something that isn't saved data (a timer reset, a cleared pick). */
+  offer: (text: string, undo: () => void) => void
   /** Lists kept outside the redesign's data that other pages can link to. */
   app: { favs: FavoriteList[]; sensory: Sensory
     /** How many things were logged since the last backup, once it's time for one (0 until then). */
@@ -256,12 +262,13 @@ export function Home({ ctx }: { ctx: Ctx }) {
   const group = (label: string, rows: (preact.JSX.Element | null)[]) => rows.some(Boolean)
     ? <section class="cluster" aria-label={sentence(label)}><h2 class="home-lbl">{label}</h2>{rows}</section> : null
   return (
-    <main class={`home${editing ? ' editing' : ''}`}>
+    <main class={`home${editing ? ' editing' : ''}`} tabIndex={-1} aria-label="Home">
       <div class="home-top"><Motto r={r} set={set} />
         <SoundButton />
       </div>
       {r.onboard && !r.onboard.done && !editing && <Stones ctx={ctx} onOpen={(s) => (s === STONES[r.onboard!.step] ? setReopen(s.id) : go(STONE_PAGE[s.id]))} />}
       {stone && !editing && <StepCard key={stone.id} ctx={{ ...ctx, set: (r2, u) => { setReopen(null); set(r2, u) } }} stone={stone} />}
+      <EndedNote name={r.routines?.find((x) => x.id === ended()?.owner)?.name} onOpen={() => { const e = ended(); closeEnded(); if (e) go(runPage(e.owner)) }} />
       {ctx.app.homeNote && !stone && !editing && <section class="ob-card" style="--c:#5E5D62">
         <div class="ob-head"><span>Add Ebbaloo to your Home Screen</span><button class="ob-x" aria-label="Not now" onClick={ctx.app.homeNote.done}>✕</button></div>
         <p class="home-note">Safari can clear what you log after 7 days without a visit. The Home Screen app keeps it. Tap Share, then Add to Home Screen.{ctx.app.homeNote.logged && ' It starts empty there, so save a backup here first and restore it there.'}</p>
@@ -289,7 +296,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
         {editing
           ? <>{coming.length > 0 && <button class="home-backup" onClick={() => set({ ...r, onboard: { ...r.onboard!, step: STONES.length - 1, done: true } })}>Show all now</button>}
             <button class="home-backup" onClick={() => setEditing(false)}>Done</button></>
-          : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class={`home-backup${ctx.app.unsaved ? ' due' : ''}`} onClick={() => go({ name: 'backup' })}>{ctx.app.unsaved ? `Back up · ${ctx.app.unsaved} new` : 'Backup'}</button><button class="home-backup" aria-pressed={dim} onClick={() => setDim(!dim)}>Dark mode</button>{hasPassword() && <button class="home-backup" onClick={() => location.reload()}>Lock</button>}</>}
+          : <><button class="home-backup" onClick={() => setEditing(true)}>Edit</button><button class={`home-backup${ctx.app.unsaved ? ' due' : ''}`} onClick={() => go({ name: 'backup' })}>{ctx.app.unsaved ? `Back up · ${ctx.app.unsaved} new` : 'Backup'}</button><button class="home-backup" aria-pressed={dim} onClick={() => setDim(!dim)}>Dark mode</button>{hasPassword() && <button class="home-backup" onClick={lockTheApp}>Lock</button>}</>}
       </div>
       <img class="home-name" src={`${import.meta.env.BASE_URL}wordmark-top.svg`} alt="ebbaloo" />
     </main>
@@ -340,7 +347,7 @@ export function ItemList({ ctx, kind }: { ctx: Ctx; kind: Exclude<Kind, 'tool'> 
 
   const footer = mode === 'log'
     // Cancel keeps what's ticked, so a stray tap loses nothing; Clear unticks it all.
-    ? <><FootBtn quiet onClick={() => setMode('view')}>Cancel</FootBtn>{picked.length > 0 && <FootBtn quiet onClick={() => setPicked([])}>Clear</FootBtn>}<FootBtn log onClick={startLog}>Next</FootBtn></>
+    ? <><FootBtn quiet onClick={() => setMode('view')}>Cancel</FootBtn>{picked.length > 0 && <FootBtn quiet onClick={() => { const was = picked; setPicked([]); ctx.offer('Picks cleared', () => setPicked(was)) }}>Clear</FootBtn>}<FootBtn log onClick={startLog}>Next</FootBtn></>
     : mode === 'edit'
       ? <FootBtn onClick={() => setMode('view')}>Done</FootBtn>
       : <><FootBtn onClick={() => setMode('edit')}>Edit</FootBtn><FootBtn onClick={() => setAdding(true)}>Add</FootBtn><FootBtn log onClick={() => setMode('log')}>{picked.length ? `Log · ${picked.length}` : 'Log'}</FootBtn></>
@@ -403,9 +410,9 @@ function EditGroup({ ctx, kind, group, items, groups, fresh, setFresh }: { ctx: 
           if (isEmpty) fix((ns) => ns.map((x) => (x === n ? v : x)))
           else set(renameSubgroup(r, kind, group, n, v))
         }} />
-        <select class="edit-group" value={group} aria-label={`Group for ${n}`} disabled={isEmpty} onChange={(e) => set(moveSubgroup(r, kind, group, n, e.currentTarget.value))}>
+        <LateSelect value={group} label={`Group for ${n}`} disabled={isEmpty} onPick={(v) => set(moveSubgroup(r, kind, group, n, v))}>
           <optgroup label="Group">{groups.map((g) => <option key={g} value={g}>{sentence(g)}</option>)}</optgroup>
-        </select>
+        </LateSelect>
         <button class="x" disabled={isEmpty || i === 0} onClick={() => set(shiftSubgroup(r, kind, group, n, -1))} aria-label={`Move ${n} up`}>↑</button>
         <button class="x" disabled={isEmpty || i >= real.length - 1} onClick={() => set(shiftSubgroup(r, kind, group, n, 1))} aria-label={`Move ${n} down`}>↓</button>
         <button class="x" onClick={() => (isEmpty ? dropFresh(n) : set(renameSubgroup(r, kind, group, n, ''), `${n} taken away`))} aria-label={`Take away ${n}`}>✕</button>
@@ -455,9 +462,7 @@ function EditRow({ item, groups, subs, inside, first, last, ctx }: { item: Item;
       {inside && <span class="edit-inside" aria-hidden="true">↳</span>}
       <input class="edit-name" value={item.name} aria-label="Name"
         onChange={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== item.name) set(editItem(r, item.id, { name: v })) }} />
-      <select class="edit-group" value={here} aria-label="Group or inside" onChange={(e) => {
-        const v = e.currentTarget.value
-        e.currentTarget.value = here
+      <LateSelect value={here} label={`Group for ${item.name}`} onPick={(v) => {
         if (v === '+') setNaming('')
         else if (v === 'merge') setMerging(true)
         else { const [group, sub] = v.split(SEP); set(editItem(r, item.id, { group, subgroup: sub })) }
@@ -468,7 +473,7 @@ function EditRow({ item, groups, subs, inside, first, last, ctx }: { item: Item;
           <option value="+">New group…</option>
           <option value="merge">Merge with…</option>
         </optgroup>
-      </select>
+      </LateSelect>
       <button class="x" disabled={first} onClick={() => set(shiftItem(r, item.id, -1))} aria-label={`Move ${item.name} up`}>↑</button>
       <button class="x" disabled={last} onClick={() => set(shiftItem(r, item.id, 1))} aria-label={`Move ${item.name} down`}>↓</button>
       <button class="x" aria-label={`Delete ${item.name}`} onClick={() => set(removeItem(r, item.id), `${item.name} deleted`)}>✕</button>
@@ -495,7 +500,7 @@ function MergePick({ thing, groups, onMerge, onClose }: { thing: Named; groups: 
       <form onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; onMerge(other.id, name.trim()); onClose() }}>
         <div class="panel-label">Which name?</div>
         <div class="pick-groups">
-          {[thing.name, other.name].map((n) => <button type="button" key={n} class={`pick-group${name === n ? ' on' : ''}`} onClick={() => setName(n)}>{n}</button>)}
+          {[thing.name, other.name].map((n) => <button type="button" key={n} class={`pick-group${name === n ? ' on' : ''}`} aria-pressed={name === n} onClick={() => setName(n)}>{n}</button>)}
         </div>
         <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} aria-label="Name" />
         <button class="btn-solid wide" disabled={!name.trim()}>Merge</button>
@@ -991,6 +996,8 @@ export function ToolsFor({ ctx, pat, feel, edit }: { ctx: Ctx; pat?: string; fee
   const name = p?.name ?? (feel ? feelWord(feel) : undefined)
   const ids = p?.tools ?? (feel ? r.feelingNotes?.[feel]?.tools ?? [] : undefined)
   const tools = ids ? ids.map((i) => r.items.find((x) => x.id === i)).filter((x): x is Item => !!x) : r.items.filter((x) => x.kind === 'tool' && !didntHelp(r, x.id))
+  // On All tools, the ones that never helped stay findable, at the end.
+  const didnt = ids ? [] : r.items.filter((x) => x.kind === 'tool' && didntHelp(r, x.id))
   const order = groupsOf(r, 'tool')
   const grouped = byGroup(tools).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
   const footer = name
@@ -1016,6 +1023,13 @@ export function ToolsFor({ ctx, pat, feel, edit }: { ctx: Ctx; pat?: string; fee
         </Fragment>
       ))}
       {name && !tools.length && <button class="plain-add" onClick={() => setPicking(true)}>+ Tools</button>}
+      {didnt.length > 0 && <>
+        <Bar>DIDN'T HELP</Bar>
+        {mode === 'edit'
+          ? <div class="plain">{didnt.map((x) => <EditRow key={x.id} item={x} groups={order} subs={subgroupsOf(r, 'tool', x.group)} inside={false} first last ctx={ctx} />)}</div>
+          : <Stripes cols={1} blocks={[didnt.map((x) => (
+            <div class="row" key={x.id}><Hold text={x.name} onTap={() => openItem(ctx, x)} class="row-main"><span class="row-name">{x.name}</span><span class="row-small">{sentence(x.group)}</span></Hold></div>))]} />}
+      </>}
       {adding && <AddPanel placeholder={MANY} title="Add a tool" groups={order} subsOf={(g) => subgroupsOf(r, 'tool', g)} onClose={() => setAdding(false)}
         onAdd={(name, group, sub) => { set(splitList(name).reduce((acc, n) => addItem(acc, 'tool', n, group, sub)[0], r)); setAdding(false) }} />}
       {picking && ids && <PickItems ctx={ctx} kind="tool" title={`For ${name}`} chosen={ids}
@@ -1126,7 +1140,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   const [body, setBody] = useState(false)
   const toggleFeel = (f: 'felt' | 'then', k: string, on: boolean) => setE((cur) => ({ ...cur, [f]: on ? [...(cur[f] ?? []), k] : (cur[f] ?? []).filter((x) => x !== k) }))
   const felt = (f: 'felt' | 'then', label: string) => (
-    <FeltBar label={label} keys={e[f] ?? []} onRemove={(k) => toggleFeel(f, k, false)} right={<button class="bar-link" onClick={() => setFeeling(f)}>+ Add</button>} />
+    <FeltBar label={label} keys={e[f] ?? []} onRemove={(k) => toggleFeel(f, k, false)} right={<button class="bar-link" aria-label={`Add: ${label.toLowerCase()}`} onClick={() => setFeeling(f)}>+ Add</button>} />
   )
   const pat = e.pat ? r.pats.find((p) => p.id === e.pat) : undefined
   const name = (id: string) => nameOf(r, id) ?? 'Deleted'
@@ -1142,7 +1156,7 @@ export function LogScreen({ ctx, start, isNew, onSave, onDelete }: {
   const setSev = (id: string, sev?: Severity) => setE((cur) => ({ ...cur, symptoms: cur.symptoms.map((s) => s.id !== id ? s : sev ? { id, sev } : { id }) }))
   const setEff = (id: string, eff?: Effect) => setE((cur) => ({ ...cur, tools: cur.tools.map((t) => { if (t.id !== id) return t; const { eff: _, ...rest } = t; return eff ? { ...rest, eff } : rest }) }))
   const setDose = (id: string, dose: string) => setE((cur) => ({ ...cur, tools: cur.tools.map((t) => { if (t.id !== id) return t; const { dose: _, ...rest } = t; return dose.trim() ? { ...rest, dose } : rest }) }))
-  const add = (k: Kind) => <button class="bar-link" onClick={() => setPicking(k)}>+ Add</button>
+  const add = (k: Kind) => <button class="bar-link" aria-label={`Add: ${SECTIONS[KIND_SECTION[k]].name.toLowerCase()}`} onClick={() => setPicking(k)}>+ Add</button>
   const x = (k: Kind, id: string) => <button class="x" aria-label={`Remove ${name(id)}`} onClick={() => toggle(k, id, false)}>✕</button>
 
   return (

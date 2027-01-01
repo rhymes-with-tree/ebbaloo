@@ -88,7 +88,7 @@ export function JournalRows({ ctx, tag, match }: { ctx: Ctx; tag?: Pick<JTag, 'k
   const es = entriesOf(ctx.r).filter((e) => e.tags.some(test))
   if (!es.length) return null
   return <>
-    <Bar section="journal" right={<button class="bar-link" onClick={() => ctx.go({ name: 'entry', id: newId(), pre: tag ? [tag] : undefined })}>+ Write</button>}>JOURNAL</Bar>
+    <Bar section="journal" right={<button class="bar-link" aria-label="Write: journal" onClick={() => ctx.go({ name: 'entry', id: newId(), pre: tag ? [tag] : undefined })}>+ Write</button>}>JOURNAL</Bar>
     <Stripes cols={1} blocks={es.slice(0, 8).map((e) => {
       const hit = e.tags.find(test)
       return [<EntryRow key={e.id} ctx={ctx} e={e} when="day" word={hit?.word} />]

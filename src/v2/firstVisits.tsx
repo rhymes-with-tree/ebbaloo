@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { newId } from '../model'
 import { EXAMPLE_PATS, addExample, newEvent, norm, splitList, toolName, type Example, type Redesign } from './data'
-import { SENSE_LABEL, SENSE_NAMES, today, type Quality, type SenseName } from './extras'
+import { SENSE_LABEL, SENSE_NAMES, setLevel, today, type Quality, type SenseName } from './extras'
 import { STONES, asked, next, started, stopAgain, type Stone } from './onboard'
 import { Bar, FootBtn, Page } from './ui'
 import { SECTIONS, type SectionId } from './theme'
@@ -236,7 +236,7 @@ export function StepCard({ ctx, stone }: { ctx: Ctx; stone: Stone }) {
       const on = ticks ?? []
       head = 'What bothers you most?'
       body = checks(opts, on)
-      btns = [btn('Keep', () => done({ ...r, sensory: { ...sens, levels: { ...sens.levels, ...Object.fromEntries(on.map((s) => [s as SenseName, Math.max(3, sens.levels[s as SenseName] ?? 0)])) } } }))]
+      btns = [btn('Keep', () => done({ ...r, sensory: on.reduce((acc, s) => setLevel(acc, s as SenseName, Math.max(3, acc.levels[s as SenseName] ?? 0)), sens) }))]
       break
     }
     case 'me': {

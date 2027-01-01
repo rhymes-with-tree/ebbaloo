@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { STIMS, type Opts, type Runner, type Stim } from './stims'
 import { Page } from './ui'
-import { HearList, SoundButton } from './sounds'
+import { HearList, SoundButton, Volume } from './sounds'
 import { Melodies, birdsongFrom, playSong, songsOf, type Song } from './melodies'
 import type { SoundId } from './sound'
 
@@ -79,7 +79,7 @@ export function StimHome({ saved, open, openSound, back }: { saved?: Record<stri
 
 /** One stim filling the screen. Swipe (Watch, except Spin) or ‹ › to go to the next one; Options opens and closes its settings. */
 export function StimFull({ id, saved, setOpts, go, close, extra, tagSong, tagWord, variantNames }: {
-  id: string; saved?: Record<string, Opts>; setOpts: (id: string, o: Opts) => void; go: (id: string) => void; close: () => void
+  id: string; saved?: Record<string, Opts>; setOpts: (id: string, o: Opts, undo?: string) => void; go: (id: string) => void; close: () => void
   /** Shown at the end of the Options panel (which patterns this stim is a tool for). */
   extra?: (stim: Stim) => ComponentChildren
   /** The For row for one saved Birdsong melody. */
@@ -132,7 +132,9 @@ export function StimFull({ id, saved, setOpts, go, close, extra, tagSong, tagWor
       {panel && (
         <div class="stim-panel" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
           <div class="stim-panel-name">{stim.name}</div>
-          {stim.id === 'drops' && <Melodies opts={opts} save={(o) => setOpts(stim.id, o)} tag={tagSong} />}
+          {stim.id === 'drops' && <><Melodies opts={opts} save={(o, undo) => setOpts(stim.id, o, undo)} tag={tagSong} />
+            {/* the same volume as under the bird: there's only one */}
+            <label class="sp-row"><span>Volume</span><Volume id="birdsong" /></label></>}
           {stim.options.map((op) => {
             const v = opts[op.key]
             if (op.kind === 'step') return (

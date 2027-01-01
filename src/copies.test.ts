@@ -45,10 +45,20 @@ describe('copies before updates', () => {
   })
 
   it('keeps the newest few', async () => {
-    for (let i = 0; i < KEEP.update + 3; i++) { const a = await tab(); await a.save(withNote(await opened(a, `b${i}`), `n${i}`)) }
+    vi.useFakeTimers({ toFake: ['Date'] })
+    for (let i = 0; i < KEEP.update + 3; i++) {
+      vi.setSystemTime(new Date(2026, 11, 1 + i, 12))
+      const a = await tab(); await a.save(withNote(await opened(a, `b${i}`), `n${i}`))
+    }
+    vi.useRealTimers()
     const list = await copies()
     expect(list).toHaveLength(KEEP.update)
     expect(notes(list[0].value)).toHaveLength(KEEP.update + 2)
+  })
+
+  it('takes up at most two places a day: the first one and the newest', async () => {
+    for (let i = 0; i < KEEP.update + 3; i++) { const a = await tab(); await a.save(withNote(await opened(a, `b${i}`), `n${i}`)) }
+    expect((await copies()).map((c) => notes(c.value).length)).toEqual([KEEP.update + 2, 1])
   })
 
   it('goes back to a copy, and keeps what was there so that can be gone back to as well', async () => {

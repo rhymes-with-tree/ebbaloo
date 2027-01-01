@@ -932,3 +932,49 @@ button.lv { cursor: pointer; }
   .rec-table, .rec-table th { font-size: 11pt; }
   .rec-table small, .rec-foot { font-size: 9pt; color: #000 !important; }
 }
+
+/* ---------- second review (0.67) ---------- */
+/* With a password on, the page is covered while it's out of sight, so the app switcher doesn't show it. */
+:root[data-cover] #app { visibility: hidden; }
+.snd-lock { display: block; width: 100%; margin-top: 10px; }
+.lock-soon { display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 17px; }
+.lock-soon input { width: 24px; height: 24px; flex: none; }
+.version-list { margin: 6px 0 0; padding-left: 20px; }
+.version-list li { margin: 4px 0; }
+
+.snd-top-btn { margin-bottom: 10px; }
+.snd-say { margin: 6px 0 2px; font-size: 16px; line-height: 1.3; color: var(--ink); }
+.snd-paused { font: inherit; font-size: 16px; font-weight: 700; line-height: 1.15; min-height: 44px; max-width: 190px; padding: 2px 12px; margin-left: auto; margin-right: 6px; border: 0; border-radius: 12px; background: #8a3a32; color: #fff; cursor: pointer; }
+.play-dot.loading { font-weight: 700; }
+.run-pie { margin-left: auto; margin-right: 6px; width: 44px; height: 44px; padding: 5px; border: 0; background: none; cursor: pointer; flex: none; }
+.run-pie > span { display: block; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--c, #5E5D62); background-color: #fff; }
+.home-top .run-pie, .pg-top .run-pie { align-self: center; }
+.stim-snd { display: flex; align-items: center; }
+:root[data-dim] .run-pie > span { --c: #cfcfd6; background-color: #17171a; border-color: #cfcfd6; }
+.ready-tile small { display: block; font-size: 16px; font-weight: 600; margin-top: 4px; }
+.chime-row { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; align-items: center; margin: 8px 16px 0; font-size: 17px; color: var(--ct); }
+.chime-row label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.chime-row input[type=checkbox] { width: 24px; height: 24px; }
+.chime-row > span { display: flex; align-items: center; gap: 10px; }
+.chime-row .snd-range { width: 130px; }
+.ended-note { display: flex; align-items: center; gap: 8px; margin: 8px 16px; padding: 4px 6px 4px 14px; border-radius: 14px; background: #5A5673; color: #fff; font-size: 17px; }
+.home .ended-note { margin: 0 0 12px; }
+.ended-note > :first-child { flex: 1; text-align: left; line-height: 1.25; }
+.ended-note button { font: inherit; color: #fff; background: none; border: 0; min-height: 44px; min-width: 44px; cursor: pointer; }
+.sp-last { width: auto; height: auto; min-height: 44px; border-radius: 12px; padding: 4px 14px; font-size: 16px; margin: 6px 0; }
+.sp-row .snd-range { width: 55%; }
+
+.add-note { margin: 8px 16px; font-size: 17px; line-height: 1.3; color: var(--ink); }
+.panel .add-note { margin: 6px 0; }
+.lines-box { min-height: 92px; line-height: 1.35; }
+.sense-level b { min-width: 62px; text-align: center; font-size: 17px; }
+.sense-level { display: inline-flex; align-items: center; gap: 6px; }
+.sense-level button:disabled { opacity: .4; }
+.row.found { box-shadow: inset 5px 0 0 var(--c); }
+.shelf-sure { font-size: 16px; line-height: 1.25; }
+.shelf-sure button { font: inherit; font-weight: 700; min-height: 44px; padding: 0 12px; margin: 6px 8px 0 0; border: 2px solid #fff; border-radius: 10px; background: none; color: #fff; cursor: pointer; }
+/* Birdsong's Options: Close and the arrows sit on a solid strip, so the settings don't show through behind them. */
+.stim-full:has(.stim-panel) .stim-nav { bottom: 0; padding: 10px 0 calc(16px + env(safe-area-inset-bottom)); background: var(--sp-bg); border-top: 2px solid color-mix(in srgb, var(--sp-ink) 20%, transparent); }
+.stim-full:has(.stim-panel) .stim-pill { background: #365f65; color: #fff; }
+.shelf-tile.edit { flex-wrap: wrap; }
+.home:focus, .pg:focus { outline: none; }

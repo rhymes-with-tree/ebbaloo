@@ -1,14 +1,12 @@
 import { SEVERITIES, effectLabel, type Effect } from '../model'
 import { cycleInfo, dayOf, eventWhen, numDay, runs } from './cycle'
-import { scanOf, type Ev, type Item, type Redesign } from './data'
+import { scanOf, wasMedicine, type Ev, type Redesign } from './data'
+export { isMedicine } from './data'
 import { lifeLine } from './life'
 import { scanName } from './scanBody'
 
 /** How long it lasted, picked on the log. */
 export const LONGS = ['Under 30 minutes', '30 minutes to 2 hours', '2 to 4 hours', '4 to 12 hours', '12 to 24 hours', '1 to 3 days', 'Over 3 days']
-
-/** Medicine on the Tools page: anything in a group called Medicine, Medicines, Medication or Meds. */
-export const isMedicine = (x?: Item) => x?.kind === 'tool' && /\bmed(s|icines?|ications?)\b/i.test(x.group)
 
 /** The dose put in the last time a medicine was logged, to start from. */
 export const lastDose = (r: Redesign, id: string) => r.events.find((e) => e.tools.some((t) => t.id === id && t.dose))?.tools.find((t) => t.id === id)?.dose
@@ -47,8 +45,10 @@ export function record(r: Redesign, pat: string, since = ''): { rows: RecordRow[
     scan: list(scanOf(e).map((m) => { const n = name(r, m.id); return n && scanName(n, m) })),
     triggers: list(e.triggers.map((id) => name(r, id))), tools: list(e.tools.map(tool)), life: lifeLine(r, e), around: eventWhen(cycle, e), note: e.note ?? '',
   }))
-  const medicine = (id: string) => isMedicine(r.items.find((x) => x.id === id))
-  const mine = [...new Set([...evs.flatMap((e) => e.tools.map((t) => t.id)), ...(r.pats.find((p) => p.id === pat)?.tools ?? [])])].filter(medicine)
+  // Deleted medicine still counts in the months it was taken.
+  const medicine = (id: string) => wasMedicine(r, id)
+  const gone = Object.entries(r.goneMeds ?? {}).filter(([, ps]) => ps.includes(pat)).map(([id]) => id)
+  const mine = [...new Set([...evs.flatMap((e) => e.tools.map((t) => t.id)), ...(r.pats.find((p) => p.id === pat)?.tools ?? []), ...gone])].filter(medicine)
   type Month = { days: Set<string>; severe: Set<string>; over: number; meds: Map<string, Set<string>> }
   const months = new Map<string, Month>()
   const month = (day: string) => {

@@ -11,7 +11,7 @@
  * The loop keeps playing on any page, like the sounds under ♪ (where it can be stopped, turned down, or switched to a
  * saved melody), so you can listen while watching another stim.
  */
-import { audioCtx, defineSound, isPlaying, play, soundChanged, stop } from './sound'
+import { audioCtx, defineSound, isPlaying, play, soundChanged, stop, volOf } from './sound'
 import type { Opts, SavedNote, Stim } from './stims'
 
 
@@ -227,12 +227,17 @@ export const moodOf = (o: Opts, scale: string) => {
 }
 
 /**
- * One note in the loop: which bird, which instrument, how far into the loop it falls, how long it's held
+ * One note in the loop: which bird, which instrument, how long it's held
  * (0 = a tap), and the audio time it next plays.
  */
-interface Note { bird: number; inst: number; dur: number; next: number }
+interface Note { bird: number; inst: number; dur: number; next: number
+  /** Its place in the loop, in seconds from the top. Stays the same when the loop's length changes. */
+  at: number }
 /** A note sent to the speakers, so a bird on screen can light up when it sounds. k counts up forever. */
 interface Heard { k: number; bird: number; inst: number; at: number; dur: number }
+
+/** The one volume that sounds the same as Birdsong's own 1 to 10 and the one under the bird did together. */
+export const foldVolume = (own: number, under: number | null) => ((Number.isFinite(own) ? own : 6) / 10) ** 1.5 * (under ?? 1)
 
 const num = (o: Opts, k: string) => Number(o[k])
 
@@ -240,7 +245,9 @@ const num = (o: Opts, k: string) => Number(o[k])
 
 /** The one Birdsong loop. The screen draws it and adds to it; it plays on its own through the app's sound player. */
 export const loop = {
-  notes: [] as Note[], scale: 'Major', L: 6, vol: 6,
+  notes: [] as Note[], scale: 'Major', L: 6,
+  /** The audio time of a top of the loop: when its first note was put in, or any whole number of loops on. */
+  top: 0,
   /** The note being held down right now (it isn't scheduled again until it's let go). */
   held: null as Note | null,
   /** The newest notes sent to the speakers. */
@@ -266,20 +273,33 @@ function tick() {
   }
   if (loop.heard.length > 64) loop.heard.splice(0, loop.heard.length - 64)
 }
-const setVol = () => { if (lv) lv.out.gain.value = (loop.vol / 10) ** 1.5 }
-/** Keeps the loop in step with Birdsong's options (scale, loop length, volume), wherever they're changed. */
+/**
+ * Keeps the loop in step with Birdsong's options (scale and loop length), wherever they're changed. When the loop gets
+ * longer or shorter, each note keeps its own place in it, counted from the top: the order and the spacing stay.
+ */
 export function loopOpts(o: Opts) {
-  loop.scale = String(o.scale ?? 'Major'); loop.L = num(o, 'Loop') || 6; loop.vol = num(o, 'Volume') || 6
-  setVol()
+  loop.scale = String(o.scale ?? 'Major')
+  const L = num(o, 'Loop') || 6
+  if (L === loop.L) return
+  const now = lv?.a.currentTime ?? 0
+  loop.L = L
+  if (loop.notes.length) spread(now + 0.05)
+}
+/** The next time each note plays from here on, from its place in the loop. Notes past the end of a short loop wrap round. */
+function spread(now: number) {
+  const L = loop.L, into = ((now - loop.top) % L + L) % L
+  // keeps where the loop is now, so a change doesn't jump back to its start
+  loop.top = now - into
+  for (const n of loop.notes) { const o = n.at % L; n.next = loop.top + o + (o < into ? L : 0) }
 }
 
 defineSound('birdsong', {
   name: () => (loop.name ? `Birdsong · ${loop.name}` : 'Birdsong'),
   start(a, out) {
-    lv = voices(a, out); setVol()
-    // after a stop, notes come back in the same places in the loop
-    const now = a.currentTime + 0.05
-    loop.notes.forEach((n) => { n.next = now + ((((n.next - now) % loop.L) + loop.L) % loop.L) })
+    lv = voices(a, out)
+    // after a stop, notes come back in the same places in the loop, from the first one placed
+    loop.top = a.currentTime + 0.05
+    spread(loop.top)
     clearInterval(timer); timer = window.setInterval(tick, 50); tick()
     return { gain: out, stop: () => { clearInterval(timer); lv = null; loop.held = null } }
   },
@@ -290,24 +310,55 @@ function playing(): Voices {
   if (!lv) play('birdsong')
   return lv!
 }
-/** Each note's place in the loop, counted from now, so it comes back in the same order and spacing. */
+/** Each note's place in the loop, so it comes back in the same order and spacing. */
 export function loopNotes(): SavedNote[] {
-  const L = loop.L, now = lv?.a.currentTime ?? 0
-  return loop.notes.map((n) => ({ b: n.bird, i: n.inst, o: Math.round((((n.next - now) % L) + L) % L * 1000) / 1000, d: n.dur }))
+  // from the first note that was placed, wherever the loop is when it's saved
+  const L = loop.L, first = loop.notes[0]?.at ?? 0
+  return loop.notes.map((n) => ({ b: n.bird, i: n.inst, o: Math.round((((n.at - first) % L) + L) % L * 1000) / 1000, d: n.dur }))
 }
 /** Puts saved notes in the loop and plays them (name = the saved melody's name, if it is one). */
 export function loopLoad(saved: SavedNote[], name = '') {
+  keepTune()
   const v = playing(), now = v.a.currentTime + 0.05
   loop.held = null
+  loop.top = now
   loop.notes = saved.filter((n) => n.b >= 0 && n.b < COUNT && n.i >= 0 && n.i < INSTRUMENTS.length)
-    .map((n) => ({ bird: n.b, inst: n.i, dur: n.d || 0, next: now + n.o }))
+    .map((n) => ({ bird: n.b, inst: n.i, dur: n.d || 0, next: now + n.o, at: n.o }))
   loop.name = name
   if (!loop.notes.length) stop('birdsong')
   soundChanged()
 }
+// ---------- the last tune ----------
+
+/** A tune that was never saved, from before it was cleared or something else played. On this device only. */
+export interface Tune { notes: SavedNote[]; scale: string; Loop: number }
+/** now is the one being made, kept as it changes in case the app closes. last is the one that can be brought back. */
+const TUNE = { now: 'ebbaloo-tune-now', last: 'ebbaloo-tune-last' }
+const put = (k: keyof typeof TUNE, t: Tune | null) => { try { if (t) localStorage.setItem(TUNE[k], JSON.stringify(t)); else localStorage.removeItem(TUNE[k]) } catch { /* only the loop itself, then */ } }
+const read = (k: keyof typeof TUNE): Tune | null => { try { const t = JSON.parse(localStorage.getItem(TUNE[k]) ?? 'null'); return Array.isArray(t?.notes) && t.notes.length ? t : null } catch { return null } }
+export const lastTune = () => read('last')
+const unsaved = (): Tune | null => (loop.name || !loop.notes.length ? null : { notes: loopNotes(), scale: loop.scale, Loop: loop.L })
+/** Keeps what's in the loop when it isn't a saved melody, before something takes its place. */
+function keepTune() { const t = unsaved(); if (t) put('last', t); put('now', null) }
+/** The loop was saved with a name, so it's no longer one to lose. */
+export function tuneSaved(name: string) { loop.name = name; put('now', null); soundChanged() }
+// the app closed on an unsaved tune: that's the one to bring back
+{ const t = read('now'); if (t) { put('last', t); put('now', null) } }
+/** Remembers the loop as it is now. Gives a way to put it back, playing if it was playing. */
+export function loopKeep(): () => void {
+  const was = { notes: loop.notes.map((n) => ({ ...n })), name: loop.name, L: loop.L, scale: loop.scale, on: !!lv }
+  return () => {
+    loop.L = was.L; loop.scale = was.scale
+    if (was.on && was.notes.length) { const { notes, name } = was; loopLoad(notes.map((n) => ({ b: n.bird, i: n.inst, o: n.at, d: n.dur })), name); return }
+    if (lv) stop('birdsong')
+    loop.held = null; loop.notes = was.notes; loop.name = was.name
+    soundChanged()
+  }
+}
+
 /** Empties the loop and stops it. */
-export function loopClear() { loop.notes = []; loop.held = null; loop.name = ''; stop('birdsong') }
-const edited = () => { if (loop.name) { loop.name = ''; soundChanged() } }
+export function loopClear() { keepTune(); loop.notes = []; loop.held = null; loop.name = ''; stop('birdsong') }
+const edited = () => { if (loop.name) { loop.name = ''; soundChanged() } put('now', unsaved()) }
 
 export const drops: Stim = {
   id: 'drops', name: 'Birdsong', group: 'DO',
@@ -315,12 +366,11 @@ export const drops: Stim = {
     { kind: 'pick', key: 'scale', label: 'Scale', choices: SCALE_NAMES, labelOf: (n, o) => { const w = moodOf(o, n); return w ? `${n} · ${w}` : n } },
     { kind: 'word', key: 'moods', label: 'Mood', of: 'scale', start: (n) => SCALE_FEEL[n] ?? '' },
     { kind: 'step', key: 'Loop', label: 'Loop', min: 2, max: 16, unit: 's' },
-    { kind: 'step', key: 'Volume', label: 'Volume', min: 1, max: 10 },
     { kind: 'check', key: 'names', label: 'Note names' },
     { kind: 'swatches', key: 'bg', label: 'Background', choices: ['#24384A', '#16242A', '#000000', '#2C4A55', '#4E7A80', '#3B3550'] },
     { kind: 'swatches', key: 'fg', label: 'Wires', choices: ['#C9D6DE', '#FFFFFF', '#F2C46D', '#C7B8F0', '#9FD3A8', '#8FA3B3'] },
   ],
-  defaults: { scale: 'Major', Loop: 6, Volume: 6, names: false, bg: '#24384A', fg: '#C9D6DE' },
+  defaults: { scale: 'Major', Loop: 6, names: false, bg: '#24384A', fg: '#C9D6DE' },
   variant: 'scale',
   make(x, W, H, o, tile) {
     const u = tile ? Math.min(W / 180, H / 128) : Math.min(W / 390, H / 700)
@@ -336,7 +386,7 @@ export const drops: Stim = {
     let seen = loop.k
     /** The note being held down right now. */
     let hold: { n: Note; h: Held; from: number } | null = null
-    if (tile) [[4, 0], [8, 1], [11, 2], [14, 3], [6, 1]].forEach(([b, i], k) => tnotes.push({ bird: b, inst: i, dur: 0, next: k * 0.7 }))
+    if (tile) [[4, 0], [8, 1], [11, 2], [14, 3], [6, 1]].forEach(([b, i], k) => tnotes.push({ bird: b, inst: i, dur: 0, next: k * 0.7, at: 0 }))
 
     // where things go
     const pickY = H - (tile ? 0 : 150 * u)
@@ -360,7 +410,7 @@ export const drops: Stim = {
     const preview = () => {
       const a = audioCtx()
       if (!pv || pv.a !== a) pv = voices(a)
-      pv.out.gain.value = (num(o(), 'Volume') / 10) ** 1.5
+      pv.out.gain.value = volOf('birdsong')
       return pv
     }
     // a loop stopped from ♪ stays quiet when Birdsong opens: ♪, or a new note, starts it again
@@ -373,6 +423,7 @@ export const drops: Stim = {
       hold.h.release(now)
       birds[hold.n.bird].until = now + 0.2
       if (loop.held === hold.n) loop.held = null
+      put('now', unsaved())
       hold = null
     }
 
@@ -501,7 +552,9 @@ export const drops: Stim = {
         }
         loopOpts(P)
         const s = playing(), now = s.a.currentTime + 0.01
-        const n: Note = { bird: best, inst, dur: 0, next: now + L }
+        // the first note is the top of the loop; each one after is placed from it
+        if (!loop.notes.length) loop.top = now
+        const n: Note = { bird: best, inst, dur: 0, next: now + L, at: (((now - loop.top) % L) + L) % L }
         loop.notes.push(n); loop.held = n
         edited()
         birds[best].inst = inst; birds[best].lit = 1

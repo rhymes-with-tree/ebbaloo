@@ -76,7 +76,13 @@ export type Side = 'seek' | 'avoid'
 /** Opt-in: a Seek item ticked as a tool names that tool's item; an Avoid item ticked as a trigger names that trigger's item. */
 export interface SenseEntry { id: string; sense: SenseName; side: Side; name: string; trigger?: string; tool?: string }
 /** levels: how sensitive each sense is, 0 (not at all) to 4 (very). */
-export interface Sensory { levels: Record<SenseName, number>; items: SenseEntry[] }
+export interface Sensory { levels: Record<SenseName, number>; items: SenseEntry[]
+  /** The senses whose level the person has picked. Every level starts at 2, which says nothing until it's picked. */
+  set?: SenseName[] }
+/** Whether a sense's level was picked. Data from before this was kept: any level but the starting one was. */
+export const levelSet = (s: Sensory, n: SenseName) => !!s.set?.includes(n) || s.levels[n] !== 2
+export const setLevel = (s: Sensory, n: SenseName, level: number): Sensory =>
+  ({ ...s, levels: { ...s.levels, [n]: Math.max(0, Math.min(4, level)) }, set: [...(s.set ?? []).filter((x) => x !== n), n] })
 
 const OLD_SENSE: Record<string, SenseName> = { sight: 'Light', sound: 'Sound', touch: 'Touch', taste: 'Taste', smell: 'Smell', balance: 'Motion', body: 'Body', inside: 'Inside' }
 const tidy = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/\bi\b/g, 'I')

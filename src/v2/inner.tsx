@@ -6,7 +6,8 @@ import {
   DAY_LETTERS, DAY_NAMES, PRACTICE_GROUPS, VALUE_CARDS, WHEEL, dayOf, thisWeek, weekday, wordCol,
   type Exercise, type FeelingNote, type MyValue, type Practice, type Sort, type Values,
 } from './extras'
-import { eventsFelt, feelColor, feelKey, feelOf, feelWord, feltLog, newEvent, setFeel, splitList, setValueFeel, type Item } from './data'
+import { eventsFelt, feelColor, feelKey, feelOf, feelWord, feltLog, newEvent, setFeel, splitList, setValueFeel, dropLinked, type Item, type Redesign } from './data'
+import { keepTyped, typedIn, useTyped } from './typed'
 import { FeelDot, FeelPanel, openFeel } from './feel'
 import { CANT_TELL, MEANING, iFeel, newWord } from './meanings'
 import { CycleTag, EventRows, ForPats, PickItems, openItem, type Ctx } from './pages'
@@ -53,7 +54,7 @@ export function ValuesPage({ ctx }: { ctx: Ctx }) {
       })}
       {feelFor && <FeelPanel title={`${feelFor.name} · feelings`} r={r} chosen={feelFor.feelings ?? []} onClose={() => setFeeling(null)}
         onToggle={(k, on) => set(setValueFeel(r, feelFor.name, k, on))} />}
-      {cur && <ValuePanel value={cur} onClose={() => setOpen(null)}
+      {cur && <ValuePanel key={cur.name} r={r} value={cur} onClose={() => setOpen(null)}
         onSave={(x) => { save({ ...v, mine: v.mine.map((y) => y.name === cur.name ? x : y) }); setOpen(null) }}
         onRemove={() => { save({ ...v, mine: v.mine.filter((y) => y.name !== cur.name), sort: { ...v.sort, [cur.name]: 'some' } }, `${cur.name} removed`); setOpen(null) }} />}
       {adding && <AddPanel placeholder={MANY} title="Add a value" onClose={() => setAdding(false)} onAdd={(typed) => {
@@ -65,14 +66,15 @@ export function ValuesPage({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function ValuePanel({ value, onSave, onRemove, onClose }: { value: MyValue; onSave: (v: MyValue) => void; onRemove: () => void; onClose: () => void }) {
-  const [why, setWhy] = useState(value.why ?? '')
-  const [looks, setLooks] = useState(value.looks ?? '')
-  const [now, setNow] = useState(value.now ?? '')
-  const [step, setStep] = useState(value.step ?? '')
+function ValuePanel({ r, value, onSave, onRemove, onClose }: { r: Redesign; value: MyValue; onSave: (v: MyValue) => void; onRemove: () => void; onClose: () => void }) {
+  const [why, setWhy, whyDone] = useTyped(r, `value:${value.name}:why`, value.why ?? '')
+  const [looks, setLooks, looksDone] = useTyped(r, `value:${value.name}:looks`, value.looks ?? '')
+  const [now, setNow, nowDone] = useTyped(r, `value:${value.name}:now`, value.now ?? '')
+  const [step, setStep, stepDone] = useTyped(r, `value:${value.name}:step`, value.step ?? '')
+  const done = () => { whyDone(); looksDone(); nowDone(); stepDone() }
   return (
     <Panel title={value.name} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); onSave({ ...value, why: why.trim() || undefined, looks: looks.trim() || undefined, now: now.trim() || undefined, step: step.trim() || undefined }) }}>
+      <form onSubmit={(e) => { e.preventDefault(); done(); onSave({ ...value, why: why.trim() || undefined, looks: looks.trim() || undefined, now: now.trim() || undefined, step: step.trim() || undefined }) }}>
         <div class="panel-label">Why it matters</div>
         <input class="field" value={why} onInput={(e) => setWhy(e.currentTarget.value)} aria-label="Why it matters" />
         <div class="panel-label">Looks like</div>
@@ -82,7 +84,7 @@ function ValuePanel({ value, onSave, onRemove, onClose }: { value: MyValue; onSa
         <div class="panel-label">Small step</div>
         <input class="field" value={step} onInput={(e) => setStep(e.currentTarget.value)} aria-label="Small step" />
         <button class="btn-solid wide">Save</button>
-        <button type="button" class="plain-delete" onClick={onRemove}>Remove</button>
+        <button type="button" class="plain-delete" onClick={() => { done(); onRemove() }}>Remove</button>
       </form>
     </Panel>
   )
@@ -150,7 +152,9 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
   const left = deck.filter(([n]) => !v.sort[n])
   const pile = (k: Sort) => deck.map(([n]) => n).filter((n) => v.sort[n] === k)
   const very = pile('very')
-  const [step, setStep] = useState<SortStep>(left.length ? 'sort' : 'review')
+  // reasons half typed when the app locked: back to where they were being typed
+  const [half] = useState(() => { try { return (v.five ?? []).indexOf(Object.keys(JSON.parse(typedIn(r, 'why') ?? '{}'))[0]) } catch { return -1 } })
+  const [step, setStep] = useState<SortStep>(half >= 0 ? 'why' : left.length ? 'sort' : 'review')
   const [undo, setUndo] = useState<string[]>([])
   const [fly, setFly] = useState<Sort | null>(null)
   const [adding, setAdding] = useState(false)
@@ -161,8 +165,10 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
   })
   const tenNow = ten.filter((n) => very.includes(n))
   const [five, setFiveNow] = useState<string[]>(() => (v.picking ?? v.five ?? []).filter((n) => tenNow.includes(n)))
-  const [at, setAt] = useState(0)
-  const [drafts, setDrafts] = useState<Record<string, Partial<MyValue>>>({})
+  const [at, setAt] = useState(Math.max(0, half))
+  /** Reasons typed for the value that's showing, by value name. Kept through a lock, like any half-written box. */
+  const [drafts, setDraftsNow] = useState<Record<string, Partial<MyValue>>>(() => { try { return JSON.parse(typedIn(r, 'why') ?? '{}') } catch { return {} } })
+  const setDrafts = (d: Record<string, Partial<MyValue>>) => { setDraftsNow(d); keepTyped('why', JSON.stringify(d)) }
   const save = (next: Partial<Values>, msg?: string) => set({ ...r, values: { ...v, ...next } }, msg)
   // Each tick and move is saved as it's made, so stopping halfway loses nothing.
   const pickTen = (next: string[]) => { setTen(next); save({ ten: next }) }
@@ -222,7 +228,7 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
         const isOpen = open.includes(k)
         return (
           <Fragment key={k}>
-            <Bar onClick={() => setOpen(isOpen ? open.filter((x) => x !== k) : [...open, k])} right={<span class="bar-small">{names.length} {isOpen ? '▾' : '▸'}</span>}>{label.toUpperCase()}</Bar>
+            <Bar open={isOpen} onClick={() => setOpen(isOpen ? open.filter((x) => x !== k) : [...open, k])} right={<span class="bar-small">{names.length} <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span></span>}>{label.toUpperCase()}</Bar>
             {isOpen && <Stripes cols={1} blocks={names.map((n) => [
               <div class="row" key={n}>
                 <Hold text={n} class="row-main"><span class="row-name">{n}</span></Hold>
@@ -300,6 +306,9 @@ export function ValueSort({ ctx }: { ctx: Ctx }) {
   const edit = (k: 'why' | 'looks' | 'now' | 'step', val: string) => setDrafts({ ...drafts, [n]: { ...drafts[n], [k]: val } })
   const keep = () => {
     const x: MyValue = { ...m, why: m.why?.trim() || undefined, looks: m.looks?.trim() || undefined, now: m.now?.trim() || undefined, step: m.step?.trim() || undefined }
+    const { [n]: _, ...left } = drafts
+    setDraftsNow(left)
+    keepTyped('why', Object.keys(left).length ? JSON.stringify(left) : null)
     save({ mine: v.mine.some((y) => y.name === n) ? v.mine.map((y) => y.name === n ? x : y) : [...v.mine, x] })
   }
   const last = at === names.length - 1
@@ -516,13 +525,13 @@ export function ExercisePage({ ctx, id }: { ctx: Ctx; id: string }) {
   const p = practiceOf(ctx)
   const ex = p.exs.find((x) => x.id === id)
   const [reps, setReps] = useState(0)
-  const [editing, setEditing] = useState(!!ex && !ex.how.length && !ex.summary && !ex.notes)
+  const [editing, setEditing] = useState(!!ex && ((!ex.how.length && !ex.summary && !ex.notes) || typedIn(r, `ex:${id}`) !== undefined))
   if (!ex) return <Page section="practice" onBack={back} />
   const today = thisWeek()[weekday()]
   const doneToday = (p.done[today] ?? []).includes(ex.id)
   const save = (x: Exercise) => set({ ...r, practice: { ...p, exs: p.exs.map((y) => y.id === id ? x : y) } })
-  if (editing) return <ExerciseEdit ex={ex} onBack={back} onDone={(x) => { save(x); setEditing(false) }}
-    onDelete={() => { set({ ...r, practice: { ...p, exs: p.exs.filter((y) => y.id !== id) } }, `${ex.name} deleted`); back() }} />
+  if (editing) return <ExerciseEdit r={r} ex={ex} onBack={() => { keepTyped(`ex:${id}`, null); back() }} onDone={(x) => { keepTyped(`ex:${id}`, null); save(x); setEditing(false) }}
+    onDelete={() => { keepTyped(`ex:${id}`, null); set(dropLinked({ ...r, practice: { ...p, exs: p.exs.filter((y) => y.id !== id) } }, { name: 'exercise', id }), `${ex.name} deleted`); back() }} />
   return (
     <Page section="practice" title={ex.name} onBack={back}
       sub={ex.summary ? <div class="pg-sub">{ex.summary}</div> : undefined}
@@ -549,9 +558,12 @@ export function ExercisePage({ ctx, id }: { ctx: Ctx; id: string }) {
   )
 }
 
-function ExerciseEdit({ ex, onDone, onDelete, onBack }: { ex: Exercise; onDone: (x: Exercise) => void; onDelete: () => void; onBack: () => void }) {
-  const [x, setX] = useState(ex)
-  const [how, setHow] = useState(ex.how.join('\n'))
+function ExerciseEdit({ r, ex, onDone, onDelete, onBack }: { r: Redesign; ex: Exercise; onDone: (x: Exercise) => void; onDelete: () => void; onBack: () => void }) {
+  const key = `ex:${ex.id}`
+  const [x, setXNow] = useState<Exercise>(() => { try { return { ...ex, ...JSON.parse(typedIn(r, key) ?? '{}').x } } catch { return ex } })
+  const [how, setHowNow] = useState<string>(() => { try { return JSON.parse(typedIn(r, key) ?? '{}').how ?? ex.how.join('\n') } catch { return ex.how.join('\n') } })
+  const setX = (y: Exercise) => { setXNow(y); keepTyped(key, JSON.stringify({ x: y, how })) }
+  const setHow = (h: string) => { setHowNow(h); keepTyped(key, JSON.stringify({ x, how: h })) }
   const finish = () => onDone({ ...x, name: x.name.trim() || ex.name, summary: x.summary?.trim() || undefined, notes: x.notes?.trim() || undefined, how: how.split('\n').map((s) => s.trim()).filter(Boolean) })
   return (
     <Page section="practice" title={x.name || ex.name} onBack={onBack} footer={<FootBtn onClick={finish}>Done</FootBtn>}>
@@ -784,8 +796,8 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
   const show = useContext(BigWord)
   const key = feelKey(core, word)
   const note = r.feelingNotes?.[key] ?? {}
-  const [editing, setEditing] = useState(false)
-  const [body, setBody] = useState(note.body ?? '')
+  const [body, setBody, bodyDone, bodyWas] = useTyped(r, `feel:${key}`, note.body ?? '')
+  const [editing, setEditing] = useState(bodyWas)
   const [picking, setPicking] = useState<'bodyItems' | 'from' | 'tools' | null>(null)
   const [valuing, setValuing] = useState(false)
   const values = (r.values?.mine ?? []).filter((m) => m.feelings?.includes(key))
@@ -809,7 +821,7 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
         <button class="big-btn" onClick={() => go({ name: 'log', isNew: true, ev: newEvent({ felt: [key] }) })}>Log it</button>
         <button class="big-btn" onClick={() => set({ ...r, feelings: [{ id: newId(), at: new Date().toISOString(), word, core }, ...(r.feelings ?? [])] }, `${word} added to today`)}>Add to today</button>
       </div>
-      <Bar section="scan" right={<button class="bar-link" onClick={() => setPicking('bodyItems')}>Change</button>}>IN MY BODY</Bar>
+      <Bar section="scan" right={<button class="bar-link" aria-label="Change: in my body" onClick={() => setPicking('bodyItems')}>Change</button>}>IN MY BODY</Bar>
       {(signs.length > 0 || (lines.length > 0 && !editing)) && <Stripes cols={1} blocks={[[
         ...signs.map((x) => itemRow(x, 'from Scan')),
         ...(editing ? [] : lines).map((x, i) => <div class="row" key={i}><Hold text={x} class="row-main" onTap={() => setEditing(true)}><span class="row-name">{x}</span></Hold></div>),
@@ -817,21 +829,21 @@ function FeelingWord({ ctx, core, word }: { ctx: Ctx; core: string; word: string
       {editing
         ? <>
           <textarea class="field fw-body" rows={4} value={body} autoFocus aria-label="Where I feel it, in my own words" onInput={(e) => setBody(e.currentTarget.value)} />
-          <button class="plain-add" onClick={() => { save({ ...note, body: body.trim() }); setEditing(false) }}>Done</button>
+          <button class="plain-add" onClick={() => { bodyDone(); save({ ...note, body: body.trim() }); setEditing(false) }}>Done</button>
         </>
         : <div class="add-pair">
           {!signs.length && <button class="plain-add" onClick={() => setPicking('bodyItems')}>+ From Scan</button>}
           {!lines.length && <button class="plain-add" onClick={() => setEditing(true)}>+ My own words</button>}
         </div>}
-      <Bar section="triggers" right={<button class="bar-link" onClick={() => setPicking('from')}>Change</button>}>CAN COME FROM</Bar>
+      <Bar section="triggers" right={<button class="bar-link" aria-label="Change: can come from" onClick={() => setPicking('from')}>Change</button>}>CAN COME FROM</Bar>
       {from.length
         ? <Stripes cols={1} blocks={[from.map((x) => itemRow(x, x.sense))]} />
         : <button class="plain-add" onClick={() => setPicking('from')}>+ Add</button>}
-      <Bar section="tools" right={<button class="bar-link" onClick={() => setPicking('tools')}>Change</button>}>TOOLS THAT HELP</Bar>
+      <Bar section="tools" right={<button class="bar-link" aria-label="Change: tools that help" onClick={() => setPicking('tools')}>Change</button>}>TOOLS THAT HELP</Bar>
       {tools.length
         ? <Stripes cols={1} blocks={[tools.map((x) => itemRow(x))]} />
         : <button class="plain-add" onClick={() => setPicking('tools')}>+ Tools</button>}
-      <Bar section="values" right={<button class="bar-link" onClick={() => setValuing(true)}>Change</button>}>VALUES</Bar>
+      <Bar section="values" right={<button class="bar-link" aria-label="Change: values" onClick={() => setValuing(true)}>Change</button>}>VALUES</Bar>
       {values.length
         ? <Stripes cols={1} blocks={[values.map((m) => <div class="row" key={m.name}><Hold text={m.name} class="row-main" onTap={() => go({ name: 'values' })}><span class="row-name">{m.name}</span><span class="row-go" aria-hidden="true">›</span></Hold></div>)]} />
         : <button class="plain-add" onClick={() => setValuing(true)}>+ Value</button>}

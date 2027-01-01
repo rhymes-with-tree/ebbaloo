@@ -1,6 +1,6 @@
-import type { Entry } from './journal'
+import type { Entry, JTag } from './journal'
 import type { Data, Effect, Severity, WordCategory } from '../model'
-import { QUICK_PHRASES, newId } from '../model'
+import { QUICK_PHRASES, backedUp, newId } from '../model'
 import type { PackList } from './packing'
 import type { Opts } from './stims'
 import type { Activity, LifeEntry } from './life'
@@ -132,6 +132,12 @@ export interface Redesign {
   drafts?: Ev[]
   /** Names of deleted items that past logs still use, by item id. */
   gone?: Record<string, string>
+  /** Which of those were medicine, each with the patterns it was a tool for, so past months still count them. */
+  goneMeds?: Record<string, string[]>
+  /** Text typed and not saved yet, by box (see typed.ts). */
+  typed?: Record<string, string>
+  /** With a password on: lock as soon as the app is out of sight, rather than after 5 minutes. */
+  lockSoon?: boolean
   /** The people to call or text from Urgent help (see urgent.tsx); contact is the first of them, or the only one in older data. */
   contact?: Contact
   contacts?: Contact[]
@@ -189,6 +195,9 @@ export const STARTER: Record<Kind, Starter> = {
   ],
 }
 
+/** The starter medicines, by name. */
+const STARTER_MEDS = STARTER.tool.find(([g]) => g === 'MEDICINE')![1].flat().map((x) => x.toLowerCase())
+
 /** The senses the starter items belong to, by kind and name. Everything else starts without one. */
 const STARTER_SENSE: Record<Kind, Partial<Record<SenseName, string[]>>> = {
   scan: {
@@ -217,12 +226,16 @@ export const norm = (s: string) => s.trim().toLowerCase()
 const LONG = 6
 const sentencePiece = (t: string) => t.trim().split(/\s+/).length > LONG || /[.!?]\s*$/.test(t)
 
+const unlike = (t: string, i: number, xs: string[]) => !!t && xs.findIndex((x) => norm(x) === norm(t)) === i
+/** One thing on each line. A semicolon is part of a name. Blanks and repeats are left out. */
+export const splitLines = (text: string): string[] => text.split('\n').map((t) => t.trim()).filter(unlike)
+
 /**
  * Several things typed at once, split at semicolons: "Cats; Dust; Pollen" is three. Blanks and repeats are left out. A
- * sentence that has a semicolon in it stays whole.
+ * sentence that has a semicolon in it stays whole, and with more than one line, each line is one thing.
  */
 export const splitList = (text: string): string[] =>
-  (text.split(';').some(sentencePiece) ? [text] : text.split(';')).map((t) => t.trim()).filter((t, i, xs) => t && xs.findIndex((x) => norm(x) === norm(t)) === i)
+  text.trim().includes('\n') ? splitLines(text) : (text.split(';').some(sentencePiece) ? [text] : text.split(';')).map((t) => t.trim()).filter(unlike)
 
 export function starterItems(): Item[] {
   const out: Item[] = []
@@ -338,23 +351,27 @@ export function linkTool(r: Redesign, name: string, link: AppLink, group = IN_AP
 }
 
 /** Renames or moves an item. Moving to another group leaves its subgroup behind unless a new one is given. */
-export const editItem = (r: Redesign, id: string, change: Partial<Pick<Item, 'name' | 'group' | 'subgroup'>>): Redesign => ({
-  ...r, items: r.items.map((x) => {
+export function editItem(r: Redesign, id: string, change: Partial<Pick<Item, 'name' | 'group' | 'subgroup'>>): Redesign {
+  const was = r.items.find((x) => x.id === id)
+  const next = { ...r, items: r.items.map((x) => {
     if (x.id !== id) return x
     const moved = (change.group !== undefined && change.group !== x.group) || ('subgroup' in change && change.subgroup !== x.subgroup)
     const y: Item = { ...x, ...change, ...(moved ? { sub: 'mine', subgroup: change.subgroup?.trim() || undefined } : {}) }
     if (!y.subgroup) delete y.subgroup
     return y
-  }),
-})
+  }) }
+  return was ? carryFeelTools(next, was, next.items.find((x) => x.id === id)!) : next
+}
 
 /** Deletes an item and its links. Past events keep a note of the name so they still read right. */
 export function removeItem(r: Redesign, id: string): Redesign {
   const gone = r.items.find((x) => x.id === id)
   if (!gone) return r
+  const used = eventsWith(r, id).length || eventsWith({ ...r, events: r.drafts ?? [] }, id).length
   return {
     ...r,
-    ...(eventsWith(r, id).length || eventsWith({ ...r, events: r.drafts ?? [] }, id).length ? { gone: { ...r.gone, [id]: gone.name } } : {}),
+    ...(used ? { gone: { ...r.gone, [id]: gone.name } } : {}),
+    ...(used && isMedicine(gone) ? { goneMeds: { ...r.goneMeds, [id]: r.pats.filter((p) => p.tools.includes(id)).map((p) => p.id) } } : {}),
     items: r.items.filter((x) => x.id !== id).map((x) => (x.forSymptoms?.includes(id) ? { ...x, forSymptoms: x.forSymptoms.filter((y) => y !== id) } : x)),
     pats: r.pats.map((p) => ({ ...p, triggers: p.triggers.filter((x) => x !== id), symptoms: p.symptoms.filter((x) => x !== id), tools: p.tools.filter((x) => x !== id) })),
     events: r.events,
@@ -364,6 +381,46 @@ export function removeItem(r: Redesign, id: string): Redesign {
       }])),
     } : {}),
   }
+}
+
+/** Medicine on the Tools page: anything in a group called Medicine, Medicines, Medication or Meds. */
+export const isMedicine = (x?: Item) => x?.kind === 'tool' && /\bmed(s|icines?|ications?)\b/i.test(x.group)
+/**
+ * Whether an id in past logs is, or was, medicine. One deleted before that was written down counts when it was logged with
+ * a dose (only medicine has one) or has a starter medicine's name.
+ */
+export function wasMedicine(r: Redesign, id: string): boolean {
+  const live = r.items.find((x) => x.id === id)
+  if (live) return isMedicine(live)
+  const name = r.gone?.[id]
+  if (!name) return false
+  return !!r.goneMeds?.[id] || STARTER_MEDS.includes(norm(name)) || r.events.some((e) => e.tools.some((t) => t.id === id && !!t.dose))
+}
+
+/** Changes the tags on journal entries, each tag once. Gives r as it is when there's no journal. */
+function retag(r: Redesign, change: (t: JTag) => JTag): Redesign {
+  if (!r.journal) return r
+  return {
+    ...r, journal: r.journal.map((e) => {
+      const tags: JTag[] = []
+      for (const t of e.tags.map(change)) {
+        const i = tags.findIndex((x) => x.kind === t.kind && x.id === t.id)
+        if (i < 0) tags.push(t); else if (t.word && !tags[i].word) tags[i] = t
+      }
+      return { ...e, tags }
+    }),
+  }
+}
+
+/**
+ * A symptom named like a feeling (Anxious) has that feeling's tools. When it stops being that feeling (renamed, merged or
+ * given a sense), the tools are tagged for the symptom itself, so it doesn't lose them. The feeling keeps them too.
+ */
+function carryFeelTools(r: Redesign, before: Item, after: Item): Redesign {
+  const k = symptomFeel(before)
+  if (!k || symptomFeel(after) === k) return r
+  const ids = r.feelingNotes?.[k]?.tools ?? []
+  return !ids.length ? r : { ...r, items: r.items.map((x) => (ids.includes(x.id) ? { ...x, forSymptoms: [...new Set([...(x.forSymptoms ?? []), after.id])] } : x)) }
 }
 
 const SEV: (Severity | undefined)[] = [undefined, 'mild', 'moderate', 'severe']
@@ -390,7 +447,12 @@ export function mergeItems(r: Redesign, id: string, other: string, name: string)
   const place = norm(name) === norm(b.name) && norm(name) !== norm(a.name) ? { group: b.group, sub: b.sub, subgroup: b.subgroup } : {}
   const forSymptoms = [...new Set([...(a.forSymptoms ?? []), ...(b.forSymptoms ?? [])])]
   const merged: Item = { ...a, ...place, name: name.trim(), sense: a.sense ?? b.sense, link: a.link ?? b.link, ...(forSymptoms.length ? { forSymptoms } : {}) }
-  return {
+  const inLog = (e: Ev): Ev => ({
+    ...withScan(e, scanOf(e).map((m) => (m.id === other ? { ...m, id } : m))), triggers: ids(e.triggers),
+    symptoms: one(e.symptoms, (x, y) => ({ ...x, sev: most(SEV, x.sev, y.sev) })),
+    tools: one(e.tools, (x, y) => ({ ...x, eff: most(EFF, x.eff, y.eff) })),
+  })
+  const out = retag({
     ...r,
     items: r.items.filter((x) => x.id !== other).map((x) => (x.id === id ? merged : x.forSymptoms?.includes(other) ? { ...x, forSymptoms: ids(x.forSymptoms) } : x)),
     pats: r.pats.map((p) => {
@@ -400,11 +462,8 @@ export function mergeItems(r: Redesign, id: string, other: string, name: string)
         ...(p.nohelp ? { nohelp: ids(p.nohelp).filter((x) => x !== id || !tools.includes(id)) } : {}),
       }
     }),
-    events: r.events.map((e) => ({
-      ...withScan(e, scanOf(e).map((m) => (m.id === other ? { ...m, id } : m))), triggers: ids(e.triggers),
-      symptoms: one(e.symptoms, (x, y) => ({ ...x, sev: most(SEV, x.sev, y.sev) })),
-      tools: one(e.tools, (x, y) => ({ ...x, eff: most(EFF, x.eff, y.eff) })),
-    })),
+    events: r.events.map(inLog),
+    ...(r.drafts ? { drafts: r.drafts.map(inLog) } : {}),
     ...(r.feelingNotes ? {
       feelingNotes: Object.fromEntries(Object.entries(r.feelingNotes).map(([k, n]) => [k, {
         ...n, ...Object.fromEntries((['bodyItems', 'from', 'tools'] as const).flatMap((f) => (n[f] ? [[f, ids(n[f])]] : []))),
@@ -413,13 +472,18 @@ export function mergeItems(r: Redesign, id: string, other: string, name: string)
     ...(r.sensory ? {
       sensory: { ...r.sensory, items: r.sensory.items.map((x) => ({ ...x, ...(x.trigger === other ? { trigger: id } : {}), ...(x.tool === other ? { tool: id } : {}) })) },
     } : {}),
-  }
+  }, (t) => (t.kind === 'sym' && t.id === other ? { ...t, id } : t))
+  return carryFeelTools(carryFeelTools(out, b, merged), a, merged)
 }
 
 /** What an item can be merged with: the same kind of thing, but not two pages of the app. */
 export const mergeable = (r: Redesign, item: Item) => r.items.filter((x) => x.kind === item.kind && x.id !== item.id && !(x.link && item.link))
 
-export const setSense = (r: Redesign, id: string, sense?: SenseName): Redesign => ({ ...r, items: r.items.map((x) => (x.id === id ? { ...x, sense } : x)) })
+export function setSense(r: Redesign, id: string, sense?: SenseName): Redesign {
+  const was = r.items.find((x) => x.id === id)
+  const next = { ...r, items: r.items.map((x) => (x.id === id ? { ...x, sense } : x)) }
+  return was ? carryFeelTools(next, was, { ...was, sense }) : next
+}
 
 /**
  * The trigger for something Sensory avoids, or the tool for something it seeks: made (or matched by name) the first
@@ -488,7 +552,9 @@ export const symptomsFor = (r: Redesign, tool: Item): Item[] =>
  */
 export function setForSymptom(r: Redesign, tool: Item, sym: Item, on: boolean): Redesign {
   const k = symptomFeel(sym)
-  if (k) return setFeel(r, k, tool, on, 'tools')
+  if (k && on) return setFeel(r, k, tool, true, 'tools')
+  // taken back from both places it can be tagged
+  if (k) r = setFeel(r, k, tool, false, 'tools')
   return {
     ...r, items: r.items.map((x) => {
       if (x.id !== tool.id) return x
@@ -565,10 +631,12 @@ export function mergePats(r: Redesign, id: string, other: string, name: string):
     ...(a.nohelp || b.nohelp ? { nohelp: both(a.nohelp, b.nohelp).filter((x) => !tools.includes(x)) } : {}),
     ...(a.feelings || b.feelings ? { feelings: both(a.feelings, b.feelings) } : {}),
   }
-  return {
+  const move = (e: Ev) => (e.pat === other ? { ...e, pat: id } : e)
+  return retag({
     ...r, pats: r.pats.filter((p) => p.id !== other).map((p) => (p.id === id ? merged : p)),
-    events: r.events.map((e) => (e.pat === other ? { ...e, pat: id } : e)),
-  }
+    events: r.events.map(move), ...(r.drafts ? { drafts: r.drafts.map(move) } : {}),
+    ...(r.goneMeds ? { goneMeds: Object.fromEntries(Object.entries(r.goneMeds).map(([k, ps]) => [k, [...new Set(ps.map((p) => (p === other ? id : p)))]])) } : {}),
+  }, (t) => (t.kind === 'pat' && t.id === other ? { ...t, id } : t))
 }
 
 /** Links one of My values to a feeling, or takes that back. */
@@ -577,9 +645,13 @@ export const setValueFeel = (r: Redesign, name: string, key: string, on: boolean
 }
 
 /** Removing a pattern keeps its events; they move to "Not sure yet". */
-export const removePat = (r: Redesign, id: string): Redesign => ({
-  ...r, pats: r.pats.filter((p) => p.id !== id), events: r.events.map(({ pat, ...e }) => pat === id ? e : { ...e, pat }) as Ev[],
-})
+export function removePat(r: Redesign, id: string): Redesign {
+  const without = (e: Ev): Ev => { if (e.pat !== id) return e; const { pat: _, ...rest } = e; return rest }
+  return {
+    ...r, pats: r.pats.filter((p) => p.id !== id), events: r.events.map(without), ...(r.drafts ? { drafts: r.drafts.map(without) } : {}),
+    ...(r.journal ? { journal: r.journal.map((e) => ({ ...e, tags: e.tags.filter((t) => !(t.kind === 'pat' && t.id === id)) })) } : {}),
+  }
+}
 
 export const sortEvents = (es: Ev[]) => [...es].sort((a, b) => b.at.localeCompare(a.at))
 
@@ -596,7 +668,7 @@ export const keepDraft = (r: Redesign, e: Ev): Redesign => ({ ...r, drafts: [e, 
 export const saveEvent = (r: Redesign, e: Ev): Redesign => dropDraft({ ...r, events: sortEvents([...r.events.filter((x) => x.id !== e.id), e]) }, e.id)
 export const removeEvent = (r: Redesign, id: string): Redesign => dropDraft({ ...r, events: r.events.filter((x) => x.id !== id) }, id)
 
-/** How much has been logged (events, journal entries, nights and bleeding days) and the day of the newest one. */
+/** How much has been logged (events, journal entries, nights, feelings and bleeding days) and the day of the newest one. */
 export function whatsLogged(d: Data2): { n: number; newest?: string } {
   const at = loggedAt(d)
   return { n: at.length, newest: at.reduce<string | undefined>((a, b) => (!a || b > a ? b : a), undefined) }
@@ -604,11 +676,27 @@ export function whatsLogged(d: Data2): { n: number; newest?: string } {
 /** When each thing was logged, on every page that logs. */
 function loggedAt(d: Data2): string[] {
   const r = d.redesign
-  return r ? [...r.events.map((e) => e.at), ...(r.journal ?? []).map((e) => e.at), ...(r.nights ?? []).map((n) => n.date), ...(r.bleed ?? []).map((b) => b.day)]
+  return r ? [...r.events.map((e) => e.at), ...(r.journal ?? []).map((e) => e.at), ...(r.nights ?? []).map((n) => n.date), ...(r.bleed ?? []).map((b) => b.day), ...(r.feelings ?? []).map((f) => f.at)]
     : d.entries.map((e) => e.at)
 }
-/** How many things happened after the last backup (or ever, with none yet). */
-export const newSinceBackup = (d: Data2) => loggedAt(d).filter((at) => !d.lastBackup || at > d.lastBackup).length
+/** How many things are in Things I Love. */
+export const lovedCount = (d: Pick<Data, 'favorites'>) => (d.favorites ?? []).reduce((n, l) => n + l.items.length + (l.groups ?? []).reduce((m, g) => m + g.items.length, 0), 0)
+/** Everything a backup would be missed for: what's logged, Things I Love, and what the person added to their lists. */
+export function kept(d: Data2): number {
+  const r = d.redesign
+  return loggedAt(d).length + lovedCount(d)
+    + (r ? r.items.filter((x) => x.sub === 'mine').length + (r.sensory?.items.length ?? 0) + (r.values?.mine.length ?? 0) + (r.practice?.exs.length ?? 0) : 0)
+}
+/** The data as it is once a backup file is saved: when, and how much it held. */
+export const withBackup = (d: Data2, at = new Date()): Data2 => ({ ...backedUp(d, at), backupHad: kept(d) })
+/**
+ * How many things were added since the last backup (or ever, with none yet). It goes by how much there is now, so a log
+ * filled in later for an earlier day counts too.
+ */
+export function newSinceBackup(d: Data2): number {
+  const dated = loggedAt(d).filter((at) => !d.lastBackup || at > d.lastBackup).length
+  return Math.max(dated, d.lastBackup && d.backupHad === undefined ? 0 : kept(d) - (d.lastBackup ? d.backupHad! : 0))
+}
 /** Time for a backup: 20 or more of them. */
 export const backupIsDue = (d: Data2) => newSinceBackup(d) >= 20
 
@@ -624,10 +712,20 @@ export function countThisMonth(r: Redesign, patId: string, now = new Date()) {
 export const eventsWith = (r: Redesign, id: string) =>
   r.events.filter((e) => e.scan.includes(id) || e.triggers.includes(id) || e.symptoms.some((s) => s.id === id) || e.tools.some((t) => t.id === id))
 
-/** The Slept poorly trigger to offer on a log: the night before that day was logged as poor, and it isn't on the log yet. */
+/** Before this hour, a log still belongs to the day before: nobody has slept yet. */
+const NEW_DAY = 5
+/** The day whose night came before a log: until about 5 in the morning, that's the day before. */
+export function wokeDay(at: string): string {
+  const d = new Date(at)
+  if (d.getHours() < NEW_DAY) d.setDate(d.getDate() - 1)
+  return d.toLocaleDateString('en-CA')
+}
+/** Days with a poor night behind them. */
+export const poorDays = (r: Redesign) => new Set((r.nights ?? []).filter((n) => n.quality === 'poorly').map((n) => n.date))
+
+/** The Slept poorly trigger to offer on a log: the night before it was logged as poor, and it isn't on the log yet. */
 export function poorSleepOffer(r: Redesign, e: Ev): Item | undefined {
-  const day = new Date(e.at).toLocaleDateString('en-CA')
-  if (!r.nights?.some((n) => n.date === day && n.quality === 'poorly')) return undefined
+  if (!poorDays(r).has(wokeDay(e.at))) return undefined
   const poor = r.items.find((x) => x.kind === 'trigger' && norm(x.name) === 'slept poorly')
   return poor && !e.triggers.includes(poor.id) ? poor : undefined
 }
@@ -905,6 +1003,10 @@ export const renameFavTool = (r: Redesign, list: string, from: string, to: strin
     ...r, items: r.items.map((x) => (x.kind === 'tool' && sameLink(x.link, favLink(list, from)) ? { ...x, name: to, link: favLink(list, to) } : x)),
   }
 
+/** After a page elsewhere in the app is deleted (a routine, an exercise, a saved melody): the tool that opened it goes too. */
+export const dropLinked = (r: Redesign, link: AppLink): Redesign =>
+  r.items.filter((x) => x.kind === 'tool' && sameLink(x.link, link)).reduce((acc, x) => removeItem(acc, x.id), r)
+
 /** After a favorite (or, with no item, a whole list) is deleted: its tools go too. */
 export function dropFavTools(r: Redesign, list: string, item?: string): Redesign {
   const gone = r.items.filter((x) => x.kind === 'tool' && x.link?.name === 'favorite' && x.link.id === list && (item === undefined || x.link.item === item))
@@ -985,5 +1087,7 @@ export function withRedesign(d: Data2): Data2 & { redesign: Redesign } {
   for (const [id, fix] of FIXES) if (!r.fixes?.includes(id)) r = { ...fix(d, r), fixes: [...(r.fixes ?? []), id] }
   if (!r.fixes?.includes('wheel')) { d = wheelInWords(d); r = { ...r, fixes: [...(r.fixes ?? []), 'wheel'] } }
   if (!r.fixes?.includes('phrases')) { d = phrasesInQuick(d); r = { ...r, fixes: [...(r.fixes ?? []), 'phrases'] } }
-  return r === d.redesign ? d as Data2 & { redesign: Redesign } : { ...d, redesign: r }
+  const out = (r === d.redesign ? d : { ...d, redesign: r }) as Data2 & { redesign: Redesign }
+  // A backup from before the count was kept: it held all but what was logged since.
+  return out.lastBackup && out.backupHad === undefined ? { ...out, backupHad: kept(out) - newSinceBackup(out) } : out
 }

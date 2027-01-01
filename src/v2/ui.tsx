@@ -3,6 +3,7 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { SECTIONS, themeOf, type SectionId } from './theme'
 import { SoundButton } from './sounds'
 import { useFocusInside, useOverlay } from './overlay'
+import { splitLines, splitList } from './data'
 
 /** Shows a word filling the screen in the page's color (Word Help everywhere). */
 export const BigWord = createContext<(text: string) => void>(() => {})
@@ -96,11 +97,33 @@ function BigAnswers({ text, show }: { text: string; show: (t: string | null) => 
 }
 
 /** A solid bar naming a group. Pass a section to color it like that section (on a pattern page, say). */
-export function Bar({ children, section, right, onClick }: { children: ComponentChildren; section?: SectionId; right?: ComponentChildren; onClick?: () => void }) {
+export function Bar({ children, section, right, onClick, open }: { children: ComponentChildren; section?: SectionId; right?: ComponentChildren; onClick?: () => void; /** For a bar that folds what's under it: whether it's open. */ open?: boolean }) {
   const style = section ? `--c:${SECTIONS[section].color}` : undefined
+  // A heading under the page's title, so a screen reader can jump from bar to bar.
   return onClick
-    ? <button class="bar bar-btn" style={style} onClick={onClick}><span>{children}</span>{right}</button>
-    : <div class="bar" style={style}><span>{children}</span>{right}</div>
+    ? <div role="heading" aria-level={2}><button class="bar bar-btn" style={style} aria-expanded={open} onClick={onClick}><span>{children}</span>{right}</button></div>
+    : <div class="bar" style={style}><span role="heading" aria-level={2}>{children}</span>{right}</div>
+}
+
+/**
+ * A dropdown that moves something. Picked with a finger or a mouse, it moves at once. From the keyboard, where every arrow
+ * key is a pick, it waits for Enter or for leaving the box.
+ */
+export function LateSelect({ value, label, disabled, onPick, children }: { value: string; label: string; disabled?: boolean; onPick: (v: string) => void; children: ComponentChildren }) {
+  const [waiting, setWaiting] = useState<string | null>(null)
+  const keys = useRef(false)
+  const go = (v: string | null, el: HTMLSelectElement) => { setWaiting(null); if (v !== null && v !== value) { el.value = value; onPick(v) } }
+  return (
+    <select class="edit-group" value={waiting ?? value} aria-label={label} disabled={disabled}
+      onPointerDown={() => { keys.current = false }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && waiting !== null) { e.preventDefault(); go(waiting, e.currentTarget) }
+        else if (e.key === 'Escape' && waiting !== null) { e.stopPropagation(); setWaiting(null) }
+        else keys.current = true
+      }}
+      onChange={(e) => { const v = e.currentTarget.value; if (keys.current) setWaiting(v); else go(v, e.currentTarget) }}
+      onBlur={(e) => go(waiting, e.currentTarget)}>{children}</select>
+  )
 }
 
 /**
@@ -175,12 +198,18 @@ export function Panel({ title, onClose, children }: { title: string; onClose: ()
 export const MANY = 'Name; another; another'
 
 /** Name plus "Which group?" (and, where lists have them, a small Subgroup dropdown), then Add. */
-export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, extra, top, placeholder = 'Name', name: startName = '' }: {
+export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, extra, top, placeholder = 'Name', name: startName = '', lines, asTyped, note }: {
   title: string; groups?: string[]; group?: string; placeholder?: string
   /** The name to start with (words picked in the Journal). */
   name?: string
   /** Shown above the name box (Patterns' pick-from-the-list dropdown). */
   top?: ComponentChildren
+  /** A taller box that takes one thing on each line, for names that can have a semicolon in them. */
+  lines?: boolean
+  /** Keeps a new group's name as it's typed, for lists whose bars aren't in capitals in the data. */
+  asTyped?: boolean
+  /** Said under the box (that it's there already, say). */
+  note?: string
   /** More to fill in before Add (Favorites' "Is a tool for"). */
   extra?: ComponentChildren
   /** The subgroups in a group. Given on lists that can have subgroups. */
@@ -192,21 +221,26 @@ export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, 
   const [newGroup, setNewGroup] = useState('')
   const [sub, setSub] = useState('')
   const [newSub, setNewSub] = useState('')
-  const g = group === '+' ? newGroup.trim().toUpperCase() : group
+  const g = group === '+' ? (asTyped ? newGroup.trim() : newGroup.trim().toUpperCase()) : group
   const subs = subsOf && group !== '+' ? subsOf(group) : []
   const sg = sub === '+' ? newSub.trim() : subs.includes(sub) ? sub : ''
+  // Where several can go in at once, the button says how many it will add.
+  const count = lines ? splitLines(name).length : placeholder === MANY ? splitList(name).length : 1
   // No group is picked for them: it asks, so a new thing can't quietly land in the wrong one.
   const ok = name.trim() && (!groups || g)
   return (
     <Panel title={title} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); if (ok) onAdd(name.trim(), g, sg || undefined) }}>
         {top}
-        <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={placeholder} autoFocus={!top} aria-label="Name" />
+        {lines
+          ? <textarea class="field lines-box" rows={3} value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="Name. One on each line" autoFocus={!top} aria-label="Names, one on each line" />
+          : <input class="field" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={placeholder} autoFocus={!top} aria-label={placeholder === MANY ? 'Name. A semicolon between several' : 'Name'} />}
+        {note && <p class="add-note" role="alert">{note}</p>}
         {groups && <>
           <div class="panel-label">Which group?</div>
           <div class="pick-groups">
-            {groups.map((x) => <button type="button" key={x} class={`pick-group${group === x ? ' on' : ''}`} onClick={() => setGroup(x)}>{x}</button>)}
-            <button type="button" class={`pick-group${group === '+' ? ' on' : ''}`} onClick={() => setGroup('+')}>New group</button>
+            {groups.map((x) => <button type="button" key={x} class={`pick-group${group === x ? ' on' : ''}`} aria-pressed={group === x} onClick={() => setGroup(x)}>{x}</button>)}
+            <button type="button" class={`pick-group${group === '+' ? ' on' : ''}`} aria-pressed={group === '+'} onClick={() => setGroup('+')}>New group</button>
           </div>
           {group === '+' && <input class="field" value={newGroup} onInput={(e) => setNewGroup(e.currentTarget.value)} placeholder="Group name" aria-label="Group name" />}
           {subsOf && g && <>
@@ -221,7 +255,7 @@ export function AddPanel({ title, groups, group: start, subsOf, onAdd, onClose, 
           </>}
         </>}
         {extra}
-        <button class="btn-solid wide" disabled={!ok}>Add</button>
+        <button class="btn-solid wide" disabled={!ok}>{count > 1 ? `Add ${count}` : 'Add'}</button>
       </form>
     </Panel>
   )

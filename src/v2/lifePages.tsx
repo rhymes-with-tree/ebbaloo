@@ -195,7 +195,7 @@ export function LifePart({ ctx, e, setE }: { ctx: Ctx; e: Ev; setE: (f: (cur: Ev
   }))
   return (
     <>
-      <Bar section="life" right={<button class="bar-link" onClick={() => setPicking(true)}>+ Add</button>}>DAILY LIFE</Bar>
+      <Bar section="life" right={<button class="bar-link" aria-label="Add: daily life" onClick={() => setPicking(true)}>+ Add</button>}>DAILY LIFE</Bar>
       <div class="plain">
         {life.map((x) => {
           const name = acts.find((a) => a.id === x.id)?.name ?? 'Deleted'
