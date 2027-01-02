@@ -1,15 +1,16 @@
 import { createStore, delMany, get, update } from 'idb-keyval'
 import { defaultData, isData, upgrade, type Data } from './model'
-import { addCopy, copiesOf, sameLock, type Copies, type Copy } from './copies'
+import { addCopy, copiesOf, letGo, sameLock, type Copies, type Copy, type Counted } from './copies'
 import { isLocked, lockWith, makeKey, openWith, unlock, type Key, type Locked } from './lock'
+import { whatsLogged } from './v2/data'
 
 const KEY = 'symptom-tracker:data'
 /** Copies of what was saved, from before each update (see copies.ts). */
 const COPIES = 'ebbaloo:copies'
 /** This build of the app: the script's own file name, which changes whenever the code does. */
 const BUILD = new URL(import.meta.url).pathname.split('/').pop()!
-/** Small things kept outside the saved data: people and words for the lock screen, and a timed run's place. */
-const OUTSIDE = ['ebbaloo-contact', 'ebbaloo-lock-words', 'ebbaloo-run']
+/** Small things kept outside the saved data: people and words for the lock screen, a timed run's place, and an unsaved Birdsong tune. */
+const OUTSIDE = ['ebbaloo-contact', 'ebbaloo-lock-words', 'ebbaloo-run', 'ebbaloo-run-ended', 'ebbaloo-tune-now', 'ebbaloo-tune-last']
 
 /** The key from the password typed this visit. Only in memory: closing the app forgets it. */
 let current: Key | null = null
@@ -17,6 +18,8 @@ let current: Key | null = null
 let lockedOnDisk = false
 
 export const hasPassword = () => lockedOnDisk
+/** Open just now, with a password to lock it again with. */
+export const canLock = () => lockedOnDisk && !!current
 
 /**
  * How saving is going. ok: saved (or nothing to save yet). failed: the device refused the last save; the next change
@@ -55,6 +58,20 @@ export async function checkDevice() {
   try { if (stampOf(await get(KEY)) !== seen) setState('stale') } catch { /* can't tell; the next save checks again */ }
 }
 
+/** How much is logged in something saved as it is, or nothing when it's locked or can't be read. */
+function counted(v: unknown): Counted {
+  try { return isData(v) ? whatsLogged(v) : {} } catch { return {} }
+}
+
+/** What this tab last read or wanted saved, in the open. */
+let held: Data | null = null
+/** How much is in what's on the device now, locked or not. */
+const countHere = (saved: unknown) => counted(isLocked(saved) ? held : saved)
+
+/** True when this device wouldn't keep the copy made before an update, so the person can save a backup file instead. */
+let refused = false
+export const copyRefused = () => refused
+
 /**
  * The first time a new build opens on this device, it copies what's saved exactly as it is, locked or not, before
  * anything can change it. If the device refuses the copy, the app still opens, and the next opening tries again.
@@ -65,9 +82,9 @@ async function copyBeforeUpdate(d: unknown, build: string) {
     await update<Copies>(COPIES, (old) => {
       const c = copiesOf(old)
       // another tab may have made it just now
-      return c.by === build ? c : { by: build, list: d === undefined ? c.list : addCopy(c.list, d, 'update', stampOf) }
+      return c.by === build ? c : { by: build, list: d === undefined ? c.list : addCopy(c.list, d, 'update', stampOf, undefined, counted(d)) }
     })
-  } catch { /* tried again next time */ }
+  } catch { refused = d !== undefined /* tried again next time */ }
 }
 
 /** What's on the device: the data, a lock waiting for its password, or something this version can't read. */
@@ -78,7 +95,8 @@ export async function open(build = BUILD): Promise<{ data: Data } | { locked: Lo
   await copyBeforeUpdate(d, build)
   if (isLocked(d)) { lockedOnDisk = true; return { locked: d } }
   seen = stampOf(d)
-  return { data: d === undefined ? defaultData() : upgrade(strip(d as Plain)) }
+  held = d === undefined ? defaultData() : upgrade(strip(d as Plain))
+  return { data: held }
 }
 
 /**
@@ -94,14 +112,36 @@ export async function tryPassword(password: string): Promise<Data | 'wrong' | 'r
   current = got.key
   seen = l.iv
   // A password added in an older version of the app doesn't know about the copies: lock any that are still open.
+  // Copies made while locked get counted now that they can be read.
   try {
     const c = copiesOf(await get(COPIES))
-    if (c.list.some((x) => !isLocked(x.value))) {
-      const list = await sameLock(c.list, got.key, got.key)
-      await update<Copies>(COPIES, (old) => ({ ...copiesOf(old), list }))
+    if (c.list.some((x) => !isLocked(x.value) || x.n === undefined)) {
+      const counts = await Promise.all(c.list.map(async (x) => x.n !== undefined ? {} : counted(isLocked(x.value) ? (await openWith(x.value, got.key))?.value : x.value)))
+      const list = (await sameLock(c.list, got.key, got.key)).map((x, i) => ({ ...x, ...counts[i] }))
+      await update<Copies>(COPIES, (old) => {
+        const now = copiesOf(old)
+        // another tab may have added one since: that one stays as it is
+        return { ...now, list: letGo(now.list.map((x) => list.find((y) => y.id === x.id) ?? x)) }
+      })
     }
   } catch { /* tried again next time */ }
-  return upgrade(got.value)
+  return held = upgrade(got.value)
+}
+
+/**
+ * Forgets the password typed this visit, so the lock screen can take the app's place without closing it (a sound or a timer
+ * goes on). Null when there's nothing to lock, or something isn't saved yet: then the app stays open rather than lose it.
+ */
+export async function lockNow(): Promise<Locked | null> {
+  if (!lockedOnDisk || !current) return null
+  await writing
+  if (state === 'failed') await retry()
+  if (state !== 'ok') return null
+  let l: unknown
+  try { l = await get(KEY) } catch { return null }
+  if (!isLocked(l)) return null
+  current = seen = wanted = held = null
+  return l
 }
 
 /** For the old app only; the lock isn't offered there, so locked or unreadable data opens as empty and is never saved over. */
@@ -167,7 +207,7 @@ let wanted: Data | null = null
 export function save(d: Data): Promise<boolean> {
   const first = waiting === null
   waiting = d
-  wanted = d
+  wanted = held = d
   if (first) writing = writing.then(() => {
     const next = waiting!
     waiting = null
@@ -187,7 +227,7 @@ async function changeLock(d: Data, key: Key | null) {
   try { list = await sameLock(copiesOf(await get(COPIES)).list, current, key) } catch { setState('failed'); return false }
   current = key
   lockedOnDisk = !!key
-  wanted = d
+  wanted = held = d
   writing = writing.then(() => write(d, list))
   const ok = await writing
   if (!ok) ({ current, lockedOnDisk } = was)
@@ -233,10 +273,27 @@ export async function goBackTo(id: string): Promise<boolean> {
       if (!copy || (saved !== undefined && lockOf(copy.value) !== lockOf(saved))) return null
       went = true
       stamp = stampOf(copy.value)
-      return { saved: copy.value, copies: { ...c, list: saved === undefined ? c.list : addCopy(c.list, saved, 'back', stampOf) } }
+      return { saved: copy.value, copies: { ...c, list: saved === undefined ? c.list : addCopy(c.list, saved, 'back', stampOf, undefined, countHere(saved)) } }
     })
     if (went) { seen = null; channel?.postMessage(stamp) }
     return went
+  } catch { return false }
+}
+
+/** Keeps what's on the device now as a copy, before something takes its place. False if the device won't keep it. */
+export async function keepCopy(why: Copy['why']): Promise<boolean> {
+  await writing
+  if (state === 'stale' || state === 'unreadable') return false
+  try {
+    let ok = false
+    await changeBoth((saved, c) => {
+      // someone new has nothing to keep
+      if (saved === undefined) { ok = true; return null }
+      if (stampOf(saved) !== seen) return null
+      ok = true
+      return { saved, copies: { ...c, list: addCopy(c.list, saved, why, stampOf, undefined, countHere(saved)) } }
+    })
+    return ok
   } catch { return false }
 }
 
@@ -249,35 +306,45 @@ export async function eraseAll() {
   for (const k of OUTSIDE) try { localStorage.removeItem(k) } catch { /* nothing kept there */ }
 }
 
-/** A copy of whatever is saved on the device, exactly as it is, for data this version can't read. */
+/** The day and time here, for a file's name: two files saved the same day never share one. */
+export const fileStamp = (d = new Date()) => {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`
+}
+
+/** A copy of whatever is saved on the device, exactly as it is, for data this version can't read or a forgotten password. Gives the file's name. */
 export async function exportRaw() {
   const d = await get(KEY)
-  download(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }), `ebbaloo-saved-data-${new Date().toISOString().slice(0, 10)}.json`)
+  return download(d, `ebbaloo-saved-data-${fileStamp()}.json`)
 }
 
-function download(blob: Blob, name: string) {
+function download(body: unknown, name: string) {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }))
   a.download = name
   a.click()
-  URL.revokeObjectURL(a.href)
+  // some browsers only start reading it a moment later
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+  return name
 }
 
-export async function exportFile(d: Data) {
-  const body = current ? await lockWith(current, d) : d
-  download(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }), `ebbaloo-backup-${new Date().toISOString().slice(0, 10)}.json`)
-}
+/** Makes the backup file and gives its name. Throws if it couldn't be made, so it's never counted as a backup. */
+export const exportFile = async (d: Data) => download(current ? await lockWith(current, d) : d, `ebbaloo-backup-${fileStamp()}.json`)
 
 /** Thrown when a backup was made with a password that isn't this device's: ask for it, then call importFile again. */
 export class NeedsPassword extends Error {}
 
+/** For a file that isn't a backup, or can't be used. */
+export const NOT_ONE = "That file isn't an Ebbaloo backup, or it's damaged. Nothing here changed."
+
 export async function importFile(file: File, password?: string): Promise<Data> {
-  let parsed: unknown = JSON.parse(await file.text())
+  let parsed: unknown
+  try { parsed = JSON.parse(await file.text()) } catch { throw new Error(NOT_ONE) }
   if (isLocked(parsed)) {
     const got = (current && await openWith(parsed, current)) || (password !== undefined ? await unlock(parsed, password) : null)
     if (!got) throw new NeedsPassword(password === undefined ? 'This backup has a password.' : "That password didn't open this backup.")
     parsed = got.value
   }
-  if (!isData(parsed)) throw new Error('That file is not an Ebbaloo backup.')
-  return upgrade(parsed)
+  if (!isData(parsed)) throw new Error(NOT_ONE)
+  try { return upgrade(strip(parsed as Plain)) } catch { throw new Error(NOT_ONE) }
 }

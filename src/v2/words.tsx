@@ -64,6 +64,9 @@ export const wordsOnLock = (d: Data2, mine: WordCategory[]): Data2 => {
 /** The last thing typed, so it can be shown again or changed. Gone once the app closes. */
 let typed = ''
 
+/** On the lock screen: what one person typed isn't left there for the next. */
+export const clearTyped = () => { typed = '' }
+
 /** Type anything and show it filling the screen. */
 function TypePanel({ onClose, onKeep }: { onClose: () => void; /** Saves what's typed as one of the words. */ onKeep?: (text: string) => void }) {
   const show = useContext(BigWord)
@@ -270,6 +273,7 @@ export function WordHelp({ data, update, undoable, back, guest }: { data: Data2;
   /** On the lock screen: the starter words and any groups ticked to show there, with nothing to change. */
   guest?: boolean }) {
   const cats = data.words ?? []
+  useEffect(() => { if (guest) { clearTyped(); return clearTyped } }, [])
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   const [typing, setTyping] = useState(false)

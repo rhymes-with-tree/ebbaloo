@@ -3,6 +3,7 @@ import { defaultData, type Data } from '../model'
 import { eraseAll, exportRaw, hasPassword, isPassword, removePassword, saveState, setPassword, tryPassword, type SaveState } from '../store'
 import { CopyList } from './copiesPage'
 import { withRedesign } from './data'
+import { stopAll, useSound } from './sound'
 import { StimFull } from './stim'
 import type { Opts } from './stims'
 import { useOverlay } from './overlay'
@@ -32,6 +33,15 @@ function EraseForGood() {
   )
 }
 
+/** Saves what's here to a file, still locked, in case the password comes back later. */
+function SaveLocked() {
+  const [said, setSaid] = useState('')
+  return <>
+    <button class="secondary" onClick={() => exportRaw().then((name) => setSaid(`Saved as ${name}.`), () => setSaid("The file couldn't be made. Try again."))}>Save a locked copy to a file</button>
+    {said && <p role="status">{said}</p>}
+  </>
+}
+
 /** The screen shown instead of the app while it's locked. */
 export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void; onUnreadable: () => void }) {
   const [pw, setPw] = useState('')
@@ -44,6 +54,7 @@ export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void
   const show = (x: typeof open) => { history.pushState({ moved: true }, ''); setOpen(x) }
   // The starter words, and any groups of their own they chose to show here.
   const [starter] = useState(() => wordsOnLock(withRedesign(defaultData()), lockWords()))
+  const playing = useSound().playing.length > 0
   if (open === 'words') return <WordHelp guest data={starter} update={() => {}} undoable={() => {}} back={() => setOpen(null)} />
   if (open === 'breathe') return <LockBreathe close={() => setOpen(null)} />
   return (
@@ -70,12 +81,15 @@ export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void
       {forgot === 0 && <button class="lock-link" onClick={() => setForgot(1)}>Forgot password?</button>}
       {forgot > 0 && <div class="lock-forgot">
         <p>Without the password, nothing saved here can be opened. Nobody can reset it, not even the people who made the app.</p>
-        <p>You can erase everything and start over. Then, if you have a backup file, restore it from Backup.</p>
+        <p>You can erase everything and start over. Then, if you have a backup file, restore it from Backup. A backup saved while the password was on needs that same password. One saved before it was added opens without it.</p>
+        <p>You can save a locked copy first. If you remember the password later, restore that file from Backup.</p>
+        <SaveLocked />
         {forgot === 1
           ? <button class="lock-danger" onClick={() => setForgot(2)}>Erase everything</button>
           : <EraseForGood />}
         <button class="lock-link" onClick={() => setForgot(0)}>Cancel</button>
       </div>}
+      {playing && <button class="lock-link" onClick={stopAll}>Stop the sound</button>}
       <div class="lock-help" role="group" aria-label="Without the password">
         <button style="--c:#7A4E68" onClick={() => show('words')}>Words</button>
         <button style="--c:#4E7A80" onClick={() => show('breathe')}>Breathe</button>
@@ -87,7 +101,7 @@ export function LockScreen({ onOpen, onUnreadable }: { onOpen: (d: Data) => void
 }
 
 /** Password settings, on the Backup page. */
-export function PasswordSection({ data }: { data: Data }) {
+export function PasswordSection({ data, soon, setSoon, onLock }: { data: Data; /** Locks as soon as the app is out of sight. */ soon?: boolean; setSoon?: (on: boolean) => void; onLock?: () => void }) {
   const [on, setOn] = useState(hasPassword())
   const [mode, setMode] = useState<'view' | 'add' | 'change' | 'off'>('view')
   const [now, setNow] = useState('')
@@ -115,7 +129,9 @@ export function PasswordSection({ data }: { data: Data }) {
       ? 'Ebbaloo was changed in another tab or window, so nothing changed here. Reload this page, then try again.'
       : "Couldn't save on this device, so nothing changed. Try again.")
     setOn(mode !== 'off')
-    const text = mode === 'change' ? 'Password changed.' : ''
+    const text = mode === 'off' ? 'Password off. Backup files saved while it was on still need it.'
+      : mode === 'change' ? 'Password changed. Backup files you saved before still need the old one. Save a new one.'
+        : "Password on. Backup files you saved before this still open without it. Save a new one, then delete the old ones if you don't want them read."
     reset('view')
     setSaid(text)
   }
@@ -128,11 +144,14 @@ export function PasswordSection({ data }: { data: Data }) {
       <h2 id="pw-title">Password</h2>
       {mode === 'view' && <>
         <p class="muted">{on
-          ? 'On. The app asks for it each time it opens, and after 5 minutes away. Backup files saved now need it too.'
+          ? 'On. The app asks for it each time it opens, and after 5 minutes away or with nothing touched (not while a timer runs or a stim fills the screen). Backup files saved now need it too.'
           : 'Off. Add one so nobody else can open your data on this device.'}</p>
         {said && <p role="status">{said}</p>}
         {on
-          ? <div class="lock-row"><button class="secondary" onClick={() => reset('change')}>Change</button><button class="secondary plain" onClick={() => reset('off')}>Turn off</button></div>
+          ? <>
+            {setSoon && <label class="lock-soon"><input type="checkbox" checked={!!soon} onChange={(e) => setSoon(e.currentTarget.checked)} /> Lock as soon as I leave the app</label>}
+            <div class="lock-row">{onLock && <button class="secondary" onClick={onLock}>Lock now</button>}<button class="secondary" onClick={() => reset('change')}>Change</button><button class="secondary plain" onClick={() => reset('off')}>Turn off</button></div>
+          </>
           : <button class="secondary" onClick={() => reset('add')}>Add a password</button>}
       </>}
       {mode !== 'view' && <form class="lock-form" onSubmit={submit}>
@@ -184,7 +203,7 @@ export function Unreadable({ error, crash }: { error?: boolean; crash?: boolean 
         {!error && <CopyList><p>Or go back to a copy on this device:</p></CopyList>}
         {crash ? null : erase === 0
           ? <button class="lock-link" onClick={() => setErase(1)}>Erase it and start fresh</button>
-          : <><p>This removes everything saved here for good. Then, if you have a backup file, restore it from Backup.</p>
+          : <><p>This removes everything saved here for good. Then, if you have a backup file, restore it from Backup. If it was saved with a password on, it needs that password.</p>
             <EraseForGood />
             <button class="lock-link" onClick={() => setErase(0)}>Cancel</button></>}
       </div>

@@ -1,6 +1,15 @@
 // Offline support: serve from network when possible, fall back to the last cached copy.
-const CACHE = 'tracker-v46'
-self.addEventListener('install', () => self.skipWaiting())
+const CACHE = 'tracker-v47'
+// The recorded sounds are kept from the start, so they play offline. If one can't be had now, the app still installs,
+// and it's kept the first time it plays.
+const SOUNDS = ['sounds/rain.m4a', 'sounds/fire.m4a', 'sounds/purr.m4a']
+self.addEventListener('install', (e) => {
+  self.skipWaiting()
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SOUNDS.map(async (s) => {
+    const res = (await caches.match(s)) || (await fetch(s))
+    if (res.ok) await c.put(s, res)
+  }))))
+})
 // A new cache name drops this app's old copies, so phones load the latest version. Only names starting tracker- are
 // this app's: other projects at the same web address keep their offline copies here too.
 self.addEventListener('activate', (e) => e.waitUntil(

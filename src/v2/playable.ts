@@ -7,7 +7,8 @@ export function playable(name: string, sense?: SenseName): { sound: SoundId; col
   if (/deep brown/.test(n)) return { sound: 'noise', color: 92 }
   if (/brown noise/.test(n)) return { sound: 'noise', color: 70 }
   if (/pink noise/.test(n)) return { sound: 'noise', color: 40 }
-  if (/white noise|\bnoise\b/.test(n)) return { sound: 'noise', color: 0 }
+  // Only these names: "Crowd noise" or "Background noise" isn't a noise to play.
+  if (/^(white )?noise$/.test(n.trim())) return { sound: 'noise', color: 0 }
   if (/ocean|waves/.test(n)) return { sound: 'ocean' }
   if (/\bfan\b/.test(n)) return { sound: 'fan' }
   if (/heartbeat/.test(n)) return { sound: 'heartbeat' }

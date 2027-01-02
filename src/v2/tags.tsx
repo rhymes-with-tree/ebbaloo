@@ -105,7 +105,7 @@ function SymptomFold({ r, tags, onToggle }: { r: Redesign; tags: Tags; onToggle:
   const [open, setOpen] = useState(false)
   if (!syms.length) return null
   return <>
-    <Bar section="symptoms" onClick={() => setOpen(!open)} right={<span class="bar-fold">{n ? `${n} ` : ''}<span aria-hidden="true">{open ? '▾' : '▸'}</span></span>}>SYMPTOMS</Bar>
+    <Bar section="symptoms" open={open} onClick={() => setOpen(!open)} right={<span class="bar-fold">{n ? `${n} ` : ''}<span aria-hidden="true">{open ? '▾' : '▸'}</span></span>}>SYMPTOMS</Bar>
     {open && <div class="plain">
       {byGroup(syms).map(([g, xs]) => (
         <Fragment key={g}>

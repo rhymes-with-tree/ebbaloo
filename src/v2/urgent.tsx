@@ -31,6 +31,8 @@ export const dial = (phone: string) => (phone.trim().startsWith('+') ? '+' : '')
 
 /** What a text to one of my people starts with. It can be changed in Messages before it's sent. */
 export const TEXT_START = "I'm having a hard time. Can you call or text me?"
+/** What a text to 911 or 988 starts with, for when talking isn't possible. */
+export const TEXT_LINE = "I can't talk right now. Please text me."
 /** A text link, with the message to start with. The ?& is what both iPhone and Android read. */
 export const textLink = (phone: string, body?: string) => `sms:${dial(phone)}${body ? `?&body=${encodeURIComponent(body)}` : ''}`
 
@@ -55,8 +57,8 @@ export function UrgentPanel({ people, onPeople, onClose }: { people: Contact[]; 
   return (
     <Panel title="Urgent help" onClose={onClose}>
       {!edit && people.map((c, i) => <Reach key={i} name={c.name || 'My person'} phone={c.phone} body={TEXT_START} />)}
-      <Reach name="911" small="Emergency. Texting works in many places, not all" phone="911" />
-      <Reach name="988" small="Suicide and Crisis Lifeline, any time" phone="988" />
+      <Reach name="911" small="Emergency. Texting works in many places, not all" phone="911" body={TEXT_LINE} />
+      <Reach name="988" small="Suicide and Crisis Lifeline, any time" phone="988" body={TEXT_LINE} />
       {onPeople && !edit && <button class="plain-add urgent-add" onClick={() => setEdit(people.length ? people : [BLANK])}>{people.length ? 'Change my people' : '+ Someone I trust'}</button>}
       {edit && onPeople && <form onSubmit={(e) => { e.preventDefault(); if (ok) { onPeople(typed.map((c) => ({ name: c.name.trim(), phone: c.phone.trim() }))); setEdit(null) } }}>
         {edit.map((c, i) => (
@@ -71,6 +73,7 @@ export function UrgentPanel({ people, onPeople, onClose }: { people: Contact[]; 
         <p class="urgent-note">These names and numbers also show on the lock screen, without your password.</p>
       </form>}
       {!edit && people.length > 0 && <p class="urgent-note">Text starts a message for you: "{TEXT_START}" You can change it before sending.</p>}
+      <p class="urgent-note">A text to 911 or 988 starts with "{TEXT_LINE}" You can change that too.</p>
       <p class="urgent-note">911 and 988 are US numbers. Ebbaloo isn't medical advice, and nobody is watching what you log here.</p>
     </Panel>
   )

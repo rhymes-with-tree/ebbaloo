@@ -98,6 +98,8 @@ export interface Data {
   /** When the last backup file was saved, and how many events there were then. */
   lastBackup?: string
   backupEvents?: number
+  /** How much there was in all when it was saved (see kept in v2/data.ts), so what's added since can be counted. */
+  backupHad?: number
   /** Suggested patterns the person said "Not this" to, by suggestionKey. */
   dismissed?: string[]
   /** Set once the first-time note about the examples is closed. */
@@ -289,6 +291,31 @@ export const removeFavoriteGroup = (d: Data, id: string, group: string): Data =>
 
 export const moveFavoriteGroup = (d: Data, id: string, group: string, by: -1 | 1): Data =>
   mapList(d, id, (l) => ({ ...l, groups: swap(l.groups ?? [], (l.groups ?? []).findIndex((g) => g.id === group), by) }))
+
+/** Takes one title out by its place, so its double (from an older version) stays. */
+export const removeFavoriteAt = (d: Data, id: string, at: number, group?: string): Data => mapItems(d, id, group, (items) => items.filter((_, i) => i !== at))
+
+/** Renames one title. Gives d back as it is when the name is empty or already there (the same title twice would share one tool). */
+export const renameFavoriteAt = (d: Data, id: string, at: number, name: string, group?: string): Data => {
+  const n = name.trim(), l = d.favorites.find((x) => x.id === id)
+  const was = l && (group ? l.groups?.find((g) => g.id === group)?.items : l.items)?.[at]
+  if (!n || was === undefined || was === n || (!sameName(was, n) && favoriteIn(d, id, n) !== null)) return d
+  return mapItems(d, id, group, (items) => items.map((x, i) => (i === at ? n : x)))
+}
+
+/** Where a list already has a title: the subtitle's name, or the list's own when it's under none. null when it isn't there. */
+export function favoriteIn(d: Data, id: string, name: string): string | null {
+  const l = d.favorites.find((x) => x.id === id)
+  if (!l) return null
+  if (l.items.some((x) => sameName(x, name))) return l.name
+  return l.groups?.find((g) => g.items.some((x) => sameName(x, name)))?.name ?? null
+}
+
+/** Takes a subtitle away and keeps its titles: they go to the end of the ones with no subtitle. */
+export const ungroupFavorites = (d: Data, id: string, group: string): Data => {
+  const g = d.favorites.find((l) => l.id === id)?.groups?.find((x) => x.id === group)
+  return g ? removeFavoriteGroup(g.items.reduce((acc, x) => moveFavoriteTo(acc, id, x, group, undefined), d), id, group) : d
+}
 
 /** Everything in a list, subtitles included. */
 export const favoriteCount = (l: FavoriteList) => l.items.length + (l.groups ?? []).reduce((n, g) => n + g.items.length, 0)

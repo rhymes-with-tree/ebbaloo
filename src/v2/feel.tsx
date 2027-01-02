@@ -50,7 +50,7 @@ export function FeelList({ r, chosen, first = [], unsure, onToggle }: { r: Redes
       const isOpen = open === w.core
       return (
         <div key={w.core} style={`--c:${w.color}`}>
-          <Bar onClick={() => setOpen(isOpen ? null : w.core)} right={<span class="bar-fold">{n ? `${n} ` : ''}<span aria-hidden="true">{isOpen ? '▾' : '▸'}</span></span>}>{w.core.toUpperCase()}</Bar>
+          <Bar open={isOpen} onClick={() => setOpen(isOpen ? null : w.core)} right={<span class="bar-fold">{n ? `${n} ` : ''}<span aria-hidden="true">{isOpen ? '▾' : '▸'}</span></span>}>{w.core.toUpperCase()}</Bar>
           {isOpen && <div class="plain">{keys.map(check)}</div>}
         </div>
       )
@@ -66,7 +66,7 @@ export function FeelPanel({ title, onClose, ...list }: { title: string; onClose:
 export function FeelFold({ ctx, chosen, onToggle }: { ctx: Ctx; chosen: string[]; onToggle: (key: string, on: boolean) => void }) {
   const [open, setOpen] = useState(false)
   return <>
-    <Bar section="feelings" onClick={() => setOpen(!open)} right={<span class="bar-fold" aria-hidden="true">{open ? '▾' : '▸'}</span>}>FEELINGS</Bar>
+    <Bar section="feelings" open={open} onClick={() => setOpen(!open)} right={<span class="bar-fold" aria-hidden="true">{open ? '▾' : '▸'}</span>}>FEELINGS</Bar>
     {open && <FeelList r={ctx.r} chosen={chosen} onToggle={onToggle} />}
   </>
 }
@@ -80,7 +80,7 @@ export function MightFeel({ ctx, item }: { ctx: Ctx; item: Item }) {
   const [offering] = useState(!keys.length)
   const offers = offering ? mightBe(item.name).filter((k) => !keys.includes(k)) : []
   return <>
-    <Bar section="feelings" right={<button class="bar-link" onClick={() => setPicking(true)}>Change</button>}>I MIGHT FEEL</Bar>
+    <Bar section="feelings" right={<button class="bar-link" aria-label="Change: I might feel" onClick={() => setPicking(true)}>Change</button>}>I MIGHT FEEL</Bar>
     <div class="plain">
       {keys.map((k) => <FeelRow key={k} ctx={ctx} k={k} />)}
       {offers.length > 0 && <p class="might-be">Could it be one of these? Tap any that fit.</p>}
